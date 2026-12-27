@@ -21,6 +21,7 @@ struct FAstrosolCraftRecipe
 	int32 OutputNum = 0;
 	bool bEitherSand = false;
 	EAstrosolItemId DisplayId = EAstrosolItemId::None;
+	const TCHAR* Blurb = TEXT("");
 };
 
 namespace AstrosolCraft
@@ -41,7 +42,8 @@ namespace AstrosolCraft
 				{ { EAstrosolItemId::Water, 1 } },
 				1,
 				false,
-				EAstrosolItemId::Water
+				EAstrosolItemId::Water,
+				TEXT("Melts ice into drinking water. Use the water to restore thirst.")
 			},
 			{
 				EAstrosolRecipeId::OxygenHydrogen,
@@ -53,7 +55,8 @@ namespace AstrosolCraft
 				{ { EAstrosolItemId::Oxygen, 1 }, { EAstrosolItemId::Hydrogen, 1 } },
 				2,
 				false,
-				EAstrosolItemId::Oxygen
+				EAstrosolItemId::Oxygen,
+				TEXT("Splits ice into breathing oxygen and leftover hydrogen. Oxygen restores the suit tank.")
 			},
 			{
 				EAstrosolRecipeId::RegolithSand,
@@ -65,7 +68,8 @@ namespace AstrosolCraft
 				{ { EAstrosolItemId::RegolithSand, 1 } },
 				1,
 				false,
-				EAstrosolItemId::RegolithSand
+				EAstrosolItemId::RegolithSand,
+				TEXT("Grinds surface regolith into sand. The sand can be mixed with water to make electrolyte.")
 			},
 			{
 				EAstrosolRecipeId::BasaltSand,
@@ -77,7 +81,8 @@ namespace AstrosolCraft
 				{ { EAstrosolItemId::BasaltSand, 1 } },
 				1,
 				false,
-				EAstrosolItemId::BasaltSand
+				EAstrosolItemId::BasaltSand,
+				TEXT("Grinds basalt into sand. The sand can be mixed with water to make electrolyte.")
 			},
 			{
 				EAstrosolRecipeId::CopperIngots,
@@ -89,7 +94,8 @@ namespace AstrosolCraft
 				{ { EAstrosolItemId::CopperIngot, 2 } },
 				1,
 				false,
-				EAstrosolItemId::CopperIngot
+				EAstrosolItemId::CopperIngot,
+				TEXT("Smelts copper ore into ingots. Copper ingots are used to craft the basic suit recharger.")
 			},
 			{
 				EAstrosolRecipeId::IronIngots,
@@ -101,7 +107,8 @@ namespace AstrosolCraft
 				{ { EAstrosolItemId::IronIngot, 2 } },
 				1,
 				false,
-				EAstrosolItemId::IronIngot
+				EAstrosolItemId::IronIngot,
+				TEXT("Smelts iron ore into ingots. Iron ingots are used to craft the basic suit recharger.")
 			},
 			{
 				EAstrosolRecipeId::AluminumIngots,
@@ -113,7 +120,8 @@ namespace AstrosolCraft
 				{ { EAstrosolItemId::AluminumIngot, 2 } },
 				1,
 				false,
-				EAstrosolItemId::AluminumIngot
+				EAstrosolItemId::AluminumIngot,
+				TEXT("Smelts bauxite into aluminum ingots. Aluminum is a light metal for later crafting.")
 			},
 			{
 				EAstrosolRecipeId::Electrolyte,
@@ -125,7 +133,8 @@ namespace AstrosolCraft
 				{ { EAstrosolItemId::Electrolyte, 1 } },
 				1,
 				true,
-				EAstrosolItemId::Electrolyte
+				EAstrosolItemId::Electrolyte,
+				TEXT("Mixes water with either sand to make electrolyte. Electrolyte is used to craft the basic suit recharger.")
 			},
 			{
 				EAstrosolRecipeId::BasicSuitRecharger,
@@ -141,7 +150,8 @@ namespace AstrosolCraft
 				{ { EAstrosolItemId::Recharger, 1 } },
 				1,
 				false,
-				EAstrosolItemId::Recharger
+				EAstrosolItemId::Recharger,
+				TEXT("Builds a charged cell from copper, iron, and electrolyte. Use the recharger to restore suit energy.")
 			}
 		};
 

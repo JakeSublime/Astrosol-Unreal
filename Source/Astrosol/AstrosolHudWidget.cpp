@@ -5,6 +5,7 @@
 #include "AstrosolGameConfig.h"
 #include "AstrosolInventoryComponent.h"
 #include "AstrosolItemTypes.h"
+#include "AstrosolUiIcons.h"
 #include "AstrosolSkyRig.h"
 #include "AstrosolSurvivalComponent.h"
 #include "Blueprint/WidgetTree.h"
@@ -14,16 +15,21 @@
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
 #include "Components/ProgressBar.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "AstrosolItemDragOp.h"
 #include "Components/Widget.h"
+
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Input/Events.h"
+#include "Input/DragAndDrop.h"
 #include "Styling/SlateBrush.h"
 
 namespace AstrosolHud
@@ -164,6 +170,53 @@ void UAstrosolHudWidget::BuildHud()
 				VignetteSlot->SetOffsets(FMargin(0.0f));
 			}
 		}
+	}
+
+	UCanvasPanel* Crosshair = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Crosshair"));
+	if (Crosshair)
+	{
+		Crosshair->SetVisibility(ESlateVisibility::HitTestInvisible);
+		const FLinearColor CrosshairColor(0.82f, 0.86f, 0.80f, 0.90f);
+		auto AddBar = [&](const FName& Name, const FVector2D& Position, const FVector2D& Size)
+		{
+			UImage* Bar = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), Name);
+			if (!Bar)
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolHud crosshair"),
+					TEXT("UAstrosolHudWidget::BuildHud"),
+					TEXT("Failed to create a crosshair bar"));
+				return;
+			}
+			Bar->SetColorAndOpacity(CrosshairColor);
+			Bar->SetVisibility(ESlateVisibility::HitTestInvisible);
+			if (UCanvasPanelSlot* BarSlot = Crosshair->AddChildToCanvas(Bar))
+			{
+				BarSlot->SetAnchors(FAnchors(0.0f, 0.0f));
+				BarSlot->SetAlignment(FVector2D(0.0f, 0.0f));
+				BarSlot->SetPosition(Position);
+				BarSlot->SetSize(Size);
+			}
+		};
+		AddBar(TEXT("CrosshairLeft"), FVector2D(0.0f, 6.0f), FVector2D(5.0f, 2.0f));
+		AddBar(TEXT("CrosshairRight"), FVector2D(9.0f, 6.0f), FVector2D(5.0f, 2.0f));
+		AddBar(TEXT("CrosshairUp"), FVector2D(6.0f, 0.0f), FVector2D(2.0f, 5.0f));
+		AddBar(TEXT("CrosshairDown"), FVector2D(6.0f, 9.0f), FVector2D(2.0f, 5.0f));
+		if (UCanvasPanelSlot* CrosshairSlot = Root->AddChildToCanvas(Crosshair))
+		{
+			CrosshairSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+			CrosshairSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+			CrosshairSlot->SetPosition(FVector2D::ZeroVector);
+			CrosshairSlot->SetSize(FVector2D(14.0f, 14.0f));
+		}
+		CrosshairRoot = Crosshair;
+	}
+	else
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolHud crosshair"),
+			TEXT("UAstrosolHudWidget::BuildHud"),
+			TEXT("Failed to create the center crosshair"));
 	}
 
 	FpsText = MakeLabel(TEXT("60.0"), AstrosolHud::Text, 12);
@@ -334,10 +387,11 @@ void UAstrosolHudWidget::BuildHud()
 			USizeBox* SlotSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 			UBorder* SlotBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 			UBorder* SlotInner = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
+			UOverlay* SlotOverlay = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass());
 			UImage* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
 			UTextBlock* Count = MakeLabel(TEXT(""), AstrosolHud::Text, 10);
 			UTextBlock* Number = MakeLabel(FString::FromInt(Index + 1), AstrosolHud::Muted, 10);
-			if (!SlotColumn || !SlotSize || !SlotBorder || !SlotInner || !Icon || !Count || !Number)
+			if (!SlotColumn || !SlotSize || !SlotBorder || !SlotInner || !SlotOverlay || !Icon || !Count || !Number)
 			{
 				continue;
 			}
@@ -347,14 +401,21 @@ void UAstrosolHudWidget::BuildHud()
 			SlotBorder->SetBrushColor(AstrosolHud::Slot);
 			SlotInner->SetPadding(FMargin(4.0f));
 			SlotInner->SetBrushColor(AstrosolHud::Slot);
-			SlotInner->SetContent(Icon);
+			if (UOverlaySlot* IconSlot = SlotOverlay->AddChildToOverlay(Icon))
+			{
+				IconSlot->SetHorizontalAlignment(HAlign_Center);
+				IconSlot->SetVerticalAlignment(VAlign_Center);
+			}
+			if (UOverlaySlot* CountOverlaySlot = SlotOverlay->AddChildToOverlay(Count))
+			{
+				CountOverlaySlot->SetHorizontalAlignment(HAlign_Right);
+				CountOverlaySlot->SetVerticalAlignment(VAlign_Top);
+				CountOverlaySlot->SetPadding(FMargin(0.0f, 2.0f, 3.0f, 0.0f));
+			}
+			SlotInner->SetContent(SlotOverlay);
 			SlotBorder->SetContent(SlotInner);
 			SlotSize->SetContent(SlotBorder);
 			SlotColumn->AddChildToVerticalBox(SlotSize);
-			if (UVerticalBoxSlot* CountSlot = SlotColumn->AddChildToVerticalBox(Count))
-			{
-				CountSlot->SetHorizontalAlignment(HAlign_Right);
-			}
 			if (UVerticalBoxSlot* NumberSlot = SlotColumn->AddChildToVerticalBox(Number))
 			{
 				NumberSlot->SetHorizontalAlignment(HAlign_Center);
@@ -451,6 +512,53 @@ FReply UAstrosolHudWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, 
 	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
 }
 
+bool UAstrosolHudWidget::NativeOnDragOver(
+	const FGeometry& InGeometry,
+	const FDragDropEvent& InDragDropEvent,
+	UDragDropOperation* InOperation)
+{
+	return Cast<UAstrosolItemDragOp>(InOperation) != nullptr;
+}
+
+bool UAstrosolHudWidget::NativeOnDrop(
+	const FGeometry& InGeometry,
+	const FDragDropEvent& InDragDropEvent,
+	UDragDropOperation* InOperation)
+{
+	UAstrosolItemDragOp* Drag = Cast<UAstrosolItemDragOp>(InOperation);
+	AAstrosolCharacter* Character = OwnerCharacter.Get();
+	if (!Drag || !Character || !Character->IsInventoryOpen())
+	{
+		return false;
+	}
+
+	const int32 Index = HotbarIndexUnderCursor();
+	if (Index == INDEX_NONE)
+	{
+		return false;
+	}
+
+	UAstrosolInventoryComponent* Inventory = Character->GetInventory();
+	if (!Inventory)
+	{
+		return false;
+	}
+
+	if (Drag->SourceKind == EAstrosolSlotKind::Backpack)
+	{
+		Inventory->AssignHotbarFromBackpack(Drag->SourceIndex, Index);
+		RefreshHud();
+		return true;
+	}
+	if (Drag->ItemId != EAstrosolItemId::None)
+	{
+		Inventory->AssignHotbarItem(Index, Drag->ItemId);
+		RefreshHud();
+		return true;
+	}
+	return false;
+}
+
 void UAstrosolHudWidget::RefreshHud()
 {
 	if (!bBuilt)
@@ -462,6 +570,12 @@ void UAstrosolHudWidget::RefreshHud()
 	if (!Character)
 	{
 		return;
+	}
+
+	if (CrosshairRoot)
+	{
+		const bool bHideCrosshair = Character->IsInventoryOpen() || Character->IsCheatMenuOpen();
+		CrosshairRoot->SetVisibility(bHideCrosshair ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
 
 	const UAstrosolSurvivalComponent* Stats = Character->GetSurvival();
@@ -556,7 +670,7 @@ void UAstrosolHudWidget::RefreshHud()
 			}
 			else
 			{
-				if (UTexture2D* Texture = LoadObject<UTexture2D>(nullptr, AstrosolItems::IconPath(Id)))
+				if (UTexture2D* Texture = AstrosolLoadItemIcon(Id))
 				{
 					HotbarIcons[Index]->SetBrushFromTexture(Texture, false);
 					FSlateBrush Brush = HotbarIcons[Index]->GetBrush();

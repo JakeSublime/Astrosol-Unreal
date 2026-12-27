@@ -5,6 +5,8 @@
 #include "AstrosolHudWidget.h"
 #include "AstrosolInventoryComponent.h"
 #include "AstrosolInventoryWidget.h"
+#include "AstrosolItemTypes.h"
+#include "AstrosolMiningComponent.h"
 #include "AstrosolSurvivalComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "Camera/CameraComponent.h"
@@ -61,12 +63,13 @@ AAstrosolCharacter::AAstrosolCharacter()
 
 	Survival = CreateDefaultSubobject<UAstrosolSurvivalComponent>(TEXT("Survival"));
 	Inventory = CreateDefaultSubobject<UAstrosolInventoryComponent>(TEXT("Inventory"));
-	if (!Survival || !Inventory)
+	Mining = CreateDefaultSubobject<UAstrosolMiningComponent>(TEXT("Mining"));
+	if (!Survival || !Inventory || !Mining)
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolCharacter suit components"),
 			TEXT("AAstrosolCharacter::AAstrosolCharacter"),
-			TEXT("Failed to create survival or inventory"));
+			TEXT("Failed to create survival, inventory, or mining"));
 	}
 }
 
@@ -269,8 +272,12 @@ void AAstrosolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &AAstrosolCharacter::JumpCompleted);
 	EnhancedInputComponent->BindAction(InventoryAction, ETriggerEvent::Started, this, &AAstrosolCharacter::ToggleInventory);
 	EnhancedInputComponent->BindAction(UseAction, ETriggerEvent::Started, this, &AAstrosolCharacter::UseSelectedItem);
+	EnhancedInputComponent->BindAction(UseAction, ETriggerEvent::Completed, this, &AAstrosolCharacter::UseSelectedItemReleased);
 
 	PlayerInputComponent->BindKey(EKeys::F1, IE_Pressed, this, &AAstrosolCharacter::ToggleCheatMenu);
+	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAstrosolCharacter::HandleEscape);
+	PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AAstrosolCharacter::PlaceStarted);
+	PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &AAstrosolCharacter::PlaceCompleted);
 	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &AAstrosolCharacter::Hotbar1);
 	PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AAstrosolCharacter::Hotbar2);
 	PlayerInputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AAstrosolCharacter::Hotbar3);
@@ -378,6 +385,10 @@ void AAstrosolCharacter::SetInventoryOpen(bool bOpen)
 	}
 
 	bInventoryOpen = bOpen;
+	if (Mining)
+	{
+		Mining->StopMiningInput();
+	}
 	if (bInventoryOpen)
 	{
 		InventoryWidget->SetOwnerCharacter(this);
@@ -418,6 +429,10 @@ void AAstrosolCharacter::SetCheatMenuOpen(bool bOpen)
 	}
 
 	bCheatMenuOpen = bOpen;
+	if (Mining)
+	{
+		Mining->StopMiningInput();
+	}
 	if (bCheatMenuOpen)
 	{
 		CheatWidget->SetOwnerCharacter(this);
@@ -450,6 +465,16 @@ void AAstrosolCharacter::ApplyCursorMode()
 	if (HudWidget)
 	{
 		HudWidget->SetVisibility(bInventoryOpen ? ESlateVisibility::Visible : ESlateVisibility::SelfHitTestInvisible);
+		if (bInventoryOpen && HudWidget->IsInViewport())
+		{
+			HudWidget->RemoveFromParent();
+			HudWidget->AddToViewport(25);
+		}
+		else if (!bInventoryOpen && HudWidget->IsInViewport())
+		{
+			HudWidget->RemoveFromParent();
+			HudWidget->AddToViewport(10);
+		}
 	}
 
 	if (bInventoryOpen || bCheatMenuOpen)
@@ -523,8 +548,59 @@ void AAstrosolCharacter::UseSelectedItem()
 	{
 		return;
 	}
-	Inventory->UseSelectedHotbar();
-	RefreshOpenUi();
+
+	if (AstrosolItems::IsConsumable(Inventory->GetSelectedHotbarItem()))
+	{
+		Inventory->UseSelectedHotbar();
+		RefreshOpenUi();
+		return;
+	}
+
+	if (Mining)
+	{
+		Mining->SetMineHeld(true);
+	}
+}
+
+void AAstrosolCharacter::UseSelectedItemReleased()
+{
+	if (Mining)
+	{
+		Mining->SetMineHeld(false);
+	}
+}
+
+void AAstrosolCharacter::PlaceStarted()
+{
+	if (bInventoryOpen || bCheatMenuOpen)
+	{
+		return;
+	}
+	if (Mining)
+	{
+		Mining->SetPlaceHeld(true);
+	}
+}
+
+void AAstrosolCharacter::PlaceCompleted()
+{
+	if (Mining)
+	{
+		Mining->SetPlaceHeld(false);
+	}
+}
+
+void AAstrosolCharacter::HandleEscape()
+{
+	if (bInventoryOpen)
+	{
+		SetInventoryOpen(false);
+		return;
+	}
+	if (bCheatMenuOpen)
+	{
+		SetCheatMenuOpen(false);
+	}
 }
 
 void AAstrosolCharacter::Hotbar1() { SelectHotbar(0); }

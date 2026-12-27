@@ -13,9 +13,13 @@ import bpy
 import mathutils
 import numpy as np
 
-DUMP = r"L:\GitHub Projects\Astrosol Unreal Main\temp\_asset-dump\items"
-KEEP_RAW = r"L:\GitHub Projects\Astrosol Unreal Main\assets\art\_raw\items"
-KEEP_FIN = r"L:\GitHub Projects\Astrosol Unreal Main\assets\art\items"
+ROOT = r"L:\GitHub Projects\Astrosol Unreal Main"
+DUMP = os.path.join(ROOT, "temp", "_asset-dump", "items")
+KEEP_RAW = os.path.join(ROOT, "assets", "art", "_raw", "items")
+KEEP_FIN = os.path.join(ROOT, "assets", "art", "items")
+REF = os.path.join(ROOT, "assets", "art", "_raw", "imagine", "materials")
+VOXEL = os.path.join(ROOT, "assets", "art", "voxels")
+LOG = os.path.join(ROOT, "temp", "game.log")
 RAW = ""
 FIN = ""
 TEX = ""
@@ -25,9 +29,30 @@ KEEP_ITEM = {
     "hydrogen": os.path.join("rechargers", "hydrogen"),
     "regolith_sand": os.path.join("sands", "regolith_sand"),
     "basalt_sand": os.path.join("sands", "basalt_sand"),
+    "silica_sand": os.path.join("sands", "silica_sand"),
+    "breccia_sand": os.path.join("sands", "breccia_sand"),
+    "norite_sand": os.path.join("sands", "norite_sand"),
+    "pyroxenite_sand": os.path.join("sands", "pyroxenite_sand"),
+    "peridotite_sand": os.path.join("sands", "peridotite_sand"),
+    "gabbro_sand": os.path.join("sands", "gabbro_sand"),
+    "sulfur": os.path.join("powders", "sulfur"),
+    "nickel_powder": os.path.join("powders", "nickel_powder"),
+    "thorium_oxide": os.path.join("powders", "thorium_oxide"),
+    "rare_earth_concentrate": os.path.join("powders", "rare_earth_concentrate"),
+    "neodymium_oxide": os.path.join("powders", "neodymium_oxide"),
+    "magnesium_powder": os.path.join("powders", "magnesium_powder"),
+    "diamond_grit": os.path.join("powders", "diamond_grit"),
+    "uranium_oxide": os.path.join("powders", "uranium_oxide"),
+    "tungsten_powder": os.path.join("powders", "tungsten_powder"),
+    "graphite_powder": os.path.join("powders", "graphite_powder"),
+    "lithium_carbonate": os.path.join("powders", "lithium_carbonate"),
+    "titanium_sponge": os.path.join("metals", "titanium_sponge"),
+    "ferrochrome": os.path.join("metals", "ferrochrome"),
+    "sodium": os.path.join("metals", "sodium"),
     "copper_ingot": os.path.join("ingots", "copper_ingot"),
     "iron_ingot": os.path.join("ingots", "iron_ingot"),
     "aluminum_ingot": os.path.join("ingots", "aluminum_ingot"),
+    "gold_ingot": os.path.join("ingots", "gold_ingot"),
     "electrolyte": os.path.join("supplies", "electrolyte"),
     "basic_suit_recharger": os.path.join("rechargers", "basic_suit_recharger"),
     "emergency_ration": os.path.join("supplies", "emergency_ration"),
@@ -40,18 +65,185 @@ ITEMS = [
     "hydrogen",
     "regolith_sand",
     "basalt_sand",
+    "silica_sand",
+    "breccia_sand",
+    "norite_sand",
+    "pyroxenite_sand",
+    "peridotite_sand",
+    "gabbro_sand",
+    "sulfur",
+    "nickel_powder",
+    "thorium_oxide",
+    "rare_earth_concentrate",
+    "neodymium_oxide",
+    "magnesium_powder",
+    "diamond_grit",
+    "uranium_oxide",
+    "tungsten_powder",
+    "graphite_powder",
+    "lithium_carbonate",
+    "titanium_sponge",
+    "ferrochrome",
+    "sodium",
     "copper_ingot",
     "iron_ingot",
     "aluminum_ingot",
+    "gold_ingot",
     "electrolyte",
     "basic_suit_recharger",
     "emergency_ration",
     "med_kit",
 ]
 
+TIN_STEMS = (
+    "regolith_sand",
+    "basalt_sand",
+    "silica_sand",
+    "breccia_sand",
+    "norite_sand",
+    "pyroxenite_sand",
+    "peridotite_sand",
+    "gabbro_sand",
+    "sulfur",
+    "nickel_powder",
+    "thorium_oxide",
+    "rare_earth_concentrate",
+    "neodymium_oxide",
+    "magnesium_powder",
+    "diamond_grit",
+    "uranium_oxide",
+    "tungsten_powder",
+    "graphite_powder",
+    "lithium_carbonate",
+)
+
+TRAY_STEMS = ("titanium_sponge", "ferrochrome")
+
+POWDER_REFS = {
+    "silica_sand": ("ref_silica_sand.jpg", (0.83, 0.83, 0.81)),
+    "sulfur": ("ref_sulfur.jpg", (0.86, 0.72, 0.17)),
+    "nickel_powder": ("ref_nickel_powder.jpg", (0.52, 0.52, 0.48)),
+    "thorium_oxide": ("ref_thorium_oxide.jpg", (0.81, 0.78, 0.73)),
+    "rare_earth_concentrate": ("ref_rare_earth_concentrate.jpg", (0.36, 0.28, 0.19)),
+    "neodymium_oxide": ("ref_neodymium_oxide.jpg", (0.64, 0.65, 0.67)),
+    "magnesium_powder": ("ref_magnesium_powder.jpg", (0.61, 0.59, 0.56)),
+    "diamond_grit": ("ref_diamond_grit.jpg", (0.64, 0.66, 0.67)),
+    "uranium_oxide": ("ref_uranium_oxide.jpg", (0.84, 0.66, 0.09)),
+    "tungsten_powder": ("ref_tungsten_powder.jpg", (0.34, 0.34, 0.32)),
+    "graphite_powder": ("ref_graphite_powder.jpg", (0.15, 0.16, 0.16)),
+    "lithium_carbonate": ("ref_lithium_carbonate.jpg", (0.83, 0.83, 0.81)),
+}
+
+ROCK_SANDS = {
+    "breccia_sand": ("breccia", (0.51, 0.50, 0.48)),
+    "norite_sand": ("norite", (0.58, 0.58, 0.55)),
+    "pyroxenite_sand": ("pyroxenite", (0.18, 0.19, 0.17)),
+    "peridotite_sand": ("peridotite", (0.42, 0.46, 0.22)),
+    "gabbro_sand": ("gabbro", (0.36, 0.35, 0.30)),
+}
+
+SAND_SEEDS = {
+    "silica_sand": 101,
+    "breccia_sand": 102,
+    "norite_sand": 103,
+    "pyroxenite_sand": 104,
+    "peridotite_sand": 105,
+    "gabbro_sand": 106,
+    "sulfur": 111,
+    "nickel_powder": 112,
+    "thorium_oxide": 113,
+    "rare_earth_concentrate": 114,
+    "neodymium_oxide": 115,
+    "magnesium_powder": 116,
+    "diamond_grit": 117,
+    "uranium_oxide": 118,
+    "tungsten_powder": 119,
+    "graphite_powder": 120,
+    "lithium_carbonate": 121,
+}
+
 
 def say(msg):
     print(msg, flush=True)
+
+
+def log_failure(record_name, where, why):
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    with open(LOG, "a", encoding="utf-8") as handle:
+        handle.write("item builder | {} | where={} | why={}\n".format(record_name, where, why))
+    say("item builder | {} | where={} | why={}".format(record_name, where, why))
+
+
+def sample_mean_color(path, fallback, crop=0.22):
+    if not os.path.isfile(path):
+        log_failure("item color sample missing", path, "file not found")
+        return fallback
+    try:
+        image = bpy.data.images.load(path, check_existing=False)
+        try:
+            image.colorspace_settings.name = "Non-Color"
+        except Exception as exc:
+            log_failure("item color colorspace skipped", path, str(exc))
+        width, height = image.size
+        channels = image.channels
+        pixels = np.array(image.pixels[:], dtype=np.float32).reshape(height, width, channels)
+        y0 = int(height * crop)
+        y1 = max(y0 + 1, int(height * (1.0 - crop)))
+        x0 = int(width * crop)
+        x1 = max(x0 + 1, int(width * (1.0 - crop)))
+        mean = pixels[y0:y1, x0:x1, :3].mean(axis=(0, 1))
+        bpy.data.images.remove(image)
+        color = (float(mean[0]), float(mean[1]), float(mean[2]))
+        if min(color) < 0.02 and max(color) < 0.04:
+            log_failure("item color sample too dark", path, "mean %s" % (color,))
+            return fallback
+        return color
+    except Exception as exc:
+        log_failure("item color sample failed", path, str(exc))
+        return fallback
+
+
+def sample_gold_color():
+    path = os.path.join(REF, "ref_gold_ingot.jpg")
+    fallback = (0.85, 0.70, 0.32)
+    if not os.path.isfile(path):
+        log_failure("item color sample missing", path, "file not found")
+        return fallback
+    try:
+        image = bpy.data.images.load(path, check_existing=False)
+        try:
+            image.colorspace_settings.name = "Non-Color"
+        except Exception as exc:
+            log_failure("item color colorspace skipped", path, str(exc))
+        width, height = image.size
+        channels = image.channels
+        pixels = np.array(image.pixels[:], dtype=np.float32).reshape(height, width, channels)
+        rgb = pixels[:, :, :3]
+        mask = (
+            (rgb[:, :, 0] > 0.55)
+            & (rgb[:, :, 1] > 0.35)
+            & (rgb[:, :, 2] < 0.55)
+            & (rgb[:, :, 0] > rgb[:, :, 2] + 0.15)
+        )
+        bpy.data.images.remove(image)
+        if not np.any(mask):
+            log_failure("item gold sample empty", path, "no gold pixels matched")
+            return fallback
+        mean = rgb[mask].mean(axis=0)
+        return (float(mean[0]), float(mean[1]), float(mean[2]))
+    except Exception as exc:
+        log_failure("item gold sample failed", path, str(exc))
+        return fallback
+
+
+def powder_color(stem):
+    name, fallback = POWDER_REFS[stem]
+    return sample_mean_color(os.path.join(REF, name), fallback)
+
+
+def rock_sand_color(stem):
+    rock, fallback = ROCK_SANDS[stem]
+    return sample_mean_color(os.path.join(VOXEL, rock, rock + ".png"), fallback)
 
 
 def set_item_paths(stem):
@@ -533,8 +725,12 @@ def frame_icon(cam, low, high, stem=""):
     cam.data.ortho_scale = span * 1.28
     if stem.endswith("_ingot"):
         cam.location = center + mathutils.Vector((span * 0.55, -span * 0.85, span * 1.35))
-    elif stem in ("regolith_sand", "basalt_sand", "water", "oxygen", "hydrogen"):
+    elif stem in TIN_STEMS or stem in ("water", "oxygen", "hydrogen"):
         cam.location = center + mathutils.Vector((span * 0.22, -span * 1.48, span * 0.52))
+    elif stem in TRAY_STEMS:
+        cam.location = center + mathutils.Vector((span * 0.32, -span * 1.28, span * 0.78))
+    elif stem == "sodium":
+        cam.location = center + mathutils.Vector((span * 0.38, -span * 1.38, span * 0.62))
     elif stem == "emergency_ration":
         cam.location = center + mathutils.Vector((span * 0.58, -span * 1.28, span * 0.46))
     elif stem == "med_kit":
@@ -600,17 +796,30 @@ def make_icon(scene, cam, low, high, stem):
 
 
 def keep_finished(stem):
+    if stem not in KEEP_ITEM:
+        log_failure("item keep folder missing", stem, "KEEP_ITEM has no folder for this stem")
+        return
     keep_dir = os.path.join(KEEP_FIN, KEEP_ITEM[stem])
     raw_keep = os.path.join(KEEP_RAW, stem)
     tex_keep = os.path.join(raw_keep, "textures")
     os.makedirs(keep_dir, exist_ok=True)
     os.makedirs(tex_keep, exist_ok=True)
     for name in (stem + ".glb", stem + "_item.png"):
-        shutil.copyfile(os.path.join(FIN, name), os.path.join(keep_dir, name))
+        src = os.path.join(FIN, name)
+        if not os.path.isfile(src):
+            log_failure("item finished file missing", src, "keep_finished could not copy")
+            continue
+        shutil.copyfile(src, os.path.join(keep_dir, name))
     if os.path.isdir(TEX):
+        copied = 0
         for name in os.listdir(TEX):
             if name.lower().endswith(".png"):
                 shutil.copyfile(os.path.join(TEX, name), os.path.join(tex_keep, name))
+                copied += 1
+        if copied == 0:
+            log_failure("item textures missing", TEX, "keep_finished found no png maps")
+    else:
+        log_failure("item texture folder missing", TEX, "keep_finished expected PBR maps")
     say("kept %s" % keep_dir)
 
 
@@ -1347,6 +1556,136 @@ def build_med_kit():
         tab.name = "MedHandleTab%d" % i
 
 
+def build_chunk_tray(stem, chunk_color, seed, metallic, rough, pit, porous):
+    steel = prepare_maps(stem + "_tin", brushed(1024, 1024, seed, (0.46, 0.47, 0.49), 0.030), 0.42, 0.7, 2.2)
+    chunk_maps = prepare_maps(stem + "_chunk", cast_metal(1024, 1024, seed + 3, chunk_color, pit), rough, 0.9, 6.0 if porous else 4.8)
+    tin_mat, tin_bsdf = principled(stem + "Tin")
+    link_maps(tin_mat, tin_bsdf, steel, 0.72)
+    chunk_mat, chunk_bsdf = principled(stem + "Chunk")
+    link_maps(chunk_mat, chunk_bsdf, chunk_maps, metallic)
+
+    # Open sample tray. Chunks sit above the rim so the icon camera can see them.
+    floor = assign(cyl((0, 0, 0.0032), 0.046, 0.0064, 64), tin_mat, cylindrical=True)
+    floor.name = stem + "Floor"
+    wall = cyl((0, 0, 0.016), 0.047, 0.026, 64)
+    cutter = cyl((0, 0, 0.018), 0.0424, 0.030, 56)
+    boolean_diff(wall, cutter, "TrayHollow")
+    assign(wall, tin_mat, cylindrical=True)
+    wall.name = stem + "Wall"
+    rim = assign(torus((0, 0, 0.0284), 0.0452, 0.0016), tin_mat)
+    rim.name = stem + "Rim"
+    foot = assign(cyl((0, 0, 0.0016), 0.0474, 0.0032, 64), tin_mat)
+    foot.name = stem + "Foot"
+
+    rng = np.random.default_rng(seed + 11)
+    count = 8 if porous else 9
+    for i in range(count):
+        angle = (i / float(count)) * math.tau + float(rng.uniform(-0.18, 0.18))
+        radius = 0.010 + float(rng.uniform(0.0, 0.018 if i else 0.004))
+        loc = (
+            math.cos(angle) * radius,
+            math.sin(angle) * radius * 0.86,
+            0.016 + float(rng.uniform(0.004, 0.014)),
+        )
+        if porous:
+            chunk = sphere(loc, 0.011 + float(rng.uniform(0.0, 0.005)), 20, 12)
+            chunk.scale = (
+                0.86 + float(rng.uniform(0.0, 0.28)),
+                0.82 + float(rng.uniform(0.0, 0.30)),
+                0.70 + float(rng.uniform(0.0, 0.26)),
+            )
+            apply_scale(chunk)
+            displace(chunk, 0.0074, size=0.0075, subdiv_levels=3)
+        else:
+            size = (
+                0.016 + float(rng.uniform(0.0, 0.008)),
+                0.014 + float(rng.uniform(0.0, 0.008)),
+                0.012 + float(rng.uniform(0.0, 0.006)),
+            )
+            chunk = box(loc, size, bevel=0.0024, segments=2)
+            chunk.rotation_euler = (
+                float(rng.uniform(-0.5, 0.5)),
+                float(rng.uniform(-0.5, 0.5)),
+                float(rng.uniform(0.0, math.tau)),
+            )
+            apply_pose(chunk)
+            displace(chunk, 0.0022, size=0.016, subdiv_levels=1)
+        assign(chunk, chunk_mat)
+        chunk.name = stem + "Chunk%d" % i
+
+
+def build_titanium_sponge():
+    color = sample_mean_color(os.path.join(REF, "ref_titanium_sponge.jpg"), (0.34, 0.34, 0.33))
+    build_chunk_tray("titanium_sponge", color, 131, 0.78, 0.64, 0.18, True)
+
+
+def build_ferrochrome():
+    color = sample_mean_color(os.path.join(REF, "ref_ferrochrome.jpg"), (0.29, 0.29, 0.29))
+    build_chunk_tray("ferrochrome", color, 132, 0.92, 0.36, 0.12, False)
+
+
+def build_sodium():
+    glass = glass_mat("SodiumGlass", (0.86, 0.92, 0.94), roughness=0.03, transmission=1.0, alpha=0.12)
+    oil = glass_mat("SodiumOil", (0.86, 0.84, 0.68), roughness=0.03, transmission=0.78, alpha=0.28)
+    metal_maps = prepare_maps(
+        "sodium_metal",
+        cast_metal(1024, 1024, 141, (0.74, 0.75, 0.76), 0.06),
+        0.28,
+        0.7,
+        3.2,
+    )
+    metal, metal_bsdf = principled("SodiumMetal")
+    link_maps(metal, metal_bsdf, metal_maps, 1.0)
+    cap_maps = prepare_maps("sodium_cap", brushed(1024, 1024, 142, (0.42, 0.44, 0.46), 0.04), 0.38, 0.8, 2.2)
+    cap_mat, cap_bsdf = principled("SodiumCap")
+    link_maps(cap_mat, cap_bsdf, cap_maps, 0.55)
+    seal = solid_mat("SodiumSeal", (0.62, 0.58, 0.36), 0.0, 0.45)
+
+    # Short glass jar of mineral oil. Soft silver lumps sit in the oil.
+    body = assign(cyl((0, 0, 0.048), 0.038, 0.090, 48), glass, cylindrical=True)
+    body.name = "SodiumBody"
+    shoulder = sphere((0, 0, 0.090), 0.038, 40, 20)
+    shoulder.scale = (1.0, 1.0, 0.48)
+    apply_scale(shoulder)
+    cutter = box((0, 0, 0.074), (0.10, 0.10, 0.036), bevel=0)
+    boolean_diff(shoulder, cutter, "ShoulderCut")
+    assign(shoulder, glass)
+    shoulder.name = "SodiumShoulder"
+    neck = assign(cyl((0, 0, 0.112), 0.016, 0.022, 32), glass)
+    neck.name = "SodiumNeck"
+    fill = assign(cyl((0, 0, 0.046), 0.034, 0.078, 40), oil, cylindrical=True)
+    fill.name = "SodiumOil"
+    fill_top = assign(cyl((0, 0, 0.086), 0.030, 0.012, 32), oil)
+    fill_top.name = "SodiumMeniscus"
+    cap = assign(cyl((0, 0, 0.128), 0.019, 0.016, 32), cap_mat)
+    cap.name = "SodiumCap"
+    for i, z in enumerate((0.122, 0.128, 0.134)):
+        ring = assign(torus((0, 0, z), 0.0192, 0.0013), cap_mat)
+        ring.name = "SodiumRidge%d" % i
+    band = assign(cyl((0, 0, 0.118), 0.0174, 0.005, 32), seal)
+    band.name = "SodiumSeal"
+
+    rng = np.random.default_rng(143)
+    lumps = (
+        ((-0.012, -0.006, 0.034), 0.013),
+        ((0.013, -0.004, 0.038), 0.012),
+        ((-0.004, 0.012, 0.032), 0.011),
+        ((0.008, 0.010, 0.046), 0.010),
+        ((-0.010, 0.004, 0.050), 0.009),
+    )
+    for i, (loc, radius) in enumerate(lumps):
+        lump = sphere(loc, radius, 20, 12)
+        lump.scale = (
+            0.92 + float(rng.uniform(0.0, 0.22)),
+            0.88 + float(rng.uniform(0.0, 0.24)),
+            0.70 + float(rng.uniform(0.0, 0.18)),
+        )
+        apply_scale(lump)
+        displace(lump, 0.0024, size=0.018, subdiv_levels=2)
+        assign(lump, metal)
+        lump.name = "SodiumLump%d" % i
+
+
 def build_item(stem):
     if stem == "oxygen":
         build_oxygen()
@@ -1360,12 +1699,24 @@ def build_item(stem):
         build_sand("regolith_sand", (0.68, 0.62, 0.52), 51)
     elif stem == "basalt_sand":
         build_sand("basalt_sand", (0.30, 0.30, 0.32), 55)
+    elif stem in POWDER_REFS:
+        build_sand(stem, powder_color(stem), SAND_SEEDS[stem])
+    elif stem in ROCK_SANDS:
+        build_sand(stem, rock_sand_color(stem), SAND_SEEDS[stem])
+    elif stem == "titanium_sponge":
+        build_titanium_sponge()
+    elif stem == "ferrochrome":
+        build_ferrochrome()
+    elif stem == "sodium":
+        build_sodium()
     elif stem == "copper_ingot":
         build_ingot("copper_ingot", (0.78, 0.40, 0.18), 81, 1.0, 0.38, 0.12, "Cu")
     elif stem == "iron_ingot":
         build_ingot("iron_ingot", (0.28, 0.29, 0.30), 82, 1.0, 0.42, 0.10, "Fe")
     elif stem == "aluminum_ingot":
         build_ingot("aluminum_ingot", (0.84, 0.86, 0.88), 83, 1.0, 0.26, 0.05, "Al")
+    elif stem == "gold_ingot":
+        build_ingot("gold_ingot", sample_gold_color(), 84, 1.0, 0.32, 0.08, "Au")
     elif stem == "basic_suit_recharger":
         build_recharger()
     elif stem == "emergency_ration":
@@ -1373,18 +1724,50 @@ def build_item(stem):
     elif stem == "med_kit":
         build_med_kit()
     else:
-        say("item unknown stem %s" % stem)
+        log_failure("item unknown stem", stem, "build_item has no builder for this stem")
+
+
+def verify_item_outputs(stem):
+    missing = []
+    glb = os.path.join(FIN, stem + ".glb")
+    icon = os.path.join(FIN, stem + "_item.png")
+    if not os.path.isfile(glb) or os.path.getsize(glb) < 64:
+        missing.append(glb)
+    if not os.path.isfile(icon) or os.path.getsize(icon) < 64:
+        missing.append(icon)
+    maps = []
+    if os.path.isdir(TEX):
+        maps = [name for name in os.listdir(TEX) if name.lower().endswith(".png")]
+    if len(maps) < 3:
+        missing.append(TEX)
+    if missing:
+        log_failure("item output missing", stem, "missing %s" % ", ".join(missing))
+        return False
+    return True
 
 
 def main():
     only = os.environ.get("ASTROSOL_ITEM", "").strip()
     stems = [only] if only else ITEMS
+    failed = []
     for stem in stems:
         say("building %s" % stem)
-        set_item_paths(stem)
-        scene = clear_scene()
-        build_item(stem)
-        finish_item(scene, stem)
+        try:
+            set_item_paths(stem)
+            scene = clear_scene()
+            build_item(stem)
+            if not mesh_objects():
+                log_failure("item mesh missing", stem, "build_item left the scene empty")
+                failed.append(stem)
+                continue
+            finish_item(scene, stem)
+            if not verify_item_outputs(stem):
+                failed.append(stem)
+        except Exception as exc:
+            log_failure("item build failed", stem, str(exc))
+            failed.append(stem)
+    if failed:
+        log_failure("item batch incomplete", "make_items.py", "failed %s" % ", ".join(failed))
     say("items done")
 
 

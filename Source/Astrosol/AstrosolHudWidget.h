@@ -10,6 +10,7 @@ class UImage;
 class UProgressBar;
 class UTextBlock;
 class UTexture2D;
+class UWidget;
 
 UCLASS()
 class ASTROSOL_API UAstrosolHudWidget : public UUserWidget
@@ -23,6 +24,8 @@ public:
 protected:
 	virtual void NativeConstruct() override;
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
+	virtual bool NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
+	virtual bool NativeOnDragOver(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
 
 private:
 	UPROPERTY()
@@ -39,6 +42,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> VignetteTexture;
+
+	UPROPERTY()
+	TObjectPtr<UWidget> CrosshairRoot;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UProgressBar>> StatBars;

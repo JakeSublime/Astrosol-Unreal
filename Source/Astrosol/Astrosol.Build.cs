@@ -18,7 +18,8 @@ public class Astrosol : ModuleRules
 			"Voxel",
 			"UMG",
 			"Slate",
-			"SlateCore"
+			"SlateCore",
+			"ImageWrapper"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });

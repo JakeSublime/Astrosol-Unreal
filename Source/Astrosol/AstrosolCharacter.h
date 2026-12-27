@@ -8,6 +8,7 @@ class UAstrosolCheatWidget;
 class UAstrosolHudWidget;
 class UAstrosolInventoryComponent;
 class UAstrosolInventoryWidget;
+class UAstrosolMiningComponent;
 class UAstrosolSurvivalComponent;
 class UCameraComponent;
 class UInputAction;
@@ -35,6 +36,9 @@ class ASTROSOL_API AAstrosolCharacter : public ACharacter
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Astrosol", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UAstrosolInventoryComponent> Inventory;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Astrosol", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UAstrosolMiningComponent> Mining;
 
 	UPROPERTY()
 	TObjectPtr<UInputAction> MoveAction;
@@ -69,6 +73,7 @@ public:
 	UCameraComponent* GetFirstPersonCamera() const { return FirstPersonCamera; }
 	UAstrosolSurvivalComponent* GetSurvival() const { return Survival; }
 	UAstrosolInventoryComponent* GetInventory() const { return Inventory; }
+	UAstrosolMiningComponent* GetMining() const { return Mining; }
 	bool IsInventoryOpen() const { return bInventoryOpen; }
 	bool IsCheatMenuOpen() const { return bCheatMenuOpen; }
 	bool HasFocusedCheatStatField() const;
@@ -96,6 +101,10 @@ protected:
 	void JumpStarted();
 	void JumpCompleted();
 	void UseSelectedItem();
+	void UseSelectedItemReleased();
+	void PlaceStarted();
+	void PlaceCompleted();
+	void HandleEscape();
 	void Hotbar1();
 	void Hotbar2();
 	void Hotbar3();

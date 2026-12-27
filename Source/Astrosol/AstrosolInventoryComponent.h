@@ -35,14 +35,22 @@ public:
 
 	void SetSelectedHotbar(int32 Index);
 	bool AddItem(EAstrosolItemId Id, int32 Count);
+	bool CanAddItem(EAstrosolItemId Id, int32 Count) const;
 	int32 CountItem(EAstrosolItemId Id) const;
 	bool RemoveItem(EAstrosolItemId Id, int32 Count);
 	bool UseSelectedHotbar();
 	bool UseBackpackItem(int32 BackpackIndex);
 	bool QueueRecipe(EAstrosolRecipeId RecipeId, int32 Count);
 	void AssignHotbarFromBackpack(int32 BackpackIndex, int32 HotbarIndex);
+	void AssignHotbarItem(int32 HotbarIndex, EAstrosolItemId Id);
 	void ClearHotbarSlot(int32 HotbarIndex);
 	void SwapBackpackSlots(int32 FromIndex, int32 ToIndex);
+	bool MoveBackpackSlots(int32 FromIndex, int32 ToIndex);
+	bool UnequipConverterToBackpack(int32 BackpackIndex);
+	bool EquipConverterFromBackpack(int32 BackpackIndex);
+	bool HasConverterEquipped() const;
+	EAstrosolItemId GetSelectedHotbarItem() const;
+	bool CanUseBackpackItem(int32 BackpackIndex) const;
 
 private:
 	UPROPERTY()

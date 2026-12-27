@@ -125,6 +125,26 @@ void UAstrosolInventoryComponent::SetSelectedHotbar(int32 Index)
 	}
 }
 
+bool UAstrosolInventoryComponent::CanAddItem(EAstrosolItemId Id, int32 Count) const
+{
+	if (Id == EAstrosolItemId::None || Count <= 0)
+	{
+		return false;
+	}
+	if (CountItem(Id) > 0)
+	{
+		return true;
+	}
+	for (const FAstrosolItemStack& Stack : Backpack)
+	{
+		if (Stack.IsEmpty())
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 bool UAstrosolInventoryComponent::AddItem(EAstrosolItemId Id, int32 Count)
 {
 	if (Id == EAstrosolItemId::None || Count <= 0)
@@ -353,6 +373,19 @@ void UAstrosolInventoryComponent::AssignHotbarFromBackpack(int32 BackpackIndex, 
 	}
 
 	const EAstrosolItemId Id = Backpack[BackpackIndex].IsEmpty() ? EAstrosolItemId::None : Backpack[BackpackIndex].Id;
+	AssignHotbarItem(HotbarIndex, Id);
+}
+
+void UAstrosolInventoryComponent::AssignHotbarItem(int32 HotbarIndex, EAstrosolItemId Id)
+{
+	if (!Hotbar.IsValidIndex(HotbarIndex))
+	{
+		return;
+	}
+	if (Id != EAstrosolItemId::None && CountItem(Id) <= 0 && ConverterSlot != Id)
+	{
+		return;
+	}
 	if (Id != EAstrosolItemId::None)
 	{
 		for (int32 Index = 0; Index < Hotbar.Num(); ++Index)
@@ -376,11 +409,118 @@ void UAstrosolInventoryComponent::ClearHotbarSlot(int32 HotbarIndex)
 
 void UAstrosolInventoryComponent::SwapBackpackSlots(int32 FromIndex, int32 ToIndex)
 {
+	MoveBackpackSlots(FromIndex, ToIndex);
+}
+
+bool UAstrosolInventoryComponent::MoveBackpackSlots(int32 FromIndex, int32 ToIndex)
+{
 	if (!Backpack.IsValidIndex(FromIndex) || !Backpack.IsValidIndex(ToIndex) || FromIndex == ToIndex)
 	{
-		return;
+		return false;
+	}
+
+	FAstrosolItemStack& From = Backpack[FromIndex];
+	FAstrosolItemStack& To = Backpack[ToIndex];
+	if (From.IsEmpty())
+	{
+		return false;
+	}
+	if (To.IsEmpty())
+	{
+		To = From;
+		From = FAstrosolItemStack();
+		return true;
+	}
+	if (To.Id == From.Id)
+	{
+		To.Count += From.Count;
+		From = FAstrosolItemStack();
+		return true;
 	}
 	Backpack.Swap(FromIndex, ToIndex);
+	return true;
+}
+
+bool UAstrosolInventoryComponent::HasConverterEquipped() const
+{
+	return ConverterSlot == EAstrosolItemId::Converter;
+}
+
+EAstrosolItemId UAstrosolInventoryComponent::GetSelectedHotbarItem() const
+{
+	if (!Hotbar.IsValidIndex(SelectedHotbar))
+	{
+		return EAstrosolItemId::None;
+	}
+	const EAstrosolItemId Id = Hotbar[SelectedHotbar];
+	return CountItem(Id) > 0 ? Id : EAstrosolItemId::None;
+}
+
+bool UAstrosolInventoryComponent::CanUseBackpackItem(int32 BackpackIndex) const
+{
+	return Backpack.IsValidIndex(BackpackIndex)
+		&& !Backpack[BackpackIndex].IsEmpty()
+		&& AstrosolItems::IsConsumable(Backpack[BackpackIndex].Id);
+}
+
+bool UAstrosolInventoryComponent::UnequipConverterToBackpack(int32 BackpackIndex)
+{
+	if (!HasConverterEquipped() || !Backpack.IsValidIndex(BackpackIndex))
+	{
+		return false;
+	}
+
+	FAstrosolItemStack& Target = Backpack[BackpackIndex];
+	if (Target.IsEmpty())
+	{
+		Target.Id = EAstrosolItemId::Converter;
+		Target.Count = 1;
+		ConverterSlot = EAstrosolItemId::None;
+		return true;
+	}
+	if (Target.Id == EAstrosolItemId::Converter)
+	{
+		Target.Count += 1;
+		ConverterSlot = EAstrosolItemId::None;
+		return true;
+	}
+
+	AstrosolLogFailure(
+		TEXT("AstrosolInventory unequip converter"),
+		TEXT("UAstrosolInventoryComponent::UnequipConverterToBackpack"),
+		TEXT("Converter can leave the tool slot only into an empty backpack cell or a converter stack"));
+	return false;
+}
+
+bool UAstrosolInventoryComponent::EquipConverterFromBackpack(int32 BackpackIndex)
+{
+	if (!Backpack.IsValidIndex(BackpackIndex) || Backpack[BackpackIndex].IsEmpty())
+	{
+		return false;
+	}
+	if (!AstrosolItems::CanEquipInConverterSlot(Backpack[BackpackIndex].Id))
+	{
+		return false;
+	}
+
+	if (HasConverterEquipped())
+	{
+		Backpack[BackpackIndex].Id = EAstrosolItemId::Converter;
+		Backpack[BackpackIndex].Count = 1;
+		ConverterSlot = EAstrosolItemId::Converter;
+		return true;
+	}
+
+	if (Backpack[BackpackIndex].Count > 1)
+	{
+		Backpack[BackpackIndex].Count -= 1;
+	}
+	else
+	{
+		Backpack[BackpackIndex] = FAstrosolItemStack();
+	}
+	ConverterSlot = EAstrosolItemId::Converter;
+	return true;
 }
 
 void UAstrosolInventoryComponent::GiveStartingKit()
