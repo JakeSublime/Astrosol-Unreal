@@ -1,0 +1,274 @@
+#include "AstrosolCharacter.h"
+#include "Astrosol.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "InputAction.h"
+#include "InputActionValue.h"
+#include "InputMappingContext.h"
+#include "InputModifiers.h"
+#include "VoxelComponents/VoxelInvokerComponent.h"
+
+AAstrosolCharacter::AAstrosolCharacter()
+{
+	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
+
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationYaw = true;
+	bUseControllerRotationRoll = false;
+
+	FirstPersonCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FirstPersonCamera"));
+	FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
+	FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
+	FirstPersonCamera->bUsePawnControlRotation = true;
+
+	VoxelInvoker = CreateDefaultSubobject<UVoxelSimpleInvokerComponent>(TEXT("VoxelInvoker"));
+	VoxelInvoker->SetupAttachment(GetCapsuleComponent());
+	if (VoxelInvoker)
+	{
+		VoxelInvoker->bUseForLOD = true;
+		VoxelInvoker->LODRange = 8000.f;
+		VoxelInvoker->bUseForCollisions = true;
+		VoxelInvoker->CollisionsRange = 4000.f;
+		VoxelInvoker->bUseForNavmesh = false;
+	}
+	else
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter voxel invoker"),
+			TEXT("AAstrosolCharacter::AAstrosolCharacter"),
+			TEXT("Failed to create the Voxel Simple Invoker component"));
+	}
+
+	GetMesh()->SetOwnerNoSee(true);
+	GetMesh()->SetHiddenInGame(true);
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	GetCharacterMovement()->bOrientRotationToMovement = false;
+	GetCharacterMovement()->JumpZVelocity = 420.0f;
+	GetCharacterMovement()->AirControl = 0.35f;
+}
+
+void AAstrosolCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	LogSpawnViewIfUnexpected();
+}
+
+void AAstrosolCharacter::LogSpawnViewIfUnexpected()
+{
+	if (!FirstPersonCamera)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter spawn camera"),
+			TEXT("AAstrosolCharacter::LogSpawnViewIfUnexpected"),
+			TEXT("First-person camera is missing"));
+		return;
+	}
+
+	const FVector CameraLocation = FirstPersonCamera->GetComponentLocation();
+	if (CameraLocation.Z < 100.f)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter spawn height"),
+			TEXT("AAstrosolCharacter::LogSpawnViewIfUnexpected"),
+			FString::Printf(
+				TEXT("Camera Z=%.1f actor Z=%.1f. Spawned too close to or below the sky ground plane."),
+				CameraLocation.Z,
+				GetActorLocation().Z));
+	}
+}
+
+void AAstrosolCharacter::EnsureRuntimeInput()
+{
+	if (MoveAction && LookAction && JumpAction && DefaultMappingContext)
+	{
+		return;
+	}
+
+	MoveAction = NewObject<UInputAction>(this, TEXT("IA_Move"));
+	LookAction = NewObject<UInputAction>(this, TEXT("IA_Look"));
+	JumpAction = NewObject<UInputAction>(this, TEXT("IA_Jump"));
+	DefaultMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Default"));
+
+	if (!MoveAction || !LookAction || !JumpAction || !DefaultMappingContext)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter input assets"),
+			TEXT("AAstrosolCharacter::EnsureRuntimeInput"),
+			TEXT("Failed to create runtime Enhanced Input actions or mapping context"));
+		return;
+	}
+
+	MoveAction->ValueType = EInputActionValueType::Axis2D;
+	MoveAction->AccumulationBehavior = EInputActionAccumulationBehavior::Cumulative;
+	LookAction->ValueType = EInputActionValueType::Axis2D;
+	JumpAction->ValueType = EInputActionValueType::Boolean;
+
+	DefaultMappingContext->MapKey(MoveAction, EKeys::D);
+
+	{
+		FEnhancedActionKeyMapping& Mapping = DefaultMappingContext->MapKey(MoveAction, EKeys::A);
+		UInputModifierNegate* Negate = NewObject<UInputModifierNegate>(DefaultMappingContext);
+		Negate->bY = false;
+		Negate->bZ = false;
+		Mapping.Modifiers.Add(Negate);
+	}
+
+	{
+		FEnhancedActionKeyMapping& Mapping = DefaultMappingContext->MapKey(MoveAction, EKeys::W);
+		UInputModifierSwizzleAxis* Swizzle = NewObject<UInputModifierSwizzleAxis>(DefaultMappingContext);
+		Swizzle->Order = EInputAxisSwizzle::YXZ;
+		Mapping.Modifiers.Add(Swizzle);
+	}
+
+	{
+		FEnhancedActionKeyMapping& Mapping = DefaultMappingContext->MapKey(MoveAction, EKeys::S);
+		UInputModifierSwizzleAxis* Swizzle = NewObject<UInputModifierSwizzleAxis>(DefaultMappingContext);
+		Swizzle->Order = EInputAxisSwizzle::YXZ;
+		Mapping.Modifiers.Add(Swizzle);
+
+		UInputModifierNegate* Negate = NewObject<UInputModifierNegate>(DefaultMappingContext);
+		Mapping.Modifiers.Add(Negate);
+	}
+
+	{
+		FEnhancedActionKeyMapping& Mapping = DefaultMappingContext->MapKey(LookAction, EKeys::Mouse2D);
+		UInputModifierNegate* Negate = NewObject<UInputModifierNegate>(DefaultMappingContext);
+		Negate->bX = false;
+		Negate->bZ = false;
+		Mapping.Modifiers.Add(Negate);
+	}
+
+	DefaultMappingContext->MapKey(JumpAction, EKeys::SpaceBar);
+}
+
+void AAstrosolCharacter::AddDefaultMappingContext()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter mapping context"),
+			TEXT("AAstrosolCharacter::AddDefaultMappingContext"),
+			TEXT("Character has no player controller"));
+		return;
+	}
+
+	if (!PlayerController->IsLocalPlayerController())
+	{
+		return;
+	}
+
+	ULocalPlayer* LocalPlayer = PlayerController->GetLocalPlayer();
+	if (!LocalPlayer)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter mapping context"),
+			TEXT("AAstrosolCharacter::AddDefaultMappingContext"),
+			TEXT("Local player controller has no local player"));
+		return;
+	}
+
+	UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(LocalPlayer);
+	if (!Subsystem)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter mapping context"),
+			TEXT("AAstrosolCharacter::AddDefaultMappingContext"),
+			TEXT("Enhanced Input local player subsystem is missing"));
+		return;
+	}
+
+	if (!DefaultMappingContext)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter mapping context"),
+			TEXT("AAstrosolCharacter::AddDefaultMappingContext"),
+			TEXT("Default mapping context was not created"));
+		return;
+	}
+
+	if (!Subsystem->HasMappingContext(DefaultMappingContext))
+	{
+		Subsystem->AddMappingContext(DefaultMappingContext, 0);
+	}
+}
+
+void AAstrosolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
+{
+	Super::SetupPlayerInputComponent(PlayerInputComponent);
+
+	EnsureRuntimeInput();
+	AddDefaultMappingContext();
+
+	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	if (!EnhancedInputComponent)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter input component"),
+			TEXT("AAstrosolCharacter::SetupPlayerInputComponent"),
+			TEXT("Player input component is not an Enhanced Input component"));
+		return;
+	}
+
+	if (!MoveAction || !LookAction || !JumpAction)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter input bind"),
+			TEXT("AAstrosolCharacter::SetupPlayerInputComponent"),
+			TEXT("Move, look, or jump action is missing"));
+		return;
+	}
+
+	EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AAstrosolCharacter::MoveInput);
+	EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AAstrosolCharacter::LookInput);
+	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &AAstrosolCharacter::JumpStarted);
+	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &AAstrosolCharacter::JumpCompleted);
+}
+
+void AAstrosolCharacter::MoveInput(const FInputActionValue& Value)
+{
+	const FVector2D Movement = Value.Get<FVector2D>();
+	if (!GetController())
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter move"),
+			TEXT("AAstrosolCharacter::MoveInput"),
+			TEXT("Move input arrived with no controller"));
+		return;
+	}
+
+	AddMovementInput(GetActorRightVector(), Movement.X);
+	AddMovementInput(GetActorForwardVector(), Movement.Y);
+}
+
+void AAstrosolCharacter::LookInput(const FInputActionValue& Value)
+{
+	const FVector2D Look = Value.Get<FVector2D>();
+	if (!GetController())
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter look"),
+			TEXT("AAstrosolCharacter::LookInput"),
+			TEXT("Look input arrived with no controller"));
+		return;
+	}
+
+	AddControllerYawInput(Look.X);
+	AddControllerPitchInput(Look.Y);
+}
+
+void AAstrosolCharacter::JumpStarted()
+{
+	Jump();
+}
+
+void AAstrosolCharacter::JumpCompleted()
+{
+	StopJumping();
+}

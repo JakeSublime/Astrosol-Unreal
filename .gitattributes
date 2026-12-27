@@ -1,0 +1,61 @@
+# Normalize text files to LF.
+* text=auto eol=lf
+
+# Project and Unreal text
+*.cs text eol=lf
+*.cpp text eol=lf
+*.h text eol=lf
+*.inl text eol=lf
+*.usf text eol=lf
+*.ini text eol=lf
+*.uproject text eol=lf
+*.uplugin text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.py text eol=lf
+*.drawio text eol=lf
+*.vsconfig text eol=lf
+*.natvis text eol=lf
+*.gitignore text eol=lf
+*.gitattributes text eol=lf
+LICENSE text eol=lf
+
+# Unreal assets and imported game content
+*.uasset binary
+*.umap binary
+*.ubulk binary
+*.uexp binary
+*.uptnl binary
+
+# Art, audio, and documents
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tga binary
+*.bmp binary
+*.tif binary
+*.tiff binary
+*.exr binary
+*.hdr binary
+*.psd binary
+*.pdn binary
+*.glb binary
+*.gltf binary
+*.fbx binary
+*.obj binary
+*.blend binary
+*.ogg binary
+*.wav binary
+*.mp3 binary
+*.flac binary
+*.docx binary
+*.xlsx binary
+*.pptx binary
+
+# Native binaries, if a local build leaves one outside an ignored folder
+*.dll binary
+*.exe binary
+*.pdb binary
+*.lib binary
+*.exp binary

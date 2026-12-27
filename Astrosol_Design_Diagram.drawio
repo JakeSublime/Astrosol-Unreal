@@ -1,0 +1,228 @@
+<mxfile host="Electron" agent="Grok">
+  <diagram name="Astrosol Design Overview" id="astrosol-overview">
+    <mxGraphModel dx="1580" dy="1240" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1580" pageHeight="2180" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Segoe UI;fontSize=20;fontStyle=1;fontColor=#F5F7FA;" value="Astrosol&lt;br&gt;&lt;font style=&quot;font-size: 12px; font-weight: 400; color: #F5F7FA;&quot;&gt;Top band is in the game now. Lower band is still ahead. Unreal Engine 5.9. Smooth mineable moon. Density terrain. LOD streaming.&lt;/font&gt;" vertex="1">
+          <mxGeometry x="20" y="8" width="1540" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="menu" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=middle;spacingLeft=10;spacingRight=10;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;Main menu.&lt;/b&gt; The game opens here. New Game loads the moon. Continue, Load, and Settings are shown and disabled. Exit quits." vertex="1">
+          <mxGeometry x="20" y="52" width="1540" height="32" as="geometry" />
+        </mxCell>
+        <mxCell id="now_label" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Segoe UI;fontSize=14;fontStyle=1;fontColor=#F5F7FA;" value="In the game" vertex="1">
+          <mxGeometry x="20" y="90" width="300" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="now_player" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;Player and suit&lt;/b&gt;&lt;br&gt;Low gravity. Hard landings deal fall damage.&lt;br&gt;Lamp starts off and drains suit energy.&lt;br&gt;The converter mines and places, spends energy, and does not heat up. Bedrock cannot be edited.&lt;br&gt;Tracks health, hunger, thirst, oxygen, temperature, radiation, suit energy, and integrity.&lt;br&gt;Sickness spares the suit. Falls, hits, and radiation fields do not. Energy does not recover.&lt;br&gt;Death respawns on this world. Inventory and terrain stay." vertex="1">
+          <mxGeometry x="20" y="114" width="300" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="now_grox" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;Grox&lt;/b&gt;&lt;br&gt;Suit AI. Text on screen only.&lt;br&gt;Names the cause when health starts dropping: cold, heat, radiation, fall, hunger, thirst, or oxygen.&lt;br&gt;One-time lines for the first mine, first place, a damaging fall, shade, and sunrise." vertex="1">
+          <mxGeometry x="330" y="114" width="300" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="now_world" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;b&gt;World and sky&lt;/b&gt;&lt;br&gt;Smooth mineable ground. LOD view. Deep ground loads only near the player or an opened dig.&lt;br&gt;Regolith, basalt, gabbro, peridotite, then bedrock.&lt;br&gt;Craters and partial ice sheets. Caves are tunnels, ravines, and caverns.&lt;br&gt;Ores by depth. Uraninite is radioactive.&lt;br&gt;Sun day is 480 s. Gas giant orbit is 1200 s and tilted, so they sometimes share the sky.&lt;br&gt;Stars are a shader and do not turn with the sun.&lt;br&gt;A body you can see brings heat and radiation. No background radiation." vertex="1">
+          <mxGeometry x="640" y="114" width="300" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="now_inv" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;b&gt;Inventory and crafting&lt;/b&gt;&lt;br&gt;Backpack 24. Hotbar is 9 shortcuts.&lt;br&gt;Mining removes a volume of material.&lt;br&gt;Start with the suit, converter, oxygen, water, a recharger, and rations.&lt;br&gt;Those consumables restore their pools. Hydrogen has no use.&lt;br&gt;Suit crafter: water and oxygen from ice, sands, ingots, electrolyte, and another recharger." vertex="1">
+          <mxGeometry x="950" y="114" width="300" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="now_session" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F5F5F5;strokeColor=#666666;" value="&lt;b&gt;Session and sound&lt;/b&gt;&lt;br&gt;No player save. Quit ends the run. Continue and Load do nothing yet.&lt;br&gt;Death keeps the world. Pause shows the seed.&lt;br&gt;Dev menu: instant mine, instant craft, fly, and a pause for each stat.&lt;br&gt;Sounds: wind, converter, break, place, damage, jump, land." vertex="1">
+          <mxGeometry x="1260" y="114" width="300" height="210" as="geometry" />
+        </mxCell>
+        <mxCell id="later_label" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Segoe UI;fontSize=14;fontStyle=1;fontColor=#F5F7FA;" value="Still ahead" vertex="1">
+          <mxGeometry x="20" y="336" width="300" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="later_arrival" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Arrival&lt;/b&gt;&lt;br&gt;The pod door pushes you out. Grox boots damaged, survival only. Both memories start broken.&lt;br&gt;Take the pod ration and water. Diagnostics and an emergency repair follow.&lt;br&gt;Fragments come from new materials, first damage, research, and set experiences. Full recovery stays optional." vertex="1">
+          <mxGeometry x="20" y="360" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_world" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;World&lt;/b&gt;&lt;br&gt;Sun and stars turn together, as separate objects. The gas giant turns slower.&lt;br&gt;Super day: both up. Middle: one up. Super night: both down. Light, warmth, and radiation follow whoever is up.&lt;br&gt;Rare radiation spikes. Starlight lifts dust. The dust cards describe the coat and the wear.&lt;br&gt;Deeper ground is richer. Extreme depths have their own materials. Anomalies: voids, crystals, geothermal.&lt;br&gt;Surface finds are rare and are not buildings." vertex="1">
+          <mxGeometry x="407" y="360" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_life" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Creatures&lt;/b&gt;&lt;br&gt;Surface through basalt stays empty of this life. It starts in dark basalt and thickens: insects, then biters.&lt;br&gt;Some voids hold their own thin gas. Far enough down, there can be liquid.&lt;br&gt;The surface stays empty." vertex="1">
+          <mxGeometry x="794" y="360" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_suit" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Suit modules&lt;/b&gt;&lt;br&gt;Outer plates have their own integrity. They are swapped, crafted, and repaired.&lt;br&gt;Inner slots: life support, shielding, thrusters, inventory, and tools. Modules wear down.&lt;br&gt;Installed modules give thermal insulation and radiation resistance.&lt;br&gt;Temperature control cools or heats the suit with electricity, and can be toggled on and off." vertex="1">
+          <mxGeometry x="1181" y="360" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_grox" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Grox, later&lt;/b&gt;&lt;br&gt;Stays with you, so the moon feels less empty.&lt;br&gt;Comments on mining, nearby materials and structures, and threats. Some are obvious. Sometimes unprompted.&lt;br&gt;Voice, not only text. Player voice is possible later.&lt;br&gt;A new material sends Grox to study its makeup.&lt;br&gt;Upgrades sharpen notice, memory, suggestions, and dialogue.&lt;br&gt;A find or a new craft can give Grox an idea. You send him to research it." vertex="1">
+          <mxGeometry x="20" y="568" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_inv" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Inventory, later&lt;/b&gt;&lt;br&gt;Mined blocks become energy of that material, and convert back only into it or a refined form.&lt;br&gt;That energy has no physical bulk, so the pack can hold a lot.&lt;br&gt;The pack uses mass. No cap on how many of one block or item. Full when the mass in use hits the limit. Entry count still open. A suit or suit upgrade can raise the mass limit.&lt;br&gt;Ice and other volatiles also become coolant, feedstock, and propellant." vertex="1">
+          <mxGeometry x="407" y="568" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_craft" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Crafting, later&lt;/b&gt;&lt;br&gt;Food grows from simple production up to crops.&lt;br&gt;Recipes run from raw ore through parts to higher tiers.&lt;br&gt;Health kits restore health." vertex="1">
+          <mxGeometry x="794" y="568" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_power" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Power&lt;/b&gt;&lt;br&gt;Tiered cables. Several grids. Charge runs from empty to full.&lt;br&gt;Solar works by day. Thorium, then uranium, then plutonium from uranium. Each gets an RTG and can feed a reactor. Plutonium is never mined.&lt;br&gt;Storage: batteries, then capacitors and supercapacitors.&lt;br&gt;A grid shows generation, load, storage, and cables.&lt;br&gt;Research, automation, and base machines need power." vertex="1">
+          <mxGeometry x="1181" y="568" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_research" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Research&lt;/b&gt;&lt;br&gt;Compute cards use the same five levels. Higher levels finish faster and draw more power.&lt;br&gt;A new block or crafted item can give Grox an idea. You send him if you have the compute. One at a time.&lt;br&gt;Each idea has a list. Draws spaced across the work pick a random remaining entry.&lt;br&gt;When the research ends, the whole list is learned." vertex="1">
+          <mxGeometry x="20" y="776" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_build" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Building and automation&lt;/b&gt;&lt;br&gt;Shelters, storage, and machines. Sealed rooms can hold air.&lt;br&gt;Conveyors carry raw material through parts to a finished item.&lt;br&gt;Elevators are how you travel vertically.&lt;br&gt;Automation shares compute with research. One research focus stays the default." vertex="1">
+          <mxGeometry x="407" y="776" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_threats" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Defense&lt;/b&gt;&lt;br&gt;Weapons, turrets, barriers, and suit armor are researched and built for whatever lives deeper." vertex="1">
+          <mxGeometry x="794" y="776" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_session" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Saves and settings&lt;/b&gt;&lt;br&gt;Autosave about every 5 to 10 minutes, plus as many manual saves as you want.&lt;br&gt;A save keeps the player, inventory, suit, research, explored space, and edits.&lt;br&gt;If you die, you reload. There is no respawn. Death does not drop the backpack and does not reset stats.&lt;br&gt;Settings covers display, audio, controls, and some balance values." vertex="1">
+          <mxGeometry x="1181" y="776" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_ui" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;UI&lt;/b&gt;&lt;br&gt;A splash screen comes before the main menu.&lt;br&gt;Grox keeps a dialogue log.&lt;br&gt;The pack can show its energy list. Research status stays on a readout. Suit vitals move to the arm device. A pressure gauge reads out on the HUD or the arm device." vertex="1">
+          <mxGeometry x="20" y="984" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_progress" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Progression&lt;/b&gt;&lt;br&gt;Early: last a day and night, seal the suit, get ice, oxygen, and power, finish the first research.&lt;br&gt;Mid: more power and compute, refined materials, automation, deeper digging, threats.&lt;br&gt;Late: extreme depths, ultimate compute, advanced fabrication. Full memory recovery stays optional.&lt;br&gt;Depth, power, compute, and research are the gates." vertex="1">
+          <mxGeometry x="407" y="984" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_tech" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Technical&lt;/b&gt;&lt;br&gt;Unreal Engine 5.9 C++. Voxel Plugin Free Legacy. C++ generators.&lt;br&gt;Smooth density terrain. LOD streaming. Nanite is not required for terrain.&lt;br&gt;Do not load the full underground column. Saves keep edits and explored space.&lt;br&gt;The surface is drawn farther. Fallback: custom C++ voxel system if Free Legacy fails." vertex="1">
+          <mxGeometry x="794" y="984" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_tiers" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Tiers&lt;/b&gt;&lt;br&gt;Tools, the suit, gear, machines, crafters, and compute cards share one ladder.&lt;br&gt;0 Survival. The suit crafter you start with.&lt;br&gt;1 Basic. The first crafter you place.&lt;br&gt;2 Intermediate. 3 Advanced. 4 Ultimate." vertex="1">
+          <mxGeometry x="1181" y="984" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="feel_label" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Segoe UI;fontSize=14;fontStyle=1;fontColor=#F5F7FA;" value="Feel" vertex="1">
+          <mxGeometry x="20" y="1196" width="300" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="feel_visor" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Helmet and visor&lt;/b&gt;&lt;br&gt;The player wears the suit and the helmet. Shadows fall across them. The camera looks out through the visor.&lt;br&gt;A soft frame darkens the corners and the top. The center stays clear.&lt;br&gt;Glass has faint scratches and smudges. The sun glints on it at some angles.&lt;br&gt;A shade flips down, cuts glare, plays a short mechanical sound, and can tint the view.&lt;br&gt;Below 50% integrity a crack shows. Below 20% the visor is smashed and oxygen leaks." vertex="1">
+          <mxGeometry x="20" y="1220" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="feel_audio" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Suit audio&lt;/b&gt;&lt;br&gt;Close-mic breathing: calm, labored under effort or low oxygen, strained when oxygen is very low.&lt;br&gt;Fabric on a fast head turn, a life-support hum, and small clicks.&lt;br&gt;Thirst smacks, hunger growls, low-health grunts.&lt;br&gt;Radiation adds a strange noise that grows with the dose. Below 20% integrity, a leak hiss." vertex="1">
+          <mxGeometry x="407" y="1220" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="feel_state" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Suit state&lt;/b&gt;&lt;br&gt;Soft lights inside the helmet edge. Past half power they dim as power falls.&lt;br&gt;Low power or a falling temperature ices the inside of the visor.&lt;br&gt;Oxygen and power are felt through the suit, not through bars left on screen." vertex="1">
+          <mxGeometry x="794" y="1220" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="feel_world" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;World feel&lt;/b&gt;&lt;br&gt;Steps and jumps kick puffs that hang in the low gravity.&lt;br&gt;The sun and the landscape are brighter during the day. Sunlit ground is bright and shadows are nearly black. The visor cuts that glare.&lt;br&gt;The camera looks out through the visor. A light bob while moving. Fast looks and jumps lag, so the camera sits in the suit." vertex="1">
+          <mxGeometry x="1181" y="1220" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="feel_arm" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Arm device&lt;/b&gt;&lt;br&gt;A button raises a device on the arm. It shows oxygen, radiation, health, power, and the rest. No permanent stat HUD.&lt;br&gt;The heart wave is green and large when healthy. It shifts yellow, orange, then red, beats faster, and shrinks as health falls. A percentage is shown.&lt;br&gt;Near radiation damage the view yellows and shimmers.&lt;br&gt;A low resource or a rising harmful stat sounds a minor, major, or critical alarm." vertex="1">
+          <mxGeometry x="20" y="1428" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="feel_look" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Look&lt;/b&gt;&lt;br&gt;Equipment, tools, and other items are high quality.&lt;br&gt;Galaxies in the sky are much smaller, and there are more of them. A hard look shows a galaxy where a star seemed to be.&lt;br&gt;A Milky Way streak runs across the sky." vertex="1">
+          <mxGeometry x="407" y="1428" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="feel_dust_air" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Airborne dust&lt;/b&gt;&lt;br&gt;The local star lifts dust with radiation and static.&lt;br&gt;Gas giant only: almost none.&lt;br&gt;Night: none." vertex="1">
+          <mxGeometry x="794" y="1428" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="feel_dust_suit" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Dust on the suit&lt;/b&gt;&lt;br&gt;A faint coat on the visor, not a bar. It builds while you are exposed, slows as you go deeper, and stops fully underground.&lt;br&gt;No integrity loss under 50% cover. Minor above 50%. Severe above 75%. Extreme above 90%.&lt;br&gt;Suit energy shakes it off. A cleaning-room block does it better." vertex="1">
+          <mxGeometry x="1181" y="1428" width="377" height="200" as="geometry" />
+        </mxCell>
+        <mxCell id="later_mods" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Mod content&lt;/b&gt;&lt;br&gt;A dropped-in folder can add terrain materials, items, tools, and crafting recipes.&lt;br&gt;Terrain materials, items, and tools and equipment are each a class. A new piece is an instance of that class. Mods use the same classes." vertex="1">
+          <mxGeometry x="20" y="1640" width="377" height="160" as="geometry" />
+        </mxCell>
+        <mxCell id="later_depth" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Deep moon&lt;/b&gt;&lt;br&gt;The column is about 2000 blocks. Regolith is 0–5. Each rock layer runs about 250 blocks, down to hot peridotite at 1750–2000. Bedrock is the 3-block floor. The Mine layers page shows what each layer holds.&lt;br&gt;The surface is split into biomes." vertex="1">
+          <mxGeometry x="20" y="1812" width="377" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="later_waypoints" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Waypoints&lt;/b&gt;&lt;br&gt;No minimap.&lt;br&gt;From the wrist, set a waypoint. Grox remembers it.&lt;br&gt;Choose one to return to, and a small arrow guides you." vertex="1">
+          <mxGeometry x="407" y="1812" width="377" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="later_thrusters" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Movement&lt;/b&gt;&lt;br&gt;Hydrogen thrusters: two readings, hydrogen left and burn time. A burn is about two or three seconds, then recharges slowly. Short hops. A higher suit tier lengthens the burn.&lt;br&gt;Sprinting spends more oxygen, food, and water. It kicks dust up behind you and adds a little dust to the suit, including at night." vertex="1">
+          <mxGeometry x="794" y="1812" width="377" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="later_ores" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Ores&lt;/b&gt;&lt;br&gt;Host rock is building stone. Ore sits in pockets inside that rock.&lt;br&gt;Graphite and gold come from meteors. Graphite exists only there.&lt;br&gt;The Mine layers page lists each ore, its depth, and its rarity." vertex="1">
+          <mxGeometry x="1181" y="1812" width="377" height="170" as="geometry" />
+        </mxCell>
+        <mxCell id="later_companion" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Companion&lt;/b&gt;&lt;br&gt;Early on, a robot can travel with you.&lt;br&gt;Later, the companion can be an insect." vertex="1">
+          <mxGeometry x="20" y="1994" width="377" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="later_leave" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Leave or stay&lt;/b&gt;&lt;br&gt;Around 1000 to 1200 blocks down you can build what you need to leave. Leaving ends the game.&lt;br&gt;You can stay and go deeper to learn what anomaly caused the crash. Each choice has its own cost." vertex="1">
+          <mxGeometry x="407" y="1994" width="377" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="later_tick" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Game tick&lt;/b&gt;&lt;br&gt;An internal tick runs on game time, not on the frame rate.&lt;br&gt;Electricity, machines, crop growth, and slow buildup such as water or dust on machines advance on that tick." vertex="1">
+          <mxGeometry x="794" y="1994" width="377" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="later_skyice" parent="1" style="rounded=1;whiteSpace=wrap;html=1;overflow=hidden;align=left;verticalAlign=top;spacingLeft=8;spacingRight=8;spacingTop=6;fontFamily=Segoe UI;fontSize=11;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Sky and ice&lt;/b&gt;&lt;br&gt;The sun stays lower in its arc, so craters always keep dark, shaded spots.&lt;br&gt;Ice sits in those dark areas. Only craters at or above a set size hold ice." vertex="1">
+          <mxGeometry x="1181" y="1994" width="377" height="150" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram name="Mine layers" id="astrosol-mine">
+    <mxGraphModel dx="1400" dy="980" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="980" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="mine_title" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=16;fontFamily=Segoe UI;fontSize=20;fontStyle=1;fontColor=#F5F7FA;fillColor=#1F2933;strokeColor=#1F2933;" value="Mine layers&lt;br&gt;&lt;font style=&quot;font-size: 12px; font-weight: 400; color: #F5F7FA;&quot;&gt;Compressed 2 km, about 2000 blocks. Real crust is thicker. This is the game scale. Host rock is building stone. Ore sits in pockets. Depths are blocks down from the surface.&lt;/font&gt;" vertex="1">
+          <mxGeometry x="24" y="16" width="1352" height="52" as="geometry" />
+        </mxCell>
+        <mxCell id="reg" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#1F2933;fillColor=#E6D3B0;strokeColor=#B08968;" value="Surface · Regolith&lt;br&gt;0–5" vertex="1">
+          <mxGeometry x="24" y="84" width="250" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="reg_info" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FBF7F1;strokeColor=#B08968;" value="Ice in the dark areas of craters. Meteors in impact sites. No cave life. Sodium from regolith sand." vertex="1">
+          <mxGeometry x="274" y="84" width="620" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="l1" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#1F2933;fillColor=#C9B8A4;strokeColor=#8D7B68;" value="Layer 1 · Breccia&lt;br&gt;5–250" vertex="1">
+          <mxGeometry x="24" y="120" width="250" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l1i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FBF7F1;strokeColor=#8D7B68;" value="Impact-welded rock. Building stone. Cristobalite, common. Native iron, fairly common. Native copper, somewhat scarce. No cave life." vertex="1">
+          <mxGeometry x="274" y="120" width="620" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l2" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#F5F7FA;fillColor=#5C6570;strokeColor=#3E4650;" value="Layer 2 · Basalt&lt;br&gt;250–500" vertex="1">
+          <mxGeometry x="24" y="192" width="250" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l2i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F4F6F8;strokeColor=#5C6570;" value="Anorthite, somewhat common. Troilite, somewhat scarce. Sodium from basalt sand. No cave life. Aluminum is not from anorthosite." vertex="1">
+          <mxGeometry x="274" y="192" width="620" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l3" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#F5F7FA;fillColor=#3E4650;strokeColor=#2A3038;" value="Layer 3 · Dark basalt&lt;br&gt;500–750" vertex="1">
+          <mxGeometry x="24" y="264" width="250" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l3i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#EEF1F4;strokeColor=#3E4650;" value="Ilmenite, somewhat scarce. Some fungus, moss, or algae in pockets and caves. No brine yet." vertex="1">
+          <mxGeometry x="274" y="264" width="620" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l4" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#1F2933;fillColor=#A9BBA8;strokeColor=#6E7F72;" value="Layer 4 · Gabbro&lt;br&gt;750–1000" vertex="1">
+          <mxGeometry x="24" y="336" width="250" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l4i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F3F7F2;strokeColor=#6E7F72;" value="Taenite and chromite, uncommon. Thorite, scarce. Denser growth. Very low chance of small insects. Lithium brine starts here." vertex="1">
+          <mxGeometry x="274" y="336" width="620" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l5" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#1F2933;fillColor=#D5D0DC;strokeColor=#8A7E96;" value="Layer 5 · Norite&lt;br&gt;1000–1250" vertex="1">
+          <mxGeometry x="24" y="408" width="250" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l5i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F7F5F9;strokeColor=#8A7E96;" value="Merrillite, scarce. Growth always present. Higher chance of small insects. Low chance of small biters. Brine continues." vertex="1">
+          <mxGeometry x="274" y="408" width="620" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l6" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#1F2933;fillColor=#C5D4B8;strokeColor=#7A8F6A;" value="Layer 6 · Pyroxenite&lt;br&gt;1250–1500" vertex="1">
+          <mxGeometry x="24" y="480" width="250" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l6i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F4F8F1;strokeColor=#7A8F6A;" value="Olivine, uncommon. Diamond and zircon, fairly rare. Lots of earlier life. Very low chance of large biters." vertex="1">
+          <mxGeometry x="274" y="480" width="620" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l7" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#F5F7FA;fillColor=#4F6B4A;strokeColor=#314530;" value="Layer 7 · Peridotite&lt;br&gt;1500–1750" vertex="1">
+          <mxGeometry x="24" y="552" width="250" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l7i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F2F6F1;strokeColor=#4F6B4A;" value="Wolframite, rare. Same life as above. High chance of biters." vertex="1">
+          <mxGeometry x="274" y="552" width="620" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l8" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#F5F7FA;fillColor=#8C3F32;strokeColor=#5C281F;" value="Layer 8 · Hot peridotite&lt;br&gt;1750–2000" vertex="1">
+          <mxGeometry x="24" y="624" width="250" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="l8i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FBF4F2;strokeColor=#8C3F32;" value="Hellish reward layer. Strange and alien. Answers the crash and the memory loss. No ore yet. Contents still open." vertex="1">
+          <mxGeometry x="274" y="624" width="620" height="72" as="geometry" />
+        </mxCell>
+        <mxCell id="bed" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#F5F7FA;fillColor=#2C2C2C;strokeColor=#1A1A1A;" value="Bedrock&lt;br&gt;Floor · 3 blocks" vertex="1">
+          <mxGeometry x="24" y="696" width="250" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="bedi" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F4F4F4;strokeColor=#2C2C2C;" value="The floor of the column. Unmineable." vertex="1">
+          <mxGeometry x="274" y="696" width="620" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="side_meteor" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Meteorites&lt;/b&gt;&lt;br&gt;Sizes: micro, small, medium, large, huge, wide, basin.&lt;br&gt;From the cutoff up, half the sites hold a meteor. Sphere, about 25% of crater width, half buried.&lt;br&gt;97% graphite. 3% gold. Graphite exists only in meteors.&lt;br&gt;Cutoff still open: small or medium." vertex="1">
+          <mxGeometry x="914" y="84" width="462" height="158" as="geometry" />
+        </mxCell>
+        <mxCell id="side_life" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F3F7F2;strokeColor=#6E7F72;" value="&lt;b&gt;Life, downward&lt;/b&gt;&lt;br&gt;Surface through basalt: empty of this life.&lt;br&gt;Dark basalt: fungus, moss, algae.&lt;br&gt;Gabbro: denser growth, rare small insects.&lt;br&gt;Norite: growth always, small biters possible.&lt;br&gt;Pyroxenite: large biters possible.&lt;br&gt;Peridotite: biters common.&lt;br&gt;Brine starts in gabbro and follows the greenery." vertex="1">
+          <mxGeometry x="914" y="250" width="462" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="side_refine" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F4F6F8;strokeColor=#5C6570;" value="&lt;b&gt;Refining&lt;/b&gt;&lt;br&gt;Sodium from basalt or regolith sand. First battery metal.&lt;br&gt;Merrillite to rare earths, then neodymium, the laser metal.&lt;br&gt;Steel is iron and carbon.&lt;br&gt;Chromium hardens. Nickel toughens. Hardened steel uses both.&lt;br&gt;Plutonium from uranium. Never mined." vertex="1">
+          <mxGeometry x="914" y="386" width="462" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="side_power" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FBF4F2;strokeColor=#8C3F32;" value="&lt;b&gt;Nuclear&lt;/b&gt;&lt;br&gt;Thorium is the milder first step. Uranium is the stronger later step. Plutonium comes from uranium. Each gets an RTG and can feed a reactor." vertex="1">
+          <mxGeometry x="914" y="552" width="462" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="side_open" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FFF8E8;strokeColor=#C4A15A;" value="&lt;b&gt;Still open&lt;/b&gt;&lt;br&gt;Layer 8 contents.&lt;br&gt;Meteor cutoff: small or medium." vertex="1">
+          <mxGeometry x="914" y="648" width="462" height="84" as="geometry" />
+        </mxCell>
+        <mxCell id="foot" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="Read top to bottom. Each band is one layer. The note beside it is what that layer holds." vertex="1">
+          <mxGeometry x="24" y="748" width="1352" height="36" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

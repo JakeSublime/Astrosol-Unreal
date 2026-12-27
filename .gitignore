@@ -1,0 +1,54 @@
+# Unreal Engine generated files
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+*.sln
+*.slnx
+.vs/
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+*.pdb
+*.ipch
+
+# Local plugins and downloaded source files. Rebuild notes live in DEPENDENCIES.md.
+addons/
+
+# Builds
+builds/
+*.exe
+*.zip
+
+# OS junk
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.code-workspace
+
+# Temporary / cache
+*.tmp
+*.log
+*.dmp
+__pycache__/
+*.pyc
+venv/
+
+# Session world cache, cursor temp stuff. The game creates this folder.
+temp/
+
+# Local Unreal developer collections
+Content/Developers/
+
+# Draw.io / diagrams.net backup files that are unnecessary to push to the repo
+*.bkp
+
+# Cursor project rules, not related to the game files themselves.
+.cursor/
