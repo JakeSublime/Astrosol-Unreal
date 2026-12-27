@@ -107,6 +107,8 @@ Later, the companion can be an insect.
 
 ## Suit
 
+Survival drain, the HUD, inventory, and the survival suit recipes are in the game. The suit work below is still ahead.
+
 ### Modular plates
 External plates have their own integrity and set how well the suit takes hits. Plates are swapped, crafted, and repaired.
 
@@ -127,9 +129,6 @@ Sprinting spends more oxygen, food, and water. It kicks dust up behind you and a
 
 ### Suit and helmet
 The player wears the suit and the helmet. Shadows fall across them. The camera looks out through the visor.
-
-### Health kits
-Health kits restore health.
 
 ## Grox
 
@@ -155,6 +154,8 @@ A find or a new craft can give Grox an idea. You send him to research it.
 There is no minimap. From the wrist, set a waypoint and Grox remembers it. Choose one to return to, and a small arrow guides you there.
 
 ## Inventory
+
+The 24-slot backpack, 9-slot hotbar, equipment slots, starting med kits and repair kits, and the survival suit recipes are in the game. The inventory work below is still ahead.
 
 ### Material energy
 Mined blocks become type-specific energy in the backpack. That energy converts back only into the same material or its refined forms. It has no physical bulk, which is why the pack can hold so much.
@@ -277,7 +278,7 @@ Display, audio, and controls from the main menu. Some balance values can be chan
 A splash screen comes before the main menu.
 
 ### Readouts
-Grox keeps a dialogue log. The pack can show its energy list. Research status stays on a readout. Suit vitals move to the arm device.
+Grox keeps a dialogue log. The pack can show its energy list. Research status stays on a readout. Suit vitals now sit on a permanent HUD. Later they move to the arm device.
 
 ### Pressure gauge
 A pressure gauge reads out on the HUD or the arm device.

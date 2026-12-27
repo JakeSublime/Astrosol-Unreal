@@ -376,15 +376,15 @@ def build_faces():
         Face("peridotite", (0.34, 0.36, 0.16), paint_peridotite),
         Face("bedrock", (0.07, 0.07, 0.08), paint_bedrock),
         Face("ice", (0.70, 0.85, 0.95), paint_ice),
-        Face("iron_ore", (0.55, 0.32, 0.22), ore_painter(4, IRON_FLECK, IRON_BLOBS, IRON_VEINS, 0.9)),
-        Face("copper_ore", (0.72, 0.45, 0.20), ore_painter(5, COPPER_FLECK, COPPER_BLOBS, COPPER_VEINS, 0.92)),
-        Face("bauxite", (0.62, 0.55, 0.35), ore_painter(6, BAUXITE_FLECK, BAUXITE_BLOBS, {}, 0.0)),
-        Face("gold_ore", (0.85, 0.70, 0.20), ore_painter(7, GOLD_FLECK, GOLD_BLOBS, GOLD_VEINS, 0.95)),
-        Face("uraninite", (0.35, 0.55, 0.25), ore_painter(8, URANINITE_FLECK, URANINITE_BLOBS, {}, 0.0)),
+        Face("native_iron", (0.55, 0.32, 0.22), ore_painter(4, IRON_FLECK, IRON_BLOBS, IRON_VEINS, 0.9)),
+        Face("native_copper", (0.72, 0.45, 0.20), ore_painter(5, COPPER_FLECK, COPPER_BLOBS, COPPER_VEINS, 0.92)),
+        Face("anorthite", (0.62, 0.55, 0.35), ore_painter(6, BAUXITE_FLECK, BAUXITE_BLOBS, {}, 0.0)),
+        Face("native_gold", (0.85, 0.70, 0.20), ore_painter(7, GOLD_FLECK, GOLD_BLOBS, GOLD_VEINS, 0.95)),
+        Face("zircon", (0.35, 0.55, 0.25), ore_painter(8, URANINITE_FLECK, URANINITE_BLOBS, {}, 0.0)),
         Face("ilmenite", (0.35, 0.30, 0.32), ore_painter(9, ILMENITE_FLECK, ILMENITE_BLOBS, {}, 0.0)),
-        Face("silica", (0.75, 0.75, 0.78), ore_painter(10, SILICA_FLECK, SILICA_BLOBS, {}, 0.0)),
-        Face("nickel_ore", (0.65, 0.68, 0.55), ore_painter(11, NICKEL_FLECK, NICKEL_BLOBS, NICKEL_VEINS, 0.75)),
-        Face("crystal", (0.40, 0.75, 0.85), paint_crystal),
+        Face("cristobalite", (0.75, 0.75, 0.78), ore_painter(10, SILICA_FLECK, SILICA_BLOBS, {}, 0.0)),
+        Face("taenite", (0.65, 0.68, 0.55), ore_painter(11, NICKEL_FLECK, NICKEL_BLOBS, NICKEL_VEINS, 0.75)),
+        Face("diamond", (0.40, 0.75, 0.85), paint_crystal),
     )
 
 

@@ -1,5 +1,12 @@
 #include "AstrosolCharacter.h"
 #include "Astrosol.h"
+#include "AstrosolCheatWidget.h"
+#include "AstrosolDevFlags.h"
+#include "AstrosolHudWidget.h"
+#include "AstrosolInventoryComponent.h"
+#include "AstrosolInventoryWidget.h"
+#include "AstrosolSurvivalComponent.h"
+#include "Blueprint/UserWidget.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -51,12 +58,37 @@ AAstrosolCharacter::AAstrosolCharacter()
 	GetCharacterMovement()->bOrientRotationToMovement = false;
 	GetCharacterMovement()->JumpZVelocity = 420.0f;
 	GetCharacterMovement()->AirControl = 0.35f;
+
+	Survival = CreateDefaultSubobject<UAstrosolSurvivalComponent>(TEXT("Survival"));
+	Inventory = CreateDefaultSubobject<UAstrosolInventoryComponent>(TEXT("Inventory"));
+	if (!Survival || !Inventory)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter suit components"),
+			TEXT("AAstrosolCharacter::AAstrosolCharacter"),
+			TEXT("Failed to create survival or inventory"));
+	}
 }
 
 void AAstrosolCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	AstrosolDevFlags::Reset();
 	LogSpawnViewIfUnexpected();
+	EnsureHud();
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(UiTimer, this, &AAstrosolCharacter::RefreshOpenUi, 0.25f, true);
+	}
+}
+
+void AAstrosolCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(UiTimer);
+	}
+	Super::EndPlay(EndPlayReason);
 }
 
 void AAstrosolCharacter::LogSpawnViewIfUnexpected()
@@ -85,7 +117,7 @@ void AAstrosolCharacter::LogSpawnViewIfUnexpected()
 
 void AAstrosolCharacter::EnsureRuntimeInput()
 {
-	if (MoveAction && LookAction && JumpAction && DefaultMappingContext)
+	if (MoveAction && LookAction && JumpAction && InventoryAction && UseAction && DefaultMappingContext)
 	{
 		return;
 	}
@@ -93,9 +125,11 @@ void AAstrosolCharacter::EnsureRuntimeInput()
 	MoveAction = NewObject<UInputAction>(this, TEXT("IA_Move"));
 	LookAction = NewObject<UInputAction>(this, TEXT("IA_Look"));
 	JumpAction = NewObject<UInputAction>(this, TEXT("IA_Jump"));
+	InventoryAction = NewObject<UInputAction>(this, TEXT("IA_Inventory"));
+	UseAction = NewObject<UInputAction>(this, TEXT("IA_Use"));
 	DefaultMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Default"));
 
-	if (!MoveAction || !LookAction || !JumpAction || !DefaultMappingContext)
+	if (!MoveAction || !LookAction || !JumpAction || !InventoryAction || !UseAction || !DefaultMappingContext)
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolCharacter input assets"),
@@ -108,6 +142,8 @@ void AAstrosolCharacter::EnsureRuntimeInput()
 	MoveAction->AccumulationBehavior = EInputActionAccumulationBehavior::Cumulative;
 	LookAction->ValueType = EInputActionValueType::Axis2D;
 	JumpAction->ValueType = EInputActionValueType::Boolean;
+	InventoryAction->ValueType = EInputActionValueType::Boolean;
+	UseAction->ValueType = EInputActionValueType::Boolean;
 
 	DefaultMappingContext->MapKey(MoveAction, EKeys::D);
 
@@ -145,6 +181,8 @@ void AAstrosolCharacter::EnsureRuntimeInput()
 	}
 
 	DefaultMappingContext->MapKey(JumpAction, EKeys::SpaceBar);
+	DefaultMappingContext->MapKey(InventoryAction, EKeys::Tab);
+	DefaultMappingContext->MapKey(UseAction, EKeys::LeftMouseButton);
 }
 
 void AAstrosolCharacter::AddDefaultMappingContext()
@@ -216,12 +254,12 @@ void AAstrosolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 		return;
 	}
 
-	if (!MoveAction || !LookAction || !JumpAction)
+	if (!MoveAction || !LookAction || !JumpAction || !InventoryAction || !UseAction)
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolCharacter input bind"),
 			TEXT("AAstrosolCharacter::SetupPlayerInputComponent"),
-			TEXT("Move, look, or jump action is missing"));
+			TEXT("Move, look, jump, inventory, or use action is missing"));
 		return;
 	}
 
@@ -229,10 +267,283 @@ void AAstrosolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AAstrosolCharacter::LookInput);
 	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &AAstrosolCharacter::JumpStarted);
 	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &AAstrosolCharacter::JumpCompleted);
+	EnhancedInputComponent->BindAction(InventoryAction, ETriggerEvent::Started, this, &AAstrosolCharacter::ToggleInventory);
+	EnhancedInputComponent->BindAction(UseAction, ETriggerEvent::Started, this, &AAstrosolCharacter::UseSelectedItem);
+
+	PlayerInputComponent->BindKey(EKeys::F1, IE_Pressed, this, &AAstrosolCharacter::ToggleCheatMenu);
+	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &AAstrosolCharacter::Hotbar1);
+	PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AAstrosolCharacter::Hotbar2);
+	PlayerInputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AAstrosolCharacter::Hotbar3);
+	PlayerInputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AAstrosolCharacter::Hotbar4);
+	PlayerInputComponent->BindKey(EKeys::Five, IE_Pressed, this, &AAstrosolCharacter::Hotbar5);
+	PlayerInputComponent->BindKey(EKeys::Six, IE_Pressed, this, &AAstrosolCharacter::Hotbar6);
+	PlayerInputComponent->BindKey(EKeys::Seven, IE_Pressed, this, &AAstrosolCharacter::Hotbar7);
+	PlayerInputComponent->BindKey(EKeys::Eight, IE_Pressed, this, &AAstrosolCharacter::Hotbar8);
+	PlayerInputComponent->BindKey(EKeys::Nine, IE_Pressed, this, &AAstrosolCharacter::Hotbar9);
 }
+
+void AAstrosolCharacter::EnsureHud()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController || !PlayerController->IsLocalPlayerController())
+	{
+		return;
+	}
+
+	if (!HudWidget)
+	{
+		HudWidget = CreateWidget<UAstrosolHudWidget>(PlayerController, UAstrosolHudWidget::StaticClass());
+		if (!HudWidget)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolCharacter HUD"),
+				TEXT("AAstrosolCharacter::EnsureHud"),
+				TEXT("Failed to create the HUD widget"));
+			return;
+		}
+		HudWidget->SetOwnerCharacter(this);
+		HudWidget->AddToViewport(10);
+	}
+
+	if (!InventoryWidget)
+	{
+		InventoryWidget = CreateWidget<UAstrosolInventoryWidget>(PlayerController, UAstrosolInventoryWidget::StaticClass());
+		if (!InventoryWidget)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolCharacter inventory widget"),
+				TEXT("AAstrosolCharacter::EnsureHud"),
+				TEXT("Failed to create the inventory widget"));
+			return;
+		}
+		InventoryWidget->SetOwnerCharacter(this);
+	}
+
+	if (!CheatWidget)
+	{
+		CheatWidget = CreateWidget<UAstrosolCheatWidget>(PlayerController, UAstrosolCheatWidget::StaticClass());
+		if (!CheatWidget)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolCharacter cheat widget"),
+				TEXT("AAstrosolCharacter::EnsureHud"),
+				TEXT("Failed to create the F1 cheat widget"));
+			return;
+		}
+		CheatWidget->SetOwnerCharacter(this);
+	}
+}
+
+void AAstrosolCharacter::RefreshOpenUi()
+{
+	if (!HudWidget)
+	{
+		EnsureHud();
+	}
+	if (HudWidget)
+	{
+		HudWidget->RefreshHud();
+	}
+	if (bInventoryOpen && InventoryWidget)
+	{
+		InventoryWidget->RefreshInventory();
+	}
+	if (bCheatMenuOpen && CheatWidget)
+	{
+		CheatWidget->RefreshCheatMenu();
+	}
+}
+
+bool AAstrosolCharacter::HasFocusedCheatStatField() const
+{
+	return CheatWidget && CheatWidget->HasFocusedStatField();
+}
+
+void AAstrosolCharacter::ToggleInventory()
+{
+	SetInventoryOpen(!bInventoryOpen);
+}
+
+void AAstrosolCharacter::SetInventoryOpen(bool bOpen)
+{
+	EnsureHud();
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController || !InventoryWidget)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter inventory toggle"),
+			TEXT("AAstrosolCharacter::SetInventoryOpen"),
+			TEXT("Player controller or inventory widget is missing"));
+		return;
+	}
+
+	bInventoryOpen = bOpen;
+	if (bInventoryOpen)
+	{
+		InventoryWidget->SetOwnerCharacter(this);
+		if (!InventoryWidget->IsInViewport())
+		{
+			InventoryWidget->AddToViewport(20);
+		}
+		InventoryWidget->RefreshInventory();
+	}
+	else
+	{
+		InventoryWidget->RemoveFromParent();
+	}
+	ApplyCursorMode();
+}
+
+void AAstrosolCharacter::ToggleCheatMenu()
+{
+	SetCheatMenuOpen(!bCheatMenuOpen);
+}
+
+void AAstrosolCharacter::SetCheatMenuOpen(bool bOpen)
+{
+	EnsureHud();
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController || !CheatWidget)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter cheat toggle"),
+			TEXT("AAstrosolCharacter::SetCheatMenuOpen"),
+			TEXT("Player controller or cheat widget is missing"));
+		return;
+	}
+
+	if (!bOpen && CheatWidget)
+	{
+		CheatWidget->CommitFocusedStat();
+	}
+
+	bCheatMenuOpen = bOpen;
+	if (bCheatMenuOpen)
+	{
+		CheatWidget->SetOwnerCharacter(this);
+		if (!CheatWidget->IsInViewport())
+		{
+			CheatWidget->AddToViewport(30);
+		}
+		CheatWidget->SetVisibility(ESlateVisibility::Visible);
+		CheatWidget->RefreshCheatMenu();
+	}
+	else if (CheatWidget->IsInViewport())
+	{
+		CheatWidget->RemoveFromParent();
+	}
+	ApplyCursorMode();
+}
+
+void AAstrosolCharacter::ApplyCursorMode()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter cursor"),
+			TEXT("AAstrosolCharacter::ApplyCursorMode"),
+			TEXT("Character has no player controller"));
+		return;
+	}
+
+	if (HudWidget)
+	{
+		HudWidget->SetVisibility(bInventoryOpen ? ESlateVisibility::Visible : ESlateVisibility::SelfHitTestInvisible);
+	}
+
+	if (bInventoryOpen || bCheatMenuOpen)
+	{
+		const bool bCursorWasHidden = !PlayerController->bShowMouseCursor;
+		PlayerController->bShowMouseCursor = true;
+		FInputModeGameAndUI InputMode;
+		InputMode.SetHideCursorDuringCapture(false);
+		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		PlayerController->SetInputMode(InputMode);
+
+		if (bCursorWasHidden)
+		{
+			int32 SizeX = 0;
+			int32 SizeY = 0;
+			PlayerController->GetViewportSize(SizeX, SizeY);
+			if (SizeX > 0 && SizeY > 0)
+			{
+				PlayerController->SetMouseLocation(SizeX / 2, SizeY / 2);
+			}
+			else
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolCharacter cursor center"),
+					TEXT("AAstrosolCharacter::ApplyCursorMode"),
+					FString::Printf(TEXT("Viewport size was %dx%d when showing the mouse"), SizeX, SizeY));
+			}
+		}
+	}
+	else
+	{
+		PlayerController->bShowMouseCursor = false;
+		PlayerController->SetInputMode(FInputModeGameOnly());
+	}
+}
+
+void AAstrosolCharacter::SelectHotbar(int32 Index)
+{
+	if (!Inventory)
+	{
+		return;
+	}
+
+	if (HasFocusedCheatStatField())
+	{
+		return;
+	}
+
+	if (bInventoryOpen)
+	{
+		if (InventoryWidget)
+		{
+			const int32 Hovered = InventoryWidget->GetHoveredBackpackIndex();
+			if (Hovered != INDEX_NONE)
+			{
+				Inventory->AssignHotbarFromBackpack(Hovered, Index);
+			}
+			InventoryWidget->RefreshInventory();
+		}
+		RefreshOpenUi();
+		return;
+	}
+
+	Inventory->SetSelectedHotbar(Index);
+	RefreshOpenUi();
+}
+
+void AAstrosolCharacter::UseSelectedItem()
+{
+	if (bInventoryOpen || bCheatMenuOpen || !Inventory)
+	{
+		return;
+	}
+	Inventory->UseSelectedHotbar();
+	RefreshOpenUi();
+}
+
+void AAstrosolCharacter::Hotbar1() { SelectHotbar(0); }
+void AAstrosolCharacter::Hotbar2() { SelectHotbar(1); }
+void AAstrosolCharacter::Hotbar3() { SelectHotbar(2); }
+void AAstrosolCharacter::Hotbar4() { SelectHotbar(3); }
+void AAstrosolCharacter::Hotbar5() { SelectHotbar(4); }
+void AAstrosolCharacter::Hotbar6() { SelectHotbar(5); }
+void AAstrosolCharacter::Hotbar7() { SelectHotbar(6); }
+void AAstrosolCharacter::Hotbar8() { SelectHotbar(7); }
+void AAstrosolCharacter::Hotbar9() { SelectHotbar(8); }
 
 void AAstrosolCharacter::MoveInput(const FInputActionValue& Value)
 {
+	if (bInventoryOpen || bCheatMenuOpen)
+	{
+		return;
+	}
+
 	const FVector2D Movement = Value.Get<FVector2D>();
 	if (!GetController())
 	{
@@ -249,6 +560,11 @@ void AAstrosolCharacter::MoveInput(const FInputActionValue& Value)
 
 void AAstrosolCharacter::LookInput(const FInputActionValue& Value)
 {
+	if (bInventoryOpen || bCheatMenuOpen)
+	{
+		return;
+	}
+
 	const FVector2D Look = Value.Get<FVector2D>();
 	if (!GetController())
 	{

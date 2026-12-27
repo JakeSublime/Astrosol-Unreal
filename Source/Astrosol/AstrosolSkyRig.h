@@ -24,6 +24,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	FVector GetSunDirection() const { return SunDirection; }
+	FString GetClockText() const;
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "Astrosol")

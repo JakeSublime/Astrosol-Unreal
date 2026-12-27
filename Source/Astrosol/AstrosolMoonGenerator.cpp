@@ -1,5 +1,6 @@
 #include "AstrosolMoonGenerator.h"
 #include "Astrosol.h"
+#include "AstrosolGameConfig.h"
 #include "VoxelMaterialBuilder.h"
 
 TVoxelSharedRef<FVoxelGeneratorInstance> UAstrosolMoonGenerator::GetInstance()
@@ -12,7 +13,7 @@ FAstrosolMoonGeneratorInstance::FAstrosolMoonGeneratorInstance(UAstrosolMoonGene
 	, NoiseHeight(Generator.NoiseHeight)
 	, GroundOffset(Generator.GroundOffset)
 	, NoiseFrequency(Generator.NoiseFrequency)
-	, Seed(Generator.Seed)
+	, Seed(AstrosolGameConfig::GetWorldSeed())
 	, GroundColor(Generator.GroundColor)
 {
 }

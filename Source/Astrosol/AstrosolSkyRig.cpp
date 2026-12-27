@@ -25,11 +25,12 @@ namespace AstrosolSky
 	constexpr float SunStartElevationDeg = -6.0f;
 	constexpr float StartDayFraction = 0.30f;
 	constexpr float BaseExposureBias = 9.2f;
-	constexpr float SunLookExposureBump = 0.28f;
-	constexpr float BaseBloom = 0.18f;
-	constexpr float SunLookBloom = 0.22f;
+	constexpr float SunLookExposureBump = 0.55f;
+	constexpr float BaseBloom = 0.42f;
+	constexpr float SunLookBloom = 0.28f;
+	constexpr float BloomThreshold = 0.85f;
 	constexpr float BaseLensFlare = 0.0f;
-	constexpr float SunLookLensFlare = 1.4f;
+	constexpr float SunLookLensFlare = 0.35f;
 	constexpr float SunLookRampSeconds = 0.28f;
 }
 
@@ -70,12 +71,16 @@ AAstrosolSkyRig::AAstrosolSkyRig()
 	Exposure->Settings.AutoExposureBias = AstrosolSky::BaseExposureBias;
 	Exposure->Settings.bOverride_BloomIntensity = true;
 	Exposure->Settings.BloomIntensity = AstrosolSky::BaseBloom;
+	Exposure->Settings.bOverride_BloomThreshold = true;
+	Exposure->Settings.BloomThreshold = AstrosolSky::BloomThreshold;
 	Exposure->Settings.bOverride_LensFlareIntensity = true;
 	Exposure->Settings.LensFlareIntensity = AstrosolSky::BaseLensFlare;
 	Exposure->Settings.bOverride_LensFlareThreshold = true;
-	Exposure->Settings.LensFlareThreshold = 8.0f;
+	Exposure->Settings.LensFlareThreshold = 1.2f;
 	Exposure->Settings.bOverride_LensFlareBokehSize = true;
-	Exposure->Settings.LensFlareBokehSize = 3.0f;
+	Exposure->Settings.LensFlareBokehSize = 2.4f;
+	Exposure->Settings.bOverride_MotionBlurAmount = true;
+	Exposure->Settings.MotionBlurAmount = 0.0f;
 
 	SunDirection = CurrentSunDirection();
 }
@@ -190,6 +195,16 @@ void AAstrosolSkyRig::ApplySkyMaterials()
 	}
 }
 
+FString AAstrosolSkyRig::GetClockText() const
+{
+	const float AngleDeg = FMath::RadiansToDegrees(CurrentSunAngle());
+	float Hours = 6.0f + AngleDeg / 15.0f;
+	Hours = FMath::Fmod(Hours + 24.0f, 24.0f);
+	const int32 Hour = FMath::FloorToInt(Hours);
+	const int32 Minute = FMath::Clamp(FMath::FloorToInt((Hours - static_cast<float>(Hour)) * 60.0f), 0, 59);
+	return FString::Printf(TEXT("%02d:%02d"), Hour, Minute);
+}
+
 float AAstrosolSkyRig::CurrentSunAngle() const
 {
 	const float DayLength = FMath::Max(DayLengthSeconds, 1.0f);
@@ -223,7 +238,7 @@ void AAstrosolSkyRig::UpdateSky(float DeltaSeconds)
 		StarSphere->SetWorldLocation(Camera);
 		const float SunTilt = FMath::DegreesToRadians(AstrosolSky::SunTiltDeg);
 		const FVector StarAxis = GodotDirToUnreal(0.0f, -FMath::Sin(SunTilt), FMath::Cos(SunTilt)).GetSafeNormal();
-		StarSphere->SetWorldRotation(FQuat(StarAxis, -CurrentSunAngle()).Rotator());
+		StarSphere->SetWorldRotation(FQuat(StarAxis, -CurrentSunAngle()));
 	}
 
 	const float SunSize = AstrosolSky::SunDiscRadiusCm * 2.0f * (AstrosolSky::SunDrawDistanceCm / 250000.0f);
@@ -244,14 +259,14 @@ void AAstrosolSkyRig::UpdateSunLook(float DeltaSeconds)
 
 	const float Look = FVector::DotProduct(CameraForward(), SunDirection);
 	const float SunElev = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(SunDirection.Z, -1.0f, 1.0f)));
-	const float Target = FMath::SmoothStep(0.94f, 0.998f, Look) * LampFraction(SunElev, -2.0f, 4.0f);
+	const float Target = FMath::SmoothStep(0.86f, 0.992f, Look) * LampFraction(SunElev, -2.0f, 4.0f);
 	const float Ramp = FMath::Max(AstrosolSky::SunLookRampSeconds, 0.01f);
 	SunLookAmount = FMath::FInterpConstantTo(SunLookAmount, Target, DeltaSeconds, 1.0f / Ramp);
 
 	Exposure->Settings.AutoExposureBias = AstrosolSky::BaseExposureBias + AstrosolSky::SunLookExposureBump * SunLookAmount;
 	Exposure->Settings.BloomIntensity = AstrosolSky::BaseBloom + AstrosolSky::SunLookBloom * SunLookAmount;
 	Exposure->Settings.LensFlareIntensity = AstrosolSky::BaseLensFlare + AstrosolSky::SunLookLensFlare * SunLookAmount;
-	Exposure->Settings.LensFlareThreshold = FMath::Lerp(8.0f, 0.4f, SunLookAmount);
+	Exposure->Settings.LensFlareThreshold = FMath::Lerp(1.2f, 0.35f, SunLookAmount);
 }
 
 void AAstrosolSkyRig::DriveSunLight()

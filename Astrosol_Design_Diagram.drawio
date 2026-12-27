@@ -137,90 +137,90 @@
     </mxGraphModel>
   </diagram>
   <diagram name="Mine layers" id="astrosol-mine">
-    <mxGraphModel dx="1400" dy="980" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="980" math="0" shadow="0">
+    <mxGraphModel dx="1500" dy="1320" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1500" pageHeight="1320" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
-        <mxCell id="mine_title" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=16;fontFamily=Segoe UI;fontSize=20;fontStyle=1;fontColor=#F5F7FA;fillColor=#1F2933;strokeColor=#1F2933;" value="Mine layers&lt;br&gt;&lt;font style=&quot;font-size: 12px; font-weight: 400; color: #F5F7FA;&quot;&gt;Compressed 2 km, about 2000 blocks. Real crust is thicker. This is the game scale. Host rock is building stone. Ore sits in pockets. Depths are blocks down from the surface.&lt;/font&gt;" vertex="1">
-          <mxGeometry x="24" y="16" width="1352" height="52" as="geometry" />
+        <mxCell id="mine_title" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=16;fontFamily=Segoe UI;fontSize=20;fontStyle=1;fontColor=#F5F7FA;fillColor=#1F2933;strokeColor=#1F2933;" value="Mine layers&lt;br&gt;&lt;font style=&quot;font-size: 12px; font-weight: 400; color: #F5F7FA;&quot;&gt;The playable column is a compressed 2 km, about 2000 blocks. Real lunar crust is much thicker. This scale is the game scale. Host rock is building stone. A layer is not itself the resource. Useful material comes from separate ore pockets inside that rock. Depths are blocks down from the surface.&lt;/font&gt;" vertex="1">
+          <mxGeometry x="24" y="16" width="1452" height="64" as="geometry" />
         </mxCell>
         <mxCell id="reg" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#1F2933;fillColor=#E6D3B0;strokeColor=#B08968;" value="Surface · Regolith&lt;br&gt;0–5" vertex="1">
-          <mxGeometry x="24" y="84" width="250" height="36" as="geometry" />
+          <mxGeometry x="24" y="96" width="250" height="48" as="geometry" />
         </mxCell>
-        <mxCell id="reg_info" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FBF7F1;strokeColor=#B08968;" value="Ice in the dark areas of craters. Meteors in impact sites. No cave life. Sodium from regolith sand." vertex="1">
-          <mxGeometry x="274" y="84" width="620" height="36" as="geometry" />
+        <mxCell id="reg_info" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FBF7F1;strokeColor=#B08968;" value="Host rock: regolith. Ice on crater floors supplies water, oxygen, and hydrogen. Meteors sit in impact sites. Sodium from regolith sand. No cave life." vertex="1">
+          <mxGeometry x="274" y="96" width="620" height="48" as="geometry" />
         </mxCell>
         <mxCell id="l1" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#1F2933;fillColor=#C9B8A4;strokeColor=#8D7B68;" value="Layer 1 · Breccia&lt;br&gt;5–250" vertex="1">
-          <mxGeometry x="24" y="120" width="250" height="72" as="geometry" />
+          <mxGeometry x="24" y="144" width="250" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="l1i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FBF7F1;strokeColor=#8D7B68;" value="Impact-welded rock. Building stone. Cristobalite, common. Native iron, fairly common. Native copper, somewhat scarce. No cave life." vertex="1">
-          <mxGeometry x="274" y="120" width="620" height="72" as="geometry" />
+        <mxCell id="l1i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FBF7F1;strokeColor=#8D7B68;" value="Host rock: breccia, impact-welded broken rock. Building stone. Cristobalite (silicon), common. Native iron, fairly common. Native copper, somewhat scarce. No cave life." vertex="1">
+          <mxGeometry x="274" y="144" width="620" height="80" as="geometry" />
         </mxCell>
         <mxCell id="l2" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#F5F7FA;fillColor=#5C6570;strokeColor=#3E4650;" value="Layer 2 · Basalt&lt;br&gt;250–500" vertex="1">
-          <mxGeometry x="24" y="192" width="250" height="72" as="geometry" />
+          <mxGeometry x="24" y="224" width="250" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="l2i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F4F6F8;strokeColor=#5C6570;" value="Anorthite, somewhat common. Troilite, somewhat scarce. Sodium from basalt sand. No cave life. Aluminum is not from anorthosite." vertex="1">
-          <mxGeometry x="274" y="192" width="620" height="72" as="geometry" />
+        <mxCell id="l2i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F4F6F8;strokeColor=#5C6570;" value="Host rock: basalt. Building stone. Anorthite (aluminum), somewhat common. Troilite (sulfur), somewhat scarce. Sodium from basalt sand. No cave life." vertex="1">
+          <mxGeometry x="274" y="224" width="620" height="80" as="geometry" />
         </mxCell>
         <mxCell id="l3" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#F5F7FA;fillColor=#3E4650;strokeColor=#2A3038;" value="Layer 3 · Dark basalt&lt;br&gt;500–750" vertex="1">
-          <mxGeometry x="24" y="264" width="250" height="72" as="geometry" />
+          <mxGeometry x="24" y="304" width="250" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="l3i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#EEF1F4;strokeColor=#3E4650;" value="Ilmenite, somewhat scarce. Some fungus, moss, or algae in pockets and caves. No brine yet." vertex="1">
-          <mxGeometry x="274" y="264" width="620" height="72" as="geometry" />
+        <mxCell id="l3i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#EEF1F4;strokeColor=#3E4650;" value="Host rock: dark basalt. Building stone. Ilmenite (titanium), somewhat scarce. Some fungus, moss, or algae in pockets and caves." vertex="1">
+          <mxGeometry x="274" y="304" width="620" height="80" as="geometry" />
         </mxCell>
         <mxCell id="l4" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#1F2933;fillColor=#A9BBA8;strokeColor=#6E7F72;" value="Layer 4 · Gabbro&lt;br&gt;750–1000" vertex="1">
-          <mxGeometry x="24" y="336" width="250" height="72" as="geometry" />
+          <mxGeometry x="24" y="384" width="250" height="88" as="geometry" />
         </mxCell>
-        <mxCell id="l4i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F3F7F2;strokeColor=#6E7F72;" value="Taenite and chromite, uncommon. Thorite, scarce. Denser growth. Very low chance of small insects. Lithium brine starts here." vertex="1">
-          <mxGeometry x="274" y="336" width="620" height="72" as="geometry" />
+        <mxCell id="l4i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F3F7F2;strokeColor=#6E7F72;" value="Host rock: gabbro. Building stone. Taenite (nickel), uncommon. Chromite (chromium), uncommon. Thorite (thorium), scarce. Denser growth, almost every open pocket. Very low chance of small insects. Lithium brine starts here." vertex="1">
+          <mxGeometry x="274" y="384" width="620" height="88" as="geometry" />
         </mxCell>
         <mxCell id="l5" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#1F2933;fillColor=#D5D0DC;strokeColor=#8A7E96;" value="Layer 5 · Norite&lt;br&gt;1000–1250" vertex="1">
-          <mxGeometry x="24" y="408" width="250" height="72" as="geometry" />
+          <mxGeometry x="24" y="472" width="250" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="l5i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F7F5F9;strokeColor=#8A7E96;" value="Merrillite, scarce. Growth always present. Higher chance of small insects. Low chance of small biters. Brine continues." vertex="1">
-          <mxGeometry x="274" y="408" width="620" height="72" as="geometry" />
+        <mxCell id="l5i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F7F5F9;strokeColor=#8A7E96;" value="Host rock: norite. Building stone. Merrillite (rare earths), scarce. Growth always present. Higher chance of small insects. Low chance of small biters. Lithium brine continues." vertex="1">
+          <mxGeometry x="274" y="472" width="620" height="80" as="geometry" />
         </mxCell>
         <mxCell id="l6" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#1F2933;fillColor=#C5D4B8;strokeColor=#7A8F6A;" value="Layer 6 · Pyroxenite&lt;br&gt;1250–1500" vertex="1">
-          <mxGeometry x="24" y="480" width="250" height="72" as="geometry" />
+          <mxGeometry x="24" y="552" width="250" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="l6i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F4F8F1;strokeColor=#7A8F6A;" value="Olivine, uncommon. Diamond and zircon, fairly rare. Lots of earlier life. Very low chance of large biters." vertex="1">
-          <mxGeometry x="274" y="480" width="620" height="72" as="geometry" />
+        <mxCell id="l6i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F4F8F1;strokeColor=#7A8F6A;" value="Host rock: pyroxenite. Building stone. Olivine (magnesium), uncommon. Diamond, fairly rare. Zircon (uranium), fairly rare. Lots of earlier life. Very low chance of large biters. Lithium brine continues." vertex="1">
+          <mxGeometry x="274" y="552" width="620" height="80" as="geometry" />
         </mxCell>
         <mxCell id="l7" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#F5F7FA;fillColor=#4F6B4A;strokeColor=#314530;" value="Layer 7 · Peridotite&lt;br&gt;1500–1750" vertex="1">
-          <mxGeometry x="24" y="552" width="250" height="72" as="geometry" />
+          <mxGeometry x="24" y="632" width="250" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="l7i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F2F6F1;strokeColor=#4F6B4A;" value="Wolframite, rare. Same life as above. High chance of biters." vertex="1">
-          <mxGeometry x="274" y="552" width="620" height="72" as="geometry" />
+        <mxCell id="l7i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F2F6F1;strokeColor=#4F6B4A;" value="Host rock: peridotite. Building stone. Wolframite (tungsten), rare. Same life as above. High chance of biters. Lithium brine continues." vertex="1">
+          <mxGeometry x="274" y="632" width="620" height="80" as="geometry" />
         </mxCell>
         <mxCell id="l8" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#F5F7FA;fillColor=#8C3F32;strokeColor=#5C281F;" value="Layer 8 · Hot peridotite&lt;br&gt;1750–2000" vertex="1">
-          <mxGeometry x="24" y="624" width="250" height="72" as="geometry" />
+          <mxGeometry x="24" y="712" width="250" height="80" as="geometry" />
         </mxCell>
-        <mxCell id="l8i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FBF4F2;strokeColor=#8C3F32;" value="Hellish reward layer. Strange and alien. Answers the crash and the memory loss. No ore yet. Contents still open." vertex="1">
-          <mxGeometry x="274" y="624" width="620" height="72" as="geometry" />
+        <mxCell id="l8i" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FBF4F2;strokeColor=#8C3F32;" value="Host rock: hot peridotite. Hellish layer. High reward. Strange and alien. Answers the crash and the memory loss." vertex="1">
+          <mxGeometry x="274" y="712" width="620" height="80" as="geometry" />
         </mxCell>
         <mxCell id="bed" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=center;verticalAlign=middle;fontFamily=Segoe UI;fontSize=12;fontStyle=1;fontColor=#F5F7FA;fillColor=#2C2C2C;strokeColor=#1A1A1A;" value="Bedrock&lt;br&gt;Floor · 3 blocks" vertex="1">
-          <mxGeometry x="24" y="696" width="250" height="36" as="geometry" />
+          <mxGeometry x="24" y="792" width="250" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="bedi" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F4F4F4;strokeColor=#2C2C2C;" value="The floor of the column. Unmineable." vertex="1">
-          <mxGeometry x="274" y="696" width="620" height="36" as="geometry" />
+        <mxCell id="bedi" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F4F4F4;strokeColor=#2C2C2C;" value="Host rock: bedrock. The floor of the column. Unmineable." vertex="1">
+          <mxGeometry x="274" y="792" width="620" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="side_meteor" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Meteorites&lt;/b&gt;&lt;br&gt;Sizes: micro, small, medium, large, huge, wide, basin.&lt;br&gt;From the cutoff up, half the sites hold a meteor. Sphere, about 25% of crater width, half buried.&lt;br&gt;97% graphite. 3% gold. Graphite exists only in meteors.&lt;br&gt;Cutoff still open: small or medium." vertex="1">
-          <mxGeometry x="914" y="84" width="462" height="158" as="geometry" />
+        <mxCell id="side_surface" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Surface finds&lt;/b&gt;&lt;br&gt;Ice stays on crater floors and supplies water, oxygen, and hydrogen.&lt;br&gt;Meteors sit in impact sites. Crater sizes, smallest to largest: micro, small, medium, large, huge, wide, basin. From the meteor cutoff upward, half the sites hold a meteor. The meteor is a sphere about 25% of the crater width, half buried and half above ground. 97% are graphite. 3% are native gold. Graphite exists only in meteors." vertex="1">
+          <mxGeometry x="914" y="96" width="562" height="168" as="geometry" />
         </mxCell>
-        <mxCell id="side_life" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F3F7F2;strokeColor=#6E7F72;" value="&lt;b&gt;Life, downward&lt;/b&gt;&lt;br&gt;Surface through basalt: empty of this life.&lt;br&gt;Dark basalt: fungus, moss, algae.&lt;br&gt;Gabbro: denser growth, rare small insects.&lt;br&gt;Norite: growth always, small biters possible.&lt;br&gt;Pyroxenite: large biters possible.&lt;br&gt;Peridotite: biters common.&lt;br&gt;Brine starts in gabbro and follows the greenery." vertex="1">
-          <mxGeometry x="914" y="250" width="462" height="128" as="geometry" />
+        <mxCell id="side_life" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F3F7F2;strokeColor=#6E7F72;" value="&lt;b&gt;Life, brine, and depth&lt;/b&gt;&lt;br&gt;Surface through layer 2 stays empty of this life.&lt;br&gt;Layer 3, dark basalt: some fungus, moss, or algae in pockets and caves.&lt;br&gt;Layer 4, gabbro: denser growth, almost every open pocket. Very low chance of small insects.&lt;br&gt;Layer 5, norite: growth always present. Higher chance of small insects. Low chance of small biters.&lt;br&gt;Layer 6, pyroxenite: lots of the earlier life. Very low chance of large biters.&lt;br&gt;Layer 7, peridotite: same life. High chance of biters.&lt;br&gt;Layer 8, hot peridotite: hellish layer. High reward. Answers the crash and the memory loss.&lt;br&gt;Lithium brine starts in gabbro and continues down. A cave with that greenery also holds brine. The brine gets more common as the greenery gets thicker." vertex="1">
+          <mxGeometry x="914" y="276" width="562" height="248" as="geometry" />
         </mxCell>
-        <mxCell id="side_refine" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F4F6F8;strokeColor=#5C6570;" value="&lt;b&gt;Refining&lt;/b&gt;&lt;br&gt;Sodium from basalt or regolith sand. First battery metal.&lt;br&gt;Merrillite to rare earths, then neodymium, the laser metal.&lt;br&gt;Steel is iron and carbon.&lt;br&gt;Chromium hardens. Nickel toughens. Hardened steel uses both.&lt;br&gt;Plutonium from uranium. Never mined." vertex="1">
-          <mxGeometry x="914" y="386" width="462" height="150" as="geometry" />
+        <mxCell id="side_refine" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F4F6F8;strokeColor=#5C6570;" value="&lt;b&gt;Refined materials&lt;/b&gt;&lt;br&gt;Sodium from basalt or regolith sand. First battery metal. Lithium comes later, from the deep brine.&lt;br&gt;Water, oxygen, and hydrogen from ice.&lt;br&gt;Rare earths from merrillite. Rare earths are one resource, the family that includes neodymium. Neodymium is the laser metal refined from that resource.&lt;br&gt;Steel is iron and carbon.&lt;br&gt;Chromium hardens gear. Nickel toughens it. Hardened steel is steel, chromium, and nickel.&lt;br&gt;Plutonium from uranium. Never mined." vertex="1">
+          <mxGeometry x="914" y="536" width="562" height="196" as="geometry" />
         </mxCell>
-        <mxCell id="side_power" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FBF4F2;strokeColor=#8C3F32;" value="&lt;b&gt;Nuclear&lt;/b&gt;&lt;br&gt;Thorium is the milder first step. Uranium is the stronger later step. Plutonium comes from uranium. Each gets an RTG and can feed a reactor." vertex="1">
-          <mxGeometry x="914" y="552" width="462" height="80" as="geometry" />
+        <mxCell id="side_power" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FBF4F2;strokeColor=#8C3F32;" value="&lt;b&gt;Power&lt;/b&gt;&lt;br&gt;Thorium is the milder first nuclear step. Uranium is the stronger later step. Plutonium is refined from uranium and is never mined. Thorium, uranium, and plutonium each get an RTG, and each can also feed a reactor." vertex="1">
+          <mxGeometry x="914" y="744" width="562" height="88" as="geometry" />
         </mxCell>
-        <mxCell id="side_open" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#FFF8E8;strokeColor=#C4A15A;" value="&lt;b&gt;Still open&lt;/b&gt;&lt;br&gt;Layer 8 contents.&lt;br&gt;Meteor cutoff: small or medium." vertex="1">
-          <mxGeometry x="914" y="648" width="462" height="84" as="geometry" />
+        <mxCell id="ore_table" parent="1" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="&lt;b&gt;Mined materials, by depth&lt;/b&gt;&lt;br&gt;Ice — Ice — Surface crater floors — Existing crater ice&lt;br&gt;Carbon — Graphite — Surface meteors — 97% of meteors&lt;br&gt;Gold — Native gold — Surface meteors — 3% of meteors&lt;br&gt;Silicon — Cristobalite — Layer 1 — Common&lt;br&gt;Iron — Native iron — Layer 1 — Fairly common&lt;br&gt;Copper — Native copper — Layer 1 — Somewhat scarce&lt;br&gt;Aluminum — Anorthite — Layer 2 — Somewhat common&lt;br&gt;Sulfur — Troilite — Layer 2 — Somewhat scarce&lt;br&gt;Titanium — Ilmenite — Layer 3 — Somewhat scarce&lt;br&gt;Lithium — Lithium brine — Layer 4 and down — Scales with greenery&lt;br&gt;Nickel — Taenite — Layer 4 — Uncommon&lt;br&gt;Chromium — Chromite — Layer 4 — Uncommon&lt;br&gt;Thorium — Thorite — Layer 4 — Scarce&lt;br&gt;Rare earths — Merrillite — Layer 5 — Scarce&lt;br&gt;Magnesium — Olivine — Layer 6 — Uncommon&lt;br&gt;Diamond — Diamond — Layer 6 — Fairly rare&lt;br&gt;Uranium — Zircon — Layer 6 — Fairly rare&lt;br&gt;Tungsten — Wolframite — Layer 7 — Rare" vertex="1">
+          <mxGeometry x="24" y="848" width="1452" height="400" as="geometry" />
         </mxCell>
-        <mxCell id="foot" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="Read top to bottom. Each band is one layer. The note beside it is what that layer holds." vertex="1">
-          <mxGeometry x="24" y="748" width="1352" height="36" as="geometry" />
+        <mxCell id="foot" parent="1" style="rounded=0;whiteSpace=wrap;html=1;align=left;verticalAlign=middle;spacingLeft=12;fontFamily=Segoe UI;fontSize=12;fontColor=#1F2933;fillColor=#F7F4EF;strokeColor=#C4B8A5;" value="Read top to bottom. Each band is one layer. The note beside it is what that layer holds. The list below names each mined material, its ore, its depth, and its rarity." vertex="1">
+          <mxGeometry x="24" y="1264" width="1452" height="36" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>

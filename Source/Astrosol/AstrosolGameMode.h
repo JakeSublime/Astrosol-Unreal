@@ -11,4 +11,6 @@ class ASTROSOL_API AAstrosolGameMode : public AGameModeBase
 
 public:
 	AAstrosolGameMode();
+
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 };

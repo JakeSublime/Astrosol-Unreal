@@ -15,7 +15,10 @@ public class Astrosol : ModuleRules
 			"EnhancedInput",
 			"ProceduralMeshComponent",
 			"Niagara",
-			"Voxel"
+			"Voxel",
+			"UMG",
+			"Slate",
+			"SlateCore"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
