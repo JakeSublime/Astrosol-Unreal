@@ -52,7 +52,7 @@ Rebuild and advance in Unreal Engine 5.9. Gameplay work is C++. The world system
 
 Controls: WASD moves. The mouse looks. Space jumps.
 
-Current play is in `GAME_RULES.md`. The full design picture is `Astrosol_Design_Diagram.drawio`. Features still ahead are in `ROADMAP.md`. What shipped is in `CHANGELOG.docx`.
+Current play is in `GAME_RULES.md`. The full design picture is `Astrosol_Design_Diagram.drawio`. Features still ahead are in `ROADMAP.md`. What shipped is in `CHANGELOG.md`.
 
 # *Development Notes*
 
