@@ -1,0 +1,13 @@
+{
+  "key": "astrosol:ilmenite",
+  "name": "Ilmenite",
+  "blurb": "A titanium-bearing ore in the middle crust. Keep it for later alloy work.",
+  "picture": "res://assets/art/voxels/ilmenite/ilmenite.png",
+  "unreal_icon": "assets/art/voxels/ilmenite/ilmenite.png",
+  "kind": "ore",
+  "placeable": true,
+  "mine_seconds": 6,
+  "radioactive": false,
+  "volatile": false,
+  "yield_item": "astrosol:ilmenite"
+}

@@ -1,0 +1,9 @@
+{
+  "key": "astrosol:basalt_sand",
+  "name": "Basalt sand",
+  "blurb": "Ground basalt. Combine it with water to make electrolyte.",
+  "picture": "res://assets/art/items/sands/basalt_sand/basalt_sand_item.png",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_BasaltSand.T_Icon_BasaltSand",
+  "model": "res://assets/art/items/sands/basalt_sand/basalt_sand.glb",
+  "placeable": false
+}

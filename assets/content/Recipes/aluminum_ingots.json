@@ -1,0 +1,22 @@
+{
+  "key": "astrosol:aluminum_ingots",
+  "title": "Aluminum ingots",
+  "blurb": "Smelts bauxite into aluminum ingots. Aluminum is a light metal for later crafting.",
+  "picture": "",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_AluminumIngot.T_Icon_AluminumIngot",
+  "station": "suit",
+  "tier": 0,
+  "seconds": 10.0,
+  "inputs": [
+    {
+      "key": "astrosol:bauxite",
+      "count": 5
+    }
+  ],
+  "outputs": [
+    {
+      "key": "astrosol:aluminum_ingot",
+      "count": 2
+    }
+  ]
+}

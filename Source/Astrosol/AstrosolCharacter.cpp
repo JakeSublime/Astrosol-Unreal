@@ -1,12 +1,16 @@
 #include "AstrosolCharacter.h"
 #include "Astrosol.h"
 #include "AstrosolCheatWidget.h"
+#include "AstrosolGameConfig.h"
 #include "AstrosolDevFlags.h"
+#include "AstrosolFlashlightComponent.h"
 #include "AstrosolHudWidget.h"
 #include "AstrosolInventoryComponent.h"
 #include "AstrosolInventoryWidget.h"
 #include "AstrosolItemTypes.h"
 #include "AstrosolMiningComponent.h"
+#include "AstrosolSoundBoard.h"
+#include "AstrosolSuitComponent.h"
 #include "AstrosolSurvivalComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "Camera/CameraComponent.h"
@@ -15,15 +19,18 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
 #include "InputActionValue.h"
+#include "InputCoreTypes.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "VoxelComponents/VoxelInvokerComponent.h"
 
 AAstrosolCharacter::AAstrosolCharacter()
 {
+	PrimaryActorTick.bCanEverTick = true;
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
 
 	bUseControllerRotationPitch = false;
@@ -64,12 +71,14 @@ AAstrosolCharacter::AAstrosolCharacter()
 	Survival = CreateDefaultSubobject<UAstrosolSurvivalComponent>(TEXT("Survival"));
 	Inventory = CreateDefaultSubobject<UAstrosolInventoryComponent>(TEXT("Inventory"));
 	Mining = CreateDefaultSubobject<UAstrosolMiningComponent>(TEXT("Mining"));
-	if (!Survival || !Inventory || !Mining)
+	Flashlight = CreateDefaultSubobject<UAstrosolFlashlightComponent>(TEXT("Flashlight"));
+	Suit = CreateDefaultSubobject<UAstrosolSuitComponent>(TEXT("Suit"));
+	if (!Survival || !Inventory || !Mining || !Flashlight || !Suit)
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolCharacter suit components"),
 			TEXT("AAstrosolCharacter::AAstrosolCharacter"),
-			TEXT("Failed to create survival, inventory, or mining"));
+			TEXT("Failed to create survival, inventory, mining, flashlight, or suit"));
 	}
 }
 
@@ -77,11 +86,71 @@ void AAstrosolCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	AstrosolDevFlags::Reset();
+	bIgnoreSpawnLand = true;
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		const float Gravity = AstrosolGameConfig::GetFloat(TEXT("gravity"), 9.8f);
+		Movement->GravityScale = Gravity / 9.8f;
+		Movement->JumpZVelocity = AstrosolGameConfig::GetFloat(TEXT("jump_speed"), 4.2f) * 100.0f;
+	}
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		if (PlayerController->PlayerCameraManager)
+		{
+			PlayerController->PlayerCameraManager->ViewPitchMin = -85.0f;
+			PlayerController->PlayerCameraManager->ViewPitchMax = 85.0f;
+		}
+	}
 	LogSpawnViewIfUnexpected();
 	EnsureHud();
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().SetTimer(UiTimer, this, &AAstrosolCharacter::RefreshOpenUi, 0.25f, true);
+	}
+}
+
+void AAstrosolCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	TrackFallSpeed();
+	ClampLookPitch();
+}
+
+bool AAstrosolCharacter::IsFallDamageLocked() const
+{
+	return Suit && Suit->IsFallDamagePlaying();
+}
+
+void AAstrosolCharacter::ClampLookPitch()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController)
+	{
+		return;
+	}
+
+	FRotator Control = PlayerController->GetControlRotation();
+	const float Clamped = FMath::ClampAngle(Control.Pitch, -85.0f, 85.0f);
+	if (!FMath::IsNearlyEqual(Control.Pitch, Clamped))
+	{
+		Control.Pitch = Clamped;
+		Control.Roll = 0.0f;
+		PlayerController->SetControlRotation(Control);
+	}
+}
+
+void AAstrosolCharacter::TrackFallSpeed()
+{
+	const UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!Move)
+	{
+		return;
+	}
+
+	if (Move->IsFalling())
+	{
+		bWasAirborne = true;
+		MaxFallSpeedCms = FMath::Max(MaxFallSpeedCms, -GetVelocity().Z);
 	}
 }
 
@@ -120,7 +189,7 @@ void AAstrosolCharacter::LogSpawnViewIfUnexpected()
 
 void AAstrosolCharacter::EnsureRuntimeInput()
 {
-	if (MoveAction && LookAction && JumpAction && InventoryAction && UseAction && DefaultMappingContext)
+	if (MoveAction && LookAction && JumpAction && InventoryAction && UseAction && CheatAction && DefaultMappingContext)
 	{
 		return;
 	}
@@ -130,9 +199,10 @@ void AAstrosolCharacter::EnsureRuntimeInput()
 	JumpAction = NewObject<UInputAction>(this, TEXT("IA_Jump"));
 	InventoryAction = NewObject<UInputAction>(this, TEXT("IA_Inventory"));
 	UseAction = NewObject<UInputAction>(this, TEXT("IA_Use"));
+	CheatAction = NewObject<UInputAction>(this, TEXT("IA_Cheat"));
 	DefaultMappingContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Default"));
 
-	if (!MoveAction || !LookAction || !JumpAction || !InventoryAction || !UseAction || !DefaultMappingContext)
+	if (!MoveAction || !LookAction || !JumpAction || !InventoryAction || !UseAction || !CheatAction || !DefaultMappingContext)
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolCharacter input assets"),
@@ -147,11 +217,13 @@ void AAstrosolCharacter::EnsureRuntimeInput()
 	JumpAction->ValueType = EInputActionValueType::Boolean;
 	InventoryAction->ValueType = EInputActionValueType::Boolean;
 	UseAction->ValueType = EInputActionValueType::Boolean;
+	CheatAction->ValueType = EInputActionValueType::Boolean;
+	CheatAction->bConsumeInput = true;
 
-	DefaultMappingContext->MapKey(MoveAction, EKeys::D);
+	DefaultMappingContext->MapKey(MoveAction, AstrosolGameConfig::GetBind(TEXT("move_right"), EKeys::D));
 
 	{
-		FEnhancedActionKeyMapping& Mapping = DefaultMappingContext->MapKey(MoveAction, EKeys::A);
+		FEnhancedActionKeyMapping& Mapping = DefaultMappingContext->MapKey(MoveAction, AstrosolGameConfig::GetBind(TEXT("move_left"), EKeys::A));
 		UInputModifierNegate* Negate = NewObject<UInputModifierNegate>(DefaultMappingContext);
 		Negate->bY = false;
 		Negate->bZ = false;
@@ -159,14 +231,14 @@ void AAstrosolCharacter::EnsureRuntimeInput()
 	}
 
 	{
-		FEnhancedActionKeyMapping& Mapping = DefaultMappingContext->MapKey(MoveAction, EKeys::W);
+		FEnhancedActionKeyMapping& Mapping = DefaultMappingContext->MapKey(MoveAction, AstrosolGameConfig::GetBind(TEXT("move_forward"), EKeys::W));
 		UInputModifierSwizzleAxis* Swizzle = NewObject<UInputModifierSwizzleAxis>(DefaultMappingContext);
 		Swizzle->Order = EInputAxisSwizzle::YXZ;
 		Mapping.Modifiers.Add(Swizzle);
 	}
 
 	{
-		FEnhancedActionKeyMapping& Mapping = DefaultMappingContext->MapKey(MoveAction, EKeys::S);
+		FEnhancedActionKeyMapping& Mapping = DefaultMappingContext->MapKey(MoveAction, AstrosolGameConfig::GetBind(TEXT("move_back"), EKeys::S));
 		UInputModifierSwizzleAxis* Swizzle = NewObject<UInputModifierSwizzleAxis>(DefaultMappingContext);
 		Swizzle->Order = EInputAxisSwizzle::YXZ;
 		Mapping.Modifiers.Add(Swizzle);
@@ -183,9 +255,10 @@ void AAstrosolCharacter::EnsureRuntimeInput()
 		Mapping.Modifiers.Add(Negate);
 	}
 
-	DefaultMappingContext->MapKey(JumpAction, EKeys::SpaceBar);
-	DefaultMappingContext->MapKey(InventoryAction, EKeys::Tab);
-	DefaultMappingContext->MapKey(UseAction, EKeys::LeftMouseButton);
+	DefaultMappingContext->MapKey(JumpAction, AstrosolGameConfig::GetBind(TEXT("jump"), EKeys::SpaceBar));
+	DefaultMappingContext->MapKey(InventoryAction, AstrosolGameConfig::GetBind(TEXT("toggle_inventory"), EKeys::Tab));
+	DefaultMappingContext->MapKey(UseAction, AstrosolGameConfig::GetBind(TEXT("mine"), EKeys::LeftMouseButton));
+	DefaultMappingContext->MapKey(CheatAction, AstrosolGameConfig::GetBind(TEXT("toggle_cheat"), EKeys::Slash));
 }
 
 void AAstrosolCharacter::AddDefaultMappingContext()
@@ -247,6 +320,11 @@ void AAstrosolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	EnsureRuntimeInput();
 	AddDefaultMappingContext();
 
+	const FKey CheatKey = AstrosolGameConfig::GetBind(TEXT("toggle_cheat"), EKeys::Slash);
+	FInputKeyBinding& CheatKeyBind = PlayerInputComponent->BindKey(CheatKey, IE_Pressed, this, &AAstrosolCharacter::ToggleCheatMenu);
+	CheatKeyBind.bConsumeInput = true;
+	CheatKeyBind.bExecuteWhenPaused = true;
+
 	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent);
 	if (!EnhancedInputComponent)
 	{
@@ -254,15 +332,23 @@ void AAstrosolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			TEXT("AstrosolCharacter input component"),
 			TEXT("AAstrosolCharacter::SetupPlayerInputComponent"),
 			TEXT("Player input component is not an Enhanced Input component"));
+		PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("flashlight"), EKeys::F), IE_Pressed, this, &AAstrosolCharacter::ToggleFlashlight);
+		PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("toggle_sunshade"), EKeys::H), IE_Pressed, this, &AAstrosolCharacter::ToggleVisor);
+		PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAstrosolCharacter::HandleEscape);
 		return;
 	}
 
-	if (!MoveAction || !LookAction || !JumpAction || !InventoryAction || !UseAction)
+	EnhancedInputComponent->BindDebugKey(CheatKey, IE_Pressed, this, &AAstrosolCharacter::HandleCheatMenuDebugKey, true);
+
+	if (!MoveAction || !LookAction || !JumpAction || !InventoryAction || !UseAction || !CheatAction)
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolCharacter input bind"),
 			TEXT("AAstrosolCharacter::SetupPlayerInputComponent"),
-			TEXT("Move, look, jump, inventory, or use action is missing"));
+			TEXT("Move, look, jump, inventory, use, or cheat action is missing"));
+		PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("flashlight"), EKeys::F), IE_Pressed, this, &AAstrosolCharacter::ToggleFlashlight);
+		PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("toggle_sunshade"), EKeys::H), IE_Pressed, this, &AAstrosolCharacter::ToggleVisor);
+		PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAstrosolCharacter::HandleEscape);
 		return;
 	}
 
@@ -273,20 +359,23 @@ void AAstrosolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	EnhancedInputComponent->BindAction(InventoryAction, ETriggerEvent::Started, this, &AAstrosolCharacter::ToggleInventory);
 	EnhancedInputComponent->BindAction(UseAction, ETriggerEvent::Started, this, &AAstrosolCharacter::UseSelectedItem);
 	EnhancedInputComponent->BindAction(UseAction, ETriggerEvent::Completed, this, &AAstrosolCharacter::UseSelectedItemReleased);
+	EnhancedInputComponent->BindAction(CheatAction, ETriggerEvent::Started, this, &AAstrosolCharacter::ToggleCheatMenu);
 
-	PlayerInputComponent->BindKey(EKeys::F1, IE_Pressed, this, &AAstrosolCharacter::ToggleCheatMenu);
+	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("flashlight"), EKeys::F), IE_Pressed, this, &AAstrosolCharacter::ToggleFlashlight);
+	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("toggle_sunshade"), EKeys::H), IE_Pressed, this, &AAstrosolCharacter::ToggleVisor);
 	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAstrosolCharacter::HandleEscape);
-	PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AAstrosolCharacter::PlaceStarted);
-	PlayerInputComponent->BindKey(EKeys::RightMouseButton, IE_Released, this, &AAstrosolCharacter::PlaceCompleted);
-	PlayerInputComponent->BindKey(EKeys::One, IE_Pressed, this, &AAstrosolCharacter::Hotbar1);
-	PlayerInputComponent->BindKey(EKeys::Two, IE_Pressed, this, &AAstrosolCharacter::Hotbar2);
-	PlayerInputComponent->BindKey(EKeys::Three, IE_Pressed, this, &AAstrosolCharacter::Hotbar3);
-	PlayerInputComponent->BindKey(EKeys::Four, IE_Pressed, this, &AAstrosolCharacter::Hotbar4);
-	PlayerInputComponent->BindKey(EKeys::Five, IE_Pressed, this, &AAstrosolCharacter::Hotbar5);
-	PlayerInputComponent->BindKey(EKeys::Six, IE_Pressed, this, &AAstrosolCharacter::Hotbar6);
-	PlayerInputComponent->BindKey(EKeys::Seven, IE_Pressed, this, &AAstrosolCharacter::Hotbar7);
-	PlayerInputComponent->BindKey(EKeys::Eight, IE_Pressed, this, &AAstrosolCharacter::Hotbar8);
-	PlayerInputComponent->BindKey(EKeys::Nine, IE_Pressed, this, &AAstrosolCharacter::Hotbar9);
+	const FKey PlaceKey = AstrosolGameConfig::GetBind(TEXT("place"), EKeys::RightMouseButton);
+	PlayerInputComponent->BindKey(PlaceKey, IE_Pressed, this, &AAstrosolCharacter::PlaceStarted);
+	PlayerInputComponent->BindKey(PlaceKey, IE_Released, this, &AAstrosolCharacter::PlaceCompleted);
+	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("slot_1"), EKeys::One), IE_Pressed, this, &AAstrosolCharacter::Hotbar1);
+	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("slot_2"), EKeys::Two), IE_Pressed, this, &AAstrosolCharacter::Hotbar2);
+	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("slot_3"), EKeys::Three), IE_Pressed, this, &AAstrosolCharacter::Hotbar3);
+	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("slot_4"), EKeys::Four), IE_Pressed, this, &AAstrosolCharacter::Hotbar4);
+	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("slot_5"), EKeys::Five), IE_Pressed, this, &AAstrosolCharacter::Hotbar5);
+	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("slot_6"), EKeys::Six), IE_Pressed, this, &AAstrosolCharacter::Hotbar6);
+	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("slot_7"), EKeys::Seven), IE_Pressed, this, &AAstrosolCharacter::Hotbar7);
+	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("slot_8"), EKeys::Eight), IE_Pressed, this, &AAstrosolCharacter::Hotbar8);
+	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("slot_9"), EKeys::Nine), IE_Pressed, this, &AAstrosolCharacter::Hotbar9);
 }
 
 void AAstrosolCharacter::EnsureHud()
@@ -334,7 +423,7 @@ void AAstrosolCharacter::EnsureHud()
 			AstrosolLogFailure(
 				TEXT("AstrosolCharacter cheat widget"),
 				TEXT("AAstrosolCharacter::EnsureHud"),
-				TEXT("Failed to create the F1 cheat widget"));
+				TEXT("Failed to create the cheat widget"));
 			return;
 		}
 		CheatWidget->SetOwnerCharacter(this);
@@ -405,9 +494,69 @@ void AAstrosolCharacter::SetInventoryOpen(bool bOpen)
 	ApplyCursorMode();
 }
 
+void AAstrosolCharacter::CloseInventory()
+{
+	SetInventoryOpen(false);
+}
+
 void AAstrosolCharacter::ToggleCheatMenu()
 {
+	if (LastCheatToggleFrame == GFrameCounter)
+	{
+		return;
+	}
+	LastCheatToggleFrame = GFrameCounter;
 	SetCheatMenuOpen(!bCheatMenuOpen);
+}
+
+void AAstrosolCharacter::HandleCheatMenuDebugKey(FKey Key, FInputActionValue Value)
+{
+	(void)Value;
+	if (Key != AstrosolGameConfig::GetBind(TEXT("toggle_cheat"), EKeys::Slash))
+	{
+		return;
+	}
+	ToggleCheatMenu();
+}
+
+void AAstrosolCharacter::ToggleFlashlight()
+{
+	if (HasFocusedCheatStatField())
+	{
+		return;
+	}
+
+	if (!Flashlight)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter flashlight toggle"),
+			TEXT("AAstrosolCharacter::ToggleFlashlight"),
+			TEXT("Flashlight component is missing"));
+		return;
+	}
+
+	Flashlight->Toggle();
+}
+
+void AAstrosolCharacter::ToggleVisor()
+{
+	if (HasFocusedCheatStatField() || bInventoryOpen || bCheatMenuOpen)
+	{
+		return;
+	}
+	if (!Suit)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter visor toggle"),
+			TEXT("AAstrosolCharacter::ToggleVisor"),
+			TEXT("Suit component is missing"));
+		return;
+	}
+	if (Mining)
+	{
+		Mining->StopMiningInput();
+	}
+	Suit->TryToggleVisor();
 }
 
 void AAstrosolCharacter::SetCheatMenuOpen(bool bOpen)
@@ -438,9 +587,18 @@ void AAstrosolCharacter::SetCheatMenuOpen(bool bOpen)
 		CheatWidget->SetOwnerCharacter(this);
 		if (!CheatWidget->IsInViewport())
 		{
-			CheatWidget->AddToViewport(30);
+			CheatWidget->AddToViewport(100);
 		}
-		CheatWidget->SetVisibility(ESlateVisibility::Visible);
+		if (!CheatWidget->IsInViewport())
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolCharacter cheat viewport"),
+				TEXT("AAstrosolCharacter::SetCheatMenuOpen"),
+				TEXT("AddToViewport did not put the cheat menu on the viewport"));
+		}
+		CheatWidget->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		CheatWidget->SetRenderOpacity(1.0f);
+		CheatWidget->ForceLayoutPrepass();
 		CheatWidget->RefreshCheatMenu();
 	}
 	else if (CheatWidget->IsInViewport())
@@ -556,6 +714,11 @@ void AAstrosolCharacter::UseSelectedItem()
 		return;
 	}
 
+	if (Suit && Suit->IsVisorBusy())
+	{
+		return;
+	}
+
 	if (Mining)
 	{
 		Mining->SetMineHeld(true);
@@ -573,6 +736,10 @@ void AAstrosolCharacter::UseSelectedItemReleased()
 void AAstrosolCharacter::PlaceStarted()
 {
 	if (bInventoryOpen || bCheatMenuOpen)
+	{
+		return;
+	}
+	if (Suit && Suit->IsVisorBusy())
 	{
 		return;
 	}
@@ -615,7 +782,7 @@ void AAstrosolCharacter::Hotbar9() { SelectHotbar(8); }
 
 void AAstrosolCharacter::MoveInput(const FInputActionValue& Value)
 {
-	if (bInventoryOpen || bCheatMenuOpen)
+	if (bInventoryOpen || bCheatMenuOpen || IsFallDamageLocked())
 	{
 		return;
 	}
@@ -636,7 +803,7 @@ void AAstrosolCharacter::MoveInput(const FInputActionValue& Value)
 
 void AAstrosolCharacter::LookInput(const FInputActionValue& Value)
 {
-	if (bInventoryOpen || bCheatMenuOpen)
+	if (bInventoryOpen || bCheatMenuOpen || IsFallDamageLocked())
 	{
 		return;
 	}
@@ -651,16 +818,62 @@ void AAstrosolCharacter::LookInput(const FInputActionValue& Value)
 		return;
 	}
 
-	AddControllerYawInput(Look.X);
-	AddControllerPitchInput(Look.Y);
+	const float Sensitivity = AstrosolGameConfig::GetMouseSensitivity();
+	AddControllerYawInput(Look.X * Sensitivity);
+	AddControllerPitchInput(Look.Y * Sensitivity);
+	ClampLookPitch();
 }
 
 void AAstrosolCharacter::JumpStarted()
 {
+	if (IsFallDamageLocked())
+	{
+		return;
+	}
 	Jump();
 }
 
 void AAstrosolCharacter::JumpCompleted()
 {
 	StopJumping();
+}
+
+void AAstrosolCharacter::OnJumped_Implementation()
+{
+	Super::OnJumped_Implementation();
+	UAstrosolSoundBoard::PlayJump(this);
+	if (Suit)
+	{
+		Suit->NotifyJump();
+	}
+}
+
+void AAstrosolCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	UAstrosolSoundBoard::PlayLand(this);
+
+	const float FallSpeedCms = MaxFallSpeedCms;
+	MaxFallSpeedCms = 0.0f;
+	bWasAirborne = false;
+
+	if (bIgnoreSpawnLand)
+	{
+		bIgnoreSpawnLand = false;
+		if (Suit)
+		{
+			Suit->NotifyLand(false);
+		}
+		return;
+	}
+
+	const bool bFallDamage = FallSpeedCms > AstrosolGameConfig::GetFloat(TEXT("fall_speed_threshold"), 9.0f) * 100.0f;
+	if (bFallDamage && Survival)
+	{
+		Survival->ApplyFallDamage(FallSpeedCms);
+	}
+	if (Suit)
+	{
+		Suit->NotifyLand(bFallDamage);
+	}
 }

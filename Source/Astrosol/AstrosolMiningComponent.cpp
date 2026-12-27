@@ -2,9 +2,14 @@
 
 #include "Astrosol.h"
 #include "AstrosolCharacter.h"
+#include "AstrosolGameConfig.h"
 #include "AstrosolInventoryComponent.h"
+#include "AstrosolMoonGenerator.h"
+#include "AstrosolSoundBoard.h"
+#include "AstrosolSuitComponent.h"
 #include "AstrosolSurvivalComponent.h"
 #include "Camera/CameraComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -15,7 +20,9 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
+#include "VoxelMaterial.h"
 #include "VoxelTools/Gen/VoxelSphereTools.h"
+#include "VoxelTools/VoxelDataTools.h"
 #include "VoxelWorld.h"
 
 namespace AstrosolMining
@@ -35,6 +42,7 @@ namespace AstrosolMining
 		TEXT("/Game/Astrosol/Equipment/MatterConverter/Meshes/SM_Fin2.SM_Fin2"),
 		TEXT("/Game/Astrosol/Equipment/MatterConverter/Meshes/SM_Fin3.SM_Fin3"),
 		TEXT("/Game/Astrosol/Equipment/MatterConverter/Meshes/SM_Fin4.SM_Fin4"),
+		TEXT("/Game/Astrosol/Equipment/MatterConverter/Meshes/SM_Grip.SM_Grip"),
 		TEXT("/Game/Astrosol/Equipment/MatterConverter/Meshes/SM_GuardBar.SM_GuardBar"),
 		TEXT("/Game/Astrosol/Equipment/MatterConverter/Meshes/SM_GuardStem.SM_GuardStem"),
 		TEXT("/Game/Astrosol/Equipment/MatterConverter/Meshes/SM_Nozzle.SM_Nozzle"),
@@ -53,10 +61,18 @@ namespace AstrosolMining
 	constexpr float EngineCylinderRadiusCm = 50.0f;
 	constexpr float EngineCylinderHeightCm = 100.0f;
 	constexpr float ConverterHeldLengthCm = 32.0f;
-	constexpr int32 ConverterAimPasses = 8;
-	constexpr float ConverterAimMatchDot = 0.99999f;
-	constexpr float ConverterAimYawRightDeg = 3.0f;
-	constexpr float ConverterAimPitchUpDeg = 3.0f;
+	float MissCrosshairCm()
+	{
+		return AstrosolGameConfig::GetFloat(TEXT("miss_crosshair_m"), 2.0f) * 100.0f;
+	}
+
+	bool ColorLooksLikeIce(const FColor& Color)
+	{
+		const FColor Ice = FAstrosolMoonGeneratorInstance::IceColor;
+		return FMath::Abs(static_cast<int32>(Color.R) - static_cast<int32>(Ice.R)) <= 12
+			&& FMath::Abs(static_cast<int32>(Color.G) - static_cast<int32>(Ice.G)) <= 12
+			&& FMath::Abs(static_cast<int32>(Color.B) - static_cast<int32>(Ice.B)) <= 12;
+	}
 	const FLinearColor BeamBlue(0.28f, 0.72f, 1.0f, 1.0f);
 
 	void ApplyLaserLook(UPrimitiveComponent* Mesh)
@@ -104,11 +120,26 @@ UAstrosolMiningComponent::UAstrosolMiningComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = true;
+	PrimaryComponentTick.TickGroup = TG_PostPhysics;
 }
 
 void UAstrosolMiningComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	if (AAstrosolCharacter* OwnerCharacter = Character())
+	{
+		if (UAstrosolSuitComponent* Suit = OwnerCharacter->GetSuit())
+		{
+			AddTickPrerequisiteComponent(Suit);
+		}
+		else
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining converter aim"),
+				TEXT("UAstrosolMiningComponent::BeginPlay"),
+				TEXT("Suit component is missing, so converter aim cannot wait for this frame's suit pose"));
+		}
+	}
 	EnsureConverter();
 	EnsureBeam();
 	CacheVoxelWorld();
@@ -126,6 +157,7 @@ void UAstrosolMiningComponent::SetMineHeld(bool bHeld)
 	{
 		MineProgress = 0.0f;
 	}
+	UpdateConverterLoopSound();
 }
 
 void UAstrosolMiningComponent::SetPlaceHeld(bool bHeld)
@@ -138,6 +170,16 @@ void UAstrosolMiningComponent::StopMiningInput()
 	bMineHeld = false;
 	bPlaceHeld = false;
 	MineProgress = 0.0f;
+	UpdateConverterLoopSound();
+}
+
+void UAstrosolMiningComponent::UpdateConverterLoopSound()
+{
+	const bool bActive = bMineHeld && ConverterCanEdit() && !SelectedConsumableBlocksMining();
+	if (UAstrosolSoundBoard* Board = UAstrosolSoundBoard::Get(this))
+	{
+		Board->SetConverterLoop(bActive);
+	}
 }
 
 void UAstrosolMiningComponent::CacheVoxelWorld()
@@ -214,8 +256,26 @@ void UAstrosolMiningComponent::EnsureConverter()
 				continue;
 			}
 			Part->SetStaticMesh(Mesh);
+			if (Mesh->GetName() == TEXT("SM_Grip"))
+			{
+				if (UMaterialInterface* GripMat = LoadObject<UMaterialInterface>(
+						nullptr,
+						TEXT("/Game/Astrosol/Equipment/MatterConverter/Materials/MI_grip.MI_grip")))
+				{
+					Part->SetMaterial(0, GripMat);
+				}
+				else
+				{
+					AstrosolLogFailure(
+						TEXT("AstrosolMining converter grip"),
+						TEXT("UAstrosolMiningComponent::EnsureConverter"),
+						TEXT("MI_grip is missing, so the converter grip keeps the imported material"));
+				}
+			}
 			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Part->SetCastShadow(false);
+			Part->SetCastShadow(true);
+			Part->SetCastHiddenShadow(false);
+			Part->bCastDynamicShadow = true;
 			Part->SetupAttachment(ConverterRoot);
 			Part->RegisterComponent();
 			++Loaded;
@@ -436,6 +496,23 @@ void UAstrosolMiningComponent::EnsureConverter()
 				TEXT("Failed to create the converter muzzle"));
 		}
 	}
+
+	if (UAstrosolSuitComponent* Suit = OwnerCharacter->GetSuit())
+	{
+		USkeletalMeshComponent* SocketMesh = Suit->FindSocketMesh(TEXT("ToolSocket_R"));
+		if (Suit->IsReady() && SocketMesh && SocketMesh->DoesSocketExist(TEXT("ToolSocket_R")) && ConverterRoot)
+		{
+			if (ConverterRoot->GetAttachParent() != SocketMesh || ConverterRoot->GetAttachSocketName() != TEXT("ToolSocket_R"))
+			{
+				ConverterRoot->AttachToComponent(
+					SocketMesh,
+					FAttachmentTransformRules::SnapToTargetNotIncludingScale,
+					TEXT("ToolSocket_R"));
+				ConverterRoot->SetRelativeLocation(FVector::ZeroVector);
+				ConverterRoot->SetRelativeRotation(FRotator::ZeroRotator);
+			}
+		}
+	}
 }
 
 void UAstrosolMiningComponent::EnsureBeam()
@@ -617,6 +694,11 @@ bool UAstrosolMiningComponent::ConverterCanEdit() const
 {
 	const AAstrosolCharacter* OwnerCharacter = Character();
 	const UAstrosolInventoryComponent* Inventory = OwnerCharacter ? OwnerCharacter->GetInventory() : nullptr;
+	const UAstrosolSuitComponent* Suit = OwnerCharacter ? OwnerCharacter->GetSuit() : nullptr;
+	if (Suit && Suit->IsVisorBusy())
+	{
+		return false;
+	}
 	return Inventory && Inventory->HasConverterEquipped();
 }
 
@@ -629,6 +711,17 @@ bool UAstrosolMiningComponent::SelectedConsumableBlocksMining() const
 
 EAstrosolItemId UAstrosolMiningComponent::CurrentMineMaterial() const
 {
+	if (!VoxelWorld || !VoxelWorld->IsCreated() || !bHasAim)
+	{
+		return EAstrosolItemId::Regolith;
+	}
+
+	FVoxelMaterial Material;
+	UVoxelDataTools::GetMaterial(Material, VoxelWorld, AimVoxel);
+	if (AstrosolMining::ColorLooksLikeIce(Material.GetColor()))
+	{
+		return EAstrosolItemId::Ice;
+	}
 	return EAstrosolItemId::Regolith;
 }
 
@@ -661,113 +754,37 @@ FVector UAstrosolMiningComponent::CrosshairPoint() const
 	{
 		return FVector::ZeroVector;
 	}
-	return Camera->GetComponentLocation() + Camera->GetForwardVector() * AstrosolItems::MineReachCm;
+	return Camera->GetComponentLocation() + Camera->GetForwardVector() * AstrosolMining::MissCrosshairCm();
 }
 
-void UAstrosolMiningComponent::AimConverterAtCrosshair()
+void UAstrosolMiningComponent::KeepConverterOnSocketIdentity()
 {
-	if (!bConverterVisible || !ConverterRoot)
+	if (!ConverterRoot)
 	{
 		return;
 	}
+	if (ConverterRoot->GetAttachSocketName() != TEXT("ToolSocket_R"))
+	{
+		return;
+	}
+	ConverterRoot->SetRelativeLocation(FVector::ZeroVector);
+	ConverterRoot->SetRelativeRotation(FRotator::ZeroRotator);
+}
 
+void UAstrosolMiningComponent::AimHeldArmAtCrosshair(float DeltaTime)
+{
 	AAstrosolCharacter* OwnerCharacter = Character();
-	UCameraComponent* Camera = OwnerCharacter ? OwnerCharacter->GetFirstPersonCamera() : nullptr;
-	if (!Camera)
+	UAstrosolSuitComponent* Suit = OwnerCharacter ? OwnerCharacter->GetSuit() : nullptr;
+	if (!Suit)
 	{
-		AstrosolLogFailure(
-			TEXT("AstrosolMining converter aim"),
-			TEXT("UAstrosolMiningComponent::AimConverterAtCrosshair"),
-			TEXT("First-person camera is missing, so the held converter cannot point at the crosshair"));
 		return;
 	}
 
-	const FVector To = CrosshairPoint();
-	auto ApplyVisibleAimNudge = [Camera](const FVector& InDir) -> FVector
-	{
-		const FVector LocalDir = Camera->GetComponentTransform().InverseTransformVectorNoScale(InDir);
-		if (LocalDir.IsNearlyZero())
-		{
-			return FVector::ZeroVector;
-		}
-		FRotator LocalRot = LocalDir.Rotation();
-		LocalRot.Yaw += AstrosolMining::ConverterAimYawRightDeg;
-		LocalRot.Pitch += AstrosolMining::ConverterAimPitchUpDeg;
-		return Camera->GetComponentTransform().TransformVectorNoScale(LocalRot.Vector()).GetSafeNormal();
-	};
-
-	bool bMatched = false;
-	for (int32 Pass = 0; Pass < AstrosolMining::ConverterAimPasses; ++Pass)
-	{
-		const FVector From = Muzzle ? Muzzle->GetComponentLocation() : ConverterRoot->GetComponentLocation();
-		const FVector CrosshairDir = (To - From).GetSafeNormal();
-		if (CrosshairDir.IsNearlyZero())
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMining converter aim"),
-				TEXT("UAstrosolMiningComponent::AimConverterAtCrosshair"),
-				TEXT("Crosshair aim direction was degenerate"));
-			return;
-		}
-
-		const FVector Dir = ApplyVisibleAimNudge(CrosshairDir);
-		if (Dir.IsNearlyZero())
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMining converter aim"),
-				TEXT("UAstrosolMiningComponent::AimConverterAtCrosshair"),
-				TEXT("Visible converter aim correction produced a degenerate direction"));
-			return;
-		}
-
-		FVector Up = Camera->GetUpVector();
-		if (FMath::Abs(FVector::DotProduct(Dir, Up)) > 0.98f)
-		{
-			Up = Camera->GetRightVector();
-		}
-		ConverterRoot->SetWorldRotation(FRotationMatrix::MakeFromXZ(Dir, Up).Rotator());
-
-		const FVector LiveFrom = Muzzle ? Muzzle->GetComponentLocation() : ConverterRoot->GetComponentLocation();
-		const FVector LiveCrosshairDir = (To - LiveFrom).GetSafeNormal();
-		if (LiveCrosshairDir.IsNearlyZero())
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMining converter aim"),
-				TEXT("UAstrosolMiningComponent::AimConverterAtCrosshair"),
-				TEXT("Live muzzle to crosshair direction was degenerate after the held converter turned"));
-			return;
-		}
-
-		const FVector LiveDir = ApplyVisibleAimNudge(LiveCrosshairDir);
-		if (LiveDir.IsNearlyZero())
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMining converter aim"),
-				TEXT("UAstrosolMiningComponent::AimConverterAtCrosshair"),
-				TEXT("Live visible converter aim correction produced a degenerate direction"));
-			return;
-		}
-
-		const FVector Barrel = ConverterRoot->GetForwardVector();
-		if (FVector::DotProduct(Barrel, LiveDir) >= AstrosolMining::ConverterAimMatchDot)
-		{
-			bMatched = true;
-			break;
-		}
-	}
-
-	if (!bMatched)
-	{
-		static bool bLoggedAimMiss = false;
-		if (!bLoggedAimMiss)
-		{
-			bLoggedAimMiss = true;
-			AstrosolLogFailure(
-				TEXT("AstrosolMining converter aim"),
-				TEXT("UAstrosolMiningComponent::AimConverterAtCrosshair"),
-				TEXT("Held converter barrel did not match the corrected live muzzle aim after repeated aim passes"));
-		}
-	}
+	KeepConverterOnSocketIdentity();
+	const FVector MuzzleLocal = Muzzle ? Muzzle->GetRelativeLocation() : FVector::ZeroVector;
+	const bool bAimValid = bConverterVisible && ConverterCanEdit();
+	Suit->ApplyConverterArmAim(DeltaTime, CrosshairPoint(), MuzzleLocal, bAimValid);
+	KeepConverterOnSocketIdentity();
 }
 
 void UAstrosolMiningComponent::UpdateAim()
@@ -784,7 +801,7 @@ void UAstrosolMiningComponent::UpdateAim()
 
 	CacheVoxelWorld();
 	const FVector Start = Camera->GetComponentLocation();
-	const FVector End = Start + Camera->GetForwardVector() * AstrosolItems::MineReachCm;
+	const FVector End = Start + Camera->GetForwardVector() * AstrosolItems::MineReachCmFromConfig();
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(AstrosolMineAim), true, OwnerCharacter);
 	FHitResult Hit;
 	const bool bHit = World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)
@@ -812,7 +829,7 @@ void UAstrosolMiningComponent::AdvanceMine(float DeltaTime)
 		return;
 	}
 
-	const float Need = AstrosolItems::MineSeconds(AimMaterial) * AstrosolItems::ConverterMultiplier;
+	const float Need = AstrosolItems::MineSeconds(AimMaterial) * AstrosolItems::ConverterMultiplier();
 	if (Need <= 0.0f)
 	{
 		MineProgress = 0.0f;
@@ -847,7 +864,17 @@ bool UAstrosolMiningComponent::FinishMine()
 		return false;
 	}
 
-	if (!Inventory->CanAddItem(AimMaterial, 1))
+	const EAstrosolItemId YieldId = AstrosolItems::YieldItemId(AimMaterial);
+	if (YieldId == EAstrosolItemId::None)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining yield"),
+			TEXT("UAstrosolMiningComponent::FinishMine"),
+			TEXT("Aimed voxel has no yield item in the content registry, so the voxel stayed"));
+		return false;
+	}
+
+	if (!Inventory->CanAddItem(YieldId, 1))
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolMining backpack full"),
@@ -877,7 +904,7 @@ bool UAstrosolMiningComponent::FinishMine()
 		true,
 		true);
 
-	if (!Survival->ConsumeSuitEnergy(Cost) || !Inventory->AddItem(AimMaterial, 1))
+	if (!Survival->ConsumeSuitEnergy(Cost) || !Inventory->AddItem(YieldId, 1))
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolMining deposit"),
@@ -885,6 +912,7 @@ bool UAstrosolMiningComponent::FinishMine()
 			TEXT("Break spent or deposit failed after the voxel edit started"));
 		return false;
 	}
+	UAstrosolSoundBoard::PlayMine(this);
 	return true;
 }
 
@@ -896,7 +924,7 @@ void UAstrosolMiningComponent::TryPlace()
 	}
 	if (FinishPlace())
 	{
-		PlaceWait = AstrosolItems::PlaceCooldownSeconds;
+		PlaceWait = AstrosolItems::PlaceCooldownFromConfig();
 		if (UWorld* World = GetWorld())
 		{
 			PlaceBeamUntil = World->GetTimeSeconds() + AstrosolItems::PlaceBeamSeconds;
@@ -971,6 +999,11 @@ bool UAstrosolMiningComponent::FinishPlace()
 			TEXT("UAstrosolMiningComponent::FinishPlace"),
 			TEXT("Place energy spend failed after the material was taken"));
 		return false;
+	}
+	UAstrosolSoundBoard::PlayPlace(this);
+	if (UAstrosolSoundBoard* Board = UAstrosolSoundBoard::Get(this))
+	{
+		Board->PlayConverterBlip();
 	}
 	return true;
 }
@@ -1147,11 +1180,14 @@ void UAstrosolMiningComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	EnsureConverter();
 	EnsureBeam();
 	UpdateConverterVisibility();
+	UpdateConverterLoopSound();
 
-	if (OwnerCharacter->IsInventoryOpen() || OwnerCharacter->IsCheatMenuOpen())
+	const UAstrosolSuitComponent* Suit = OwnerCharacter->GetSuit();
+	const bool bVisorBusy = Suit && Suit->IsVisorBusy();
+	if (OwnerCharacter->IsInventoryOpen() || OwnerCharacter->IsCheatMenuOpen() || bVisorBusy)
 	{
 		bHasAim = false;
-		AimConverterAtCrosshair();
+		AimHeldArmAtCrosshair(DeltaTime);
 		StopMiningInput();
 		HideBeam();
 		HideFaceOutline();
@@ -1159,7 +1195,7 @@ void UAstrosolMiningComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	}
 
 	UpdateAim();
-	AimConverterAtCrosshair();
+	AimHeldArmAtCrosshair(DeltaTime);
 	if (bHasAim && ConverterCanEdit())
 	{
 		DrawFaceOutline();
@@ -1172,6 +1208,7 @@ void UAstrosolMiningComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	if (bMineHeld && SelectedConsumableBlocksMining())
 	{
 		MineProgress = 0.0f;
+		UpdateConverterLoopSound();
 		HideBeam();
 		return;
 	}

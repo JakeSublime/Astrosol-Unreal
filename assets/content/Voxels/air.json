@@ -1,0 +1,12 @@
+{
+  "key": "astrosol:air",
+  "name": "Air",
+  "blurb": "Empty space. It is not a material you can carry or place.",
+  "picture": "",
+  "kind": "air",
+  "placeable": false,
+  "mine_seconds": 0,
+  "radioactive": false,
+  "volatile": false,
+  "yield_item": ""
+}

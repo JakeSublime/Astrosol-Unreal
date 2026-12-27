@@ -17,7 +17,9 @@ class UStaticMeshComponent;
 /**
  * Matter converter mining and placing.
  * Aim, hold progress, and the beam stay on the frame because the aimed cell
- * has to be known this frame. Voxel edits run only when a break or place lands.
+ * has to be known this frame. Converter arm aim and nozzle aim run after the
+ * suit pose so the arm and nozzle match look this frame. Voxel edits run only
+ * when a break or place lands.
  */
 UCLASS(ClassGroup = (Astrosol), meta = (BlueprintSpawnableComponent))
 class ASTROSOL_API UAstrosolMiningComponent : public UActorComponent
@@ -89,7 +91,8 @@ private:
 	void CacheVoxelWorld();
 	void UpdateAim();
 	void UpdateConverterVisibility();
-	void AimConverterAtCrosshair();
+	void KeepConverterOnSocketIdentity();
+	void AimHeldArmAtCrosshair(float DeltaTime);
 	FVector CrosshairPoint() const;
 	void AdvanceMine(float DeltaTime);
 	void TryPlace();
@@ -102,4 +105,5 @@ private:
 	bool ConverterCanEdit() const;
 	bool SelectedConsumableBlocksMining() const;
 	EAstrosolItemId CurrentMineMaterial() const;
+	void UpdateConverterLoopSound();
 };

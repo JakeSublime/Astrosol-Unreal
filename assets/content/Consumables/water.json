@@ -1,0 +1,11 @@
+{
+  "key": "astrosol:water",
+  "name": "Water",
+  "blurb": "Drinking water. Use it to restore thirst.",
+  "picture": "res://assets/art/items/supplies/water/water_item.png",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_Water.T_Icon_Water",
+  "model": "res://assets/art/items/supplies/water/water.glb",
+  "placeable": false,
+  "use": "thirst",
+  "use_amount": 40
+}

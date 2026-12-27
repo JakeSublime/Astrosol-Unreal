@@ -18,10 +18,26 @@ namespace AstrosolGameConfig
 		FString DisplayVersion = FallbackVersion;
 		int32 ConfigSeed = FallbackConfigSeed;
 		int32 WorldSeed = 1;
+		TMap<FString, FString> Values;
 
-		FString ConfigPath()
+		const TCHAR* ConfigFiles[] = {
+			TEXT("game.cfg"),
+			TEXT("controls.cfg"),
+			TEXT("player.cfg"),
+			TEXT("mining.cfg"),
+			TEXT("sky.cfg"),
+			TEXT("new_game.cfg"),
+			TEXT("temperature.cfg"),
+			TEXT("radiation.cfg"),
+			TEXT("light.cfg"),
+			TEXT("audio.cfg"),
+			TEXT("world_generation.cfg"),
+			TEXT("caves.cfg"),
+		};
+
+		FString ConfigPath(const TCHAR* FileName)
 		{
-			return FPaths::ProjectConfigDir() / TEXT("game.cfg");
+			return FPaths::ProjectConfigDir() / FileName;
 		}
 
 		FString TrimValue(FString Value)
@@ -71,11 +87,8 @@ namespace AstrosolGameConfig
 			}
 		}
 
-		void ParseConfigText(const FString& Text, bool& bFoundVersion, bool& bFoundSeed)
+		void ParseConfigText(const FString& FileName, const FString& Text)
 		{
-			bFoundVersion = false;
-			bFoundSeed = false;
-
 			TArray<FString> Lines;
 			Text.ParseIntoArrayLines(Lines, false);
 			for (FString Line : Lines)
@@ -94,46 +107,21 @@ namespace AstrosolGameConfig
 				}
 				Key.TrimStartAndEndInline();
 				Value = TrimValue(Value);
-
-				if (Key.Equals(TEXT("version"), ESearchCase::IgnoreCase))
+				if (Key.IsEmpty())
 				{
-					if (Value.IsEmpty())
-					{
-						AstrosolLogFailure(
-							TEXT("AstrosolGameConfig version"),
-							TEXT("AstrosolGameConfig::ParseConfigText"),
-							TEXT("Config/game.cfg has an empty version"));
-					}
-					else
-					{
-						DisplayVersion = WithVersionPrefix(Value);
-						bFoundVersion = true;
-					}
+					AstrosolLogFailure(
+						TEXT("AstrosolGameConfig key"),
+						TEXT("AstrosolGameConfig::ParseConfigText"),
+						FString::Printf(TEXT("%s has an empty key"), *FileName));
+					continue;
 				}
-				else if (Key.Equals(TEXT("world_seed"), ESearchCase::IgnoreCase))
-				{
-					if (!Value.IsNumeric() && !(Value.StartsWith(TEXT("-")) && Value.Mid(1).IsNumeric()))
-					{
-						AstrosolLogFailure(
-							TEXT("AstrosolGameConfig seed"),
-							TEXT("AstrosolGameConfig::ParseConfigText"),
-							FString::Printf(TEXT("Config/game.cfg world_seed '%s' is not an integer"), *Value));
-					}
-					else
-					{
-						ConfigSeed = FCString::Atoi(*Value);
-						bFoundSeed = true;
-					}
-				}
+				Values.Add(Key.ToLower(), Value);
 			}
 		}
 
-		void ReadConfigFile()
+		void ReadConfigFile(const TCHAR* FileName)
 		{
-			DisplayVersion = FallbackVersion;
-			ConfigSeed = FallbackConfigSeed;
-
-			const FString Path = ConfigPath();
+			const FString Path = ConfigPath(FileName);
 			if (!IFileManager::Get().FileExists(*Path))
 			{
 				AstrosolLogFailure(
@@ -153,32 +141,91 @@ namespace AstrosolGameConfig
 				return;
 			}
 
-			bool bFoundVersion = false;
-			bool bFoundSeed = false;
-			ParseConfigText(Text, bFoundVersion, bFoundSeed);
+			ParseConfigText(FileName, Text);
+		}
 
-			if (!bFoundVersion)
+		FString FindValue(const TCHAR* Key)
+		{
+			const FString* Found = Values.Find(FString(Key).ToLower());
+			return Found ? *Found : FString();
+		}
+
+		void ReadAllConfigFiles()
+		{
+			Values.Reset();
+			DisplayVersion = FallbackVersion;
+			ConfigSeed = FallbackConfigSeed;
+			for (const TCHAR* FileName : ConfigFiles)
+			{
+				ReadConfigFile(FileName);
+			}
+
+			const FString Version = FindValue(TEXT("version"));
+			if (Version.IsEmpty())
 			{
 				AstrosolLogFailure(
 					TEXT("AstrosolGameConfig version"),
-					TEXT("AstrosolGameConfig::ReadConfigFile"),
+					TEXT("AstrosolGameConfig::ReadAllConfigFiles"),
 					TEXT("Config/game.cfg has no readable version; using v0.0.31"));
 				DisplayVersion = FallbackVersion;
 			}
-			if (!bFoundSeed)
+			else
+			{
+				DisplayVersion = WithVersionPrefix(Version);
+			}
+
+			const FString SeedText = FindValue(TEXT("world_seed"));
+			if (SeedText.IsEmpty() || (!SeedText.IsNumeric() && !(SeedText.StartsWith(TEXT("-")) && SeedText.Mid(1).IsNumeric())))
 			{
 				AstrosolLogFailure(
 					TEXT("AstrosolGameConfig seed"),
-					TEXT("AstrosolGameConfig::ReadConfigFile"),
+					TEXT("AstrosolGameConfig::ReadAllConfigFiles"),
 					TEXT("Config/game.cfg has no readable world_seed; rolling a new seed"));
 				ConfigSeed = FallbackConfigSeed;
 			}
+			else
+			{
+				ConfigSeed = FCString::Atoi(*SeedText);
+			}
+		}
+
+		FKey KeyFromName(const FString& Raw)
+		{
+			FString Name = Raw;
+			Name.TrimStartAndEndInline();
+			if (Name.Equals(TEXT("mouse_left"), ESearchCase::IgnoreCase) || Name.Equals(TEXT("LeftMouseButton"), ESearchCase::IgnoreCase))
+			{
+				return EKeys::LeftMouseButton;
+			}
+			if (Name.Equals(TEXT("mouse_right"), ESearchCase::IgnoreCase) || Name.Equals(TEXT("RightMouseButton"), ESearchCase::IgnoreCase))
+			{
+				return EKeys::RightMouseButton;
+			}
+			if (Name.Equals(TEXT("Space"), ESearchCase::IgnoreCase) || Name.Equals(TEXT("SpaceBar"), ESearchCase::IgnoreCase))
+			{
+				return EKeys::SpaceBar;
+			}
+			if (Name.Len() == 1 && FChar::IsDigit(Name[0]))
+			{
+				static const FKey DigitKeys[] = {
+					EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four,
+					EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine
+				};
+				return DigitKeys[Name[0] - TCHAR('0')];
+			}
+
+			const FKey Key(*Name);
+			if (!Key.IsValid())
+			{
+				return EKeys::Invalid;
+			}
+			return Key;
 		}
 	}
 
 	void LoadForGame()
 	{
-		ReadConfigFile();
+		ReadAllConfigFiles();
 		ApplySeedFromConfig();
 		bLoaded = true;
 	}
@@ -199,5 +246,131 @@ namespace AstrosolGameConfig
 			LoadForGame();
 		}
 		return WorldSeed;
+	}
+
+	float GetFloat(const TCHAR* Key, float Fallback)
+	{
+		if (!bLoaded)
+		{
+			LoadForGame();
+		}
+		const FString* Found = Values.Find(FString(Key).ToLower());
+		if (!Found)
+		{
+			return Fallback;
+		}
+		bool bLooksNumeric = Found->Len() > 0;
+		for (int32 Index = 0; Index < Found->Len(); ++Index)
+		{
+			const TCHAR Char = (*Found)[Index];
+			if (!(FChar::IsDigit(Char) || Char == TCHAR('.') || Char == TCHAR('-') || Char == TCHAR('+')))
+			{
+				bLooksNumeric = false;
+				break;
+			}
+		}
+		if (!bLooksNumeric)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolGameConfig float"),
+				TEXT("AstrosolGameConfig::GetFloat"),
+				FString::Printf(TEXT("%s '%s' is not a number"), Key, **Found));
+			return Fallback;
+		}
+		return FCString::Atof(**Found);
+	}
+
+	int32 GetInt(const TCHAR* Key, int32 Fallback)
+	{
+		if (!bLoaded)
+		{
+			LoadForGame();
+		}
+		const FString* Found = Values.Find(FString(Key).ToLower());
+		if (!Found)
+		{
+			return Fallback;
+		}
+		if (!Found->IsNumeric() && !(Found->StartsWith(TEXT("-")) && Found->Mid(1).IsNumeric()))
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolGameConfig int"),
+				TEXT("AstrosolGameConfig::GetInt"),
+				FString::Printf(TEXT("%s '%s' is not an integer"), Key, **Found));
+			return Fallback;
+		}
+		return FCString::Atoi(**Found);
+	}
+
+	FString GetString(const TCHAR* Key, const FString& Fallback)
+	{
+		if (!bLoaded)
+		{
+			LoadForGame();
+		}
+		const FString* Found = Values.Find(FString(Key).ToLower());
+		return Found ? *Found : Fallback;
+	}
+
+	FLinearColor GetColor(const TCHAR* Key, const FLinearColor& Fallback)
+	{
+		const FString Raw = GetString(Key, FString());
+		if (Raw.IsEmpty())
+		{
+			return Fallback;
+		}
+
+		FString Body = Raw;
+		Body.TrimStartAndEndInline();
+		if (Body.StartsWith(TEXT("Color(")) && Body.EndsWith(TEXT(")")))
+		{
+			Body = Body.Mid(6, Body.Len() - 7);
+		}
+
+		TArray<FString> Parts;
+		Body.ParseIntoArray(Parts, TEXT(","), true);
+		if (Parts.Num() < 3)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolGameConfig color"),
+				TEXT("AstrosolGameConfig::GetColor"),
+				FString::Printf(TEXT("%s '%s' is not a Color(r, g, b, a)"), Key, *Raw));
+			return Fallback;
+		}
+
+		const float R = FCString::Atof(*Parts[0]);
+		const float G = FCString::Atof(*Parts[1]);
+		const float B = FCString::Atof(*Parts[2]);
+		const float A = Parts.Num() >= 4 ? FCString::Atof(*Parts[3]) : 1.0f;
+		return FLinearColor(R, G, B, A);
+	}
+
+	FKey GetBind(const TCHAR* Action, const FKey& Fallback)
+	{
+		const FString Raw = GetString(Action, FString());
+		if (Raw.IsEmpty())
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolGameConfig bind"),
+				TEXT("AstrosolGameConfig::GetBind"),
+				FString::Printf(TEXT("Config/controls.cfg has no %s bind"), Action));
+			return Fallback;
+		}
+
+		const FKey Key = KeyFromName(Raw);
+		if (!Key.IsValid())
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolGameConfig bind"),
+				TEXT("AstrosolGameConfig::GetBind"),
+				FString::Printf(TEXT("Config/controls.cfg %s '%s' is not a known key"), Action, *Raw));
+			return Fallback;
+		}
+		return Key;
+	}
+
+	float GetMouseSensitivity()
+	{
+		return FMath::Max(GetFloat(TEXT("mouse_sensitivity"), 1.0f), 0.01f);
 	}
 }

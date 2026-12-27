@@ -1,0 +1,497 @@
+#include "AstrosolSoundBoard.h"
+
+#include "Astrosol.h"
+#include "AstrosolGameConfig.h"
+#include "AstrosolPcmWave.h"
+#include "AudioDecompress.h"
+#include "Components/AudioComponent.h"
+#include "Decoders/VorbisAudioInfo.h"
+#include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "TimerManager.h"
+
+/**
+ * FSoundQualityInfo is forward-declared in AudioDecompress.h. The layout matches
+ * Interfaces/IAudioFormat.h so the Vorbis decoder can fill sample data size.
+ */
+struct FSoundQualityInfo
+{
+	int32 Quality = 0;
+	uint32 NumChannels = 0;
+	uint32 SampleRate = 0;
+	uint32 SampleDataSize = 0;
+	float Duration = 0.f;
+	bool bStreaming = false;
+	FString DebugName;
+};
+
+namespace AstrosolSound
+{
+	float BedVolume()
+	{
+		return AstrosolGameConfig::GetFloat(TEXT("bed_volume"), UAstrosolSoundBoard::BedOpenVolume);
+	}
+
+	float CueVolume()
+	{
+		return AstrosolGameConfig::GetFloat(TEXT("one_shot_volume"), UAstrosolSoundBoard::OneShotVolume);
+	}
+}
+
+bool UAstrosolSoundBoard::DoesSupportWorldType(const EWorldType::Type WorldType) const
+{
+	return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+}
+
+void UAstrosolSoundBoard::OnWorldBeginPlay(UWorld& InWorld)
+{
+	Super::OnWorldBeginPlay(InWorld);
+	EnsureLoaded();
+	StartBed();
+}
+
+void UAstrosolSoundBoard::Deinitialize()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(ConverterBlipTimer);
+	}
+
+	auto StopPlayer = [](UAudioComponent* Player)
+	{
+		if (Player)
+		{
+			Player->Stop();
+		}
+	};
+	StopPlayer(BedPlayer);
+	StopPlayer(ConverterLoopPlayer);
+	StopPlayer(ConverterBlipPlayer);
+	StopPlayer(GasLeakPlayer);
+	for (UAudioComponent* Voice : CueVoices)
+	{
+		StopPlayer(Voice);
+	}
+
+	Super::Deinitialize();
+}
+
+UAstrosolSoundBoard* UAstrosolSoundBoard::Get(const UObject* WorldContextObject)
+{
+	if (!WorldContextObject)
+	{
+		return nullptr;
+	}
+	const UWorld* World = WorldContextObject->GetWorld();
+	return World ? World->GetSubsystem<UAstrosolSoundBoard>() : nullptr;
+}
+
+void UAstrosolSoundBoard::PlayJump()
+{
+	EnsureLoaded();
+	PlayCue(JumpWave, TEXT("jump"));
+}
+
+void UAstrosolSoundBoard::PlayLand()
+{
+	EnsureLoaded();
+	PlayCue(LandWave, TEXT("land"));
+}
+
+void UAstrosolSoundBoard::PlayFlashlight()
+{
+	EnsureLoaded();
+	PlayCue(FlashlightWave, TEXT("flashlight"));
+}
+
+void UAstrosolSoundBoard::PlayMine()
+{
+	EnsureLoaded();
+	PlayCue(MineWave, TEXT("mine"));
+}
+
+void UAstrosolSoundBoard::PlayPlace()
+{
+	EnsureLoaded();
+	PlayCue(PlaceWave, TEXT("place"));
+}
+
+void UAstrosolSoundBoard::PlayDamage()
+{
+	EnsureLoaded();
+	PlayCue(DamageWave, TEXT("damage"));
+}
+
+void UAstrosolSoundBoard::PlayFlashlight(const UObject* WorldContextObject)
+{
+	if (UAstrosolSoundBoard* Board = Get(WorldContextObject))
+	{
+		Board->PlayFlashlight();
+	}
+}
+
+void UAstrosolSoundBoard::PlayJump(const UObject* WorldContextObject)
+{
+	if (UAstrosolSoundBoard* Board = Get(WorldContextObject))
+	{
+		Board->PlayJump();
+	}
+}
+
+void UAstrosolSoundBoard::PlayLand(const UObject* WorldContextObject)
+{
+	if (UAstrosolSoundBoard* Board = Get(WorldContextObject))
+	{
+		Board->PlayLand();
+	}
+}
+
+void UAstrosolSoundBoard::PlayMine(const UObject* WorldContextObject)
+{
+	if (UAstrosolSoundBoard* Board = Get(WorldContextObject))
+	{
+		Board->PlayMine();
+	}
+}
+
+void UAstrosolSoundBoard::PlayPlace(const UObject* WorldContextObject)
+{
+	if (UAstrosolSoundBoard* Board = Get(WorldContextObject))
+	{
+		Board->PlayPlace();
+	}
+}
+
+void UAstrosolSoundBoard::PlayDamage(const UObject* WorldContextObject)
+{
+	if (UAstrosolSoundBoard* Board = Get(WorldContextObject))
+	{
+		Board->PlayDamage();
+	}
+}
+
+void UAstrosolSoundBoard::SetConverterLoop(bool bActive)
+{
+	EnsureLoaded();
+	SetLoopPlaying(ConverterLoopPlayer, ConverterLoopWave, bActive, TEXT("converter"));
+}
+
+void UAstrosolSoundBoard::PlayConverterBlip()
+{
+	EnsureLoaded();
+	if (!ConverterBlipPlayer || !ConverterBlipWave)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard converter blip"),
+			TEXT("UAstrosolSoundBoard::PlayConverterBlip"),
+			TEXT("Converter blip player or matter-converter.ogg wave is missing"));
+		return;
+	}
+
+	ConverterBlipWave->RestartPlayback();
+	ConverterBlipPlayer->SetVolumeMultiplier(AstrosolSound::CueVolume());
+	ConverterBlipPlayer->Play();
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(
+			ConverterBlipTimer,
+			this,
+			&UAstrosolSoundBoard::StopConverterBlip,
+			ConverterBlipSeconds,
+			false);
+	}
+	else
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard converter blip"),
+			TEXT("UAstrosolSoundBoard::PlayConverterBlip"),
+			TEXT("Sound board has no world for the 0.1 s blip timer"));
+	}
+}
+
+void UAstrosolSoundBoard::SetGasLeakLoop(bool bActive)
+{
+	EnsureLoaded();
+	SetLoopPlaying(GasLeakPlayer, GasLeakWave, bActive, TEXT("gas leak"));
+}
+
+void UAstrosolSoundBoard::StartBed()
+{
+	EnsureLoaded();
+	if (!BedPlayer || !BedWave)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard bed"),
+			TEXT("UAstrosolSoundBoard::StartBed"),
+			TEXT("Bed player or bed.ogg wave is missing"));
+		return;
+	}
+
+	BedPlayer->SetVolumeMultiplier(AstrosolSound::BedVolume());
+	if (!BedPlayer->IsPlaying())
+	{
+		BedWave->RestartPlayback();
+		BedPlayer->Play();
+	}
+}
+
+void UAstrosolSoundBoard::EnsureLoaded()
+{
+	if (!bLoaded)
+	{
+		LoadAll();
+	}
+}
+
+void UAstrosolSoundBoard::LoadAll()
+{
+	bLoaded = true;
+
+#if PLATFORM_WINDOWS
+	LoadVorbisLibraries();
+#endif
+
+	BedWave = LoadOgg(TEXT("bed.ogg"), true);
+	ConverterLoopWave = LoadOgg(TEXT("matter-converter.ogg"), true);
+	ConverterBlipWave = LoadOgg(TEXT("matter-converter.ogg"), false);
+	GasLeakWave = LoadOgg(TEXT("gas-leak.ogg"), true);
+	JumpWave = LoadOgg(TEXT("jump.ogg"), false);
+	LandWave = LoadOgg(TEXT("land.ogg"), false);
+	FlashlightWave = LoadOgg(TEXT("flashlight.ogg"), false);
+	MineWave = LoadOgg(TEXT("mine.ogg"), false);
+	PlaceWave = LoadOgg(TEXT("place.ogg"), false);
+	DamageWave = LoadOgg(TEXT("damage.ogg"), false);
+
+	BedPlayer = MakePlayer(BedWave, AstrosolSound::BedVolume(), false);
+	ConverterLoopPlayer = MakePlayer(ConverterLoopWave, AstrosolSound::CueVolume(), false);
+	ConverterBlipPlayer = MakePlayer(ConverterBlipWave, AstrosolSound::CueVolume(), false);
+	GasLeakPlayer = MakePlayer(GasLeakWave, AstrosolSound::CueVolume(), false);
+
+	UAstrosolPcmWave* CueSeed = JumpWave ? JumpWave.Get() : MineWave.Get();
+	CueVoices.Reset();
+	for (int32 Index = 0; Index < CueVoiceCount; ++Index)
+	{
+		UAudioComponent* Voice = MakePlayer(CueSeed, AstrosolSound::CueVolume(), false);
+		if (!Voice)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolSoundBoard cue voice"),
+				TEXT("UAstrosolSoundBoard::LoadAll"),
+				FString::Printf(TEXT("Failed to create cue voice %d"), Index));
+			continue;
+		}
+		CueVoices.Add(Voice);
+	}
+}
+
+UAstrosolPcmWave* UAstrosolSoundBoard::LoadOgg(const TCHAR* FileName, bool bLoop)
+{
+	FString Path;
+	if (!FindOggPath(FileName, Path))
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard missing file"),
+			TEXT("UAstrosolSoundBoard::LoadOgg"),
+			FString::Printf(TEXT("Missing %s in Content/Astrosol/Audio and assets/audio"), FileName));
+		return nullptr;
+	}
+
+	TArray<uint8> Compressed;
+	if (!FFileHelper::LoadFileToArray(Compressed, *Path) || Compressed.Num() <= 0)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard missing file"),
+			TEXT("UAstrosolSoundBoard::LoadOgg"),
+			FString::Printf(TEXT("Could not read %s from %s"), FileName, *Path));
+		return nullptr;
+	}
+
+#if WITH_OGGVORBIS
+	FVorbisAudioInfo Vorbis;
+	FSoundQualityInfo Quality;
+	if (!Vorbis.ReadCompressedInfo(Compressed.GetData(), static_cast<uint32>(Compressed.Num()), &Quality)
+		|| Quality.SampleDataSize == 0
+		|| Quality.NumChannels == 0
+		|| Quality.SampleRate == 0)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard decode"),
+			TEXT("UAstrosolSoundBoard::LoadOgg"),
+			FString::Printf(TEXT("Could not read ogg header for %s"), FileName));
+		return nullptr;
+	}
+
+	TArray<uint8> Pcm;
+	Pcm.SetNumUninitialized(static_cast<int32>(Quality.SampleDataSize));
+	Vorbis.ExpandFile(Pcm.GetData(), &Quality);
+	// FVorbisAudioInfo::HasError is not exported from VorbisAudioDecoder.
+	// Call through the base so the decode-failure log still runs.
+	const ICompressedAudioInfo* CompressedInfo = &Vorbis;
+	if (CompressedInfo->HasError())
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard decode"),
+			TEXT("UAstrosolSoundBoard::LoadOgg"),
+			FString::Printf(TEXT("Vorbis decode failed for %s"), FileName));
+		return nullptr;
+	}
+
+	UAstrosolPcmWave* Wave = NewObject<UAstrosolPcmWave>(this);
+	if (!Wave)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard decode"),
+			TEXT("UAstrosolSoundBoard::LoadOgg"),
+			FString::Printf(TEXT("Failed to create a PCM wave for %s"), FileName));
+		return nullptr;
+	}
+
+	Wave->InitPcm(Pcm, static_cast<int32>(Quality.NumChannels), static_cast<int32>(Quality.SampleRate), bLoop);
+	return Wave;
+#else
+	AstrosolLogFailure(
+		TEXT("AstrosolSoundBoard decode"),
+		TEXT("UAstrosolSoundBoard::LoadOgg"),
+		FString::Printf(TEXT("Ogg Vorbis decoder is not available for %s"), FileName));
+	return nullptr;
+#endif
+}
+
+bool UAstrosolSoundBoard::FindOggPath(const TCHAR* FileName, FString& OutPath) const
+{
+	const FString ContentPath = FPaths::ProjectContentDir() / TEXT("Astrosol/Audio") / FileName;
+	if (FPaths::FileExists(ContentPath))
+	{
+		OutPath = ContentPath;
+		return true;
+	}
+
+	const FString AssetsPath = FPaths::ProjectDir() / TEXT("assets/audio") / FileName;
+	if (FPaths::FileExists(AssetsPath))
+	{
+		OutPath = AssetsPath;
+		return true;
+	}
+
+	return false;
+}
+
+UAudioComponent* UAstrosolSoundBoard::MakePlayer(UAstrosolPcmWave* Wave, float Volume, bool bStartPlaying)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard player"),
+			TEXT("UAstrosolSoundBoard::MakePlayer"),
+			TEXT("Sound board has no world for an audio player"));
+		return nullptr;
+	}
+
+	UAudioComponent* Player = UGameplayStatics::CreateSound2D(
+		World,
+		Wave,
+		Volume,
+		1.0f,
+		0.0f,
+		nullptr,
+		false,
+		false);
+	if (!Player)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard player"),
+			TEXT("UAstrosolSoundBoard::MakePlayer"),
+			TEXT("CreateSound2D failed"));
+		return nullptr;
+	}
+
+	Player->bAutoDestroy = false;
+	Player->SetVolumeMultiplier(Volume);
+	if (!bStartPlaying)
+	{
+		Player->Stop();
+	}
+	return Player;
+}
+
+void UAstrosolSoundBoard::PlayCue(UAstrosolPcmWave* Wave, const TCHAR* CueName)
+{
+	if (!Wave)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard cue"),
+			TEXT("UAstrosolSoundBoard::PlayCue"),
+			FString::Printf(TEXT("Cue %s has no loaded wave"), CueName));
+		return;
+	}
+	if (CueVoices.Num() == 0)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard cue"),
+			TEXT("UAstrosolSoundBoard::PlayCue"),
+			FString::Printf(TEXT("No cue voices are available for %s"), CueName));
+		return;
+	}
+
+	UAudioComponent* Voice = CueVoices[NextCueVoice];
+	NextCueVoice = (NextCueVoice + 1) % CueVoices.Num();
+	if (!Voice)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard cue"),
+			TEXT("UAstrosolSoundBoard::PlayCue"),
+			FString::Printf(TEXT("Cue voice was missing for %s"), CueName));
+		return;
+	}
+
+	Wave->RestartPlayback();
+	Voice->Stop();
+	Voice->SetSound(Wave);
+	Voice->SetVolumeMultiplier(AstrosolSound::CueVolume());
+	Voice->Play();
+}
+
+void UAstrosolSoundBoard::StopConverterBlip()
+{
+	if (ConverterBlipPlayer && ConverterBlipPlayer->IsPlaying())
+	{
+		ConverterBlipPlayer->Stop();
+	}
+}
+
+void UAstrosolSoundBoard::SetLoopPlaying(
+	UAudioComponent* Player,
+	UAstrosolPcmWave* Wave,
+	bool bActive,
+	const TCHAR* LoopName)
+{
+	if (!Player || !Wave)
+	{
+		if (bActive)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolSoundBoard loop"),
+				TEXT("UAstrosolSoundBoard::SetLoopPlaying"),
+				FString::Printf(TEXT("%s loop player or wave is missing"), LoopName));
+		}
+		return;
+	}
+
+	if (bActive)
+	{
+		Player->SetVolumeMultiplier(AstrosolSound::CueVolume());
+		if (!Player->IsPlaying())
+		{
+			Wave->RestartPlayback();
+			Player->Play();
+		}
+	}
+	else if (Player->IsPlaying())
+	{
+		Player->Stop();
+	}
+}

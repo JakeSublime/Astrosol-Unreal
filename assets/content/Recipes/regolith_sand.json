@@ -1,0 +1,22 @@
+{
+  "key": "astrosol:regolith_sand",
+  "title": "Regolith sand",
+  "blurb": "Grinds surface regolith into sand. The sand can be mixed with water to make electrolyte.",
+  "picture": "",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_RegolithSand.T_Icon_RegolithSand",
+  "station": "suit",
+  "tier": 0,
+  "seconds": 5.0,
+  "inputs": [
+    {
+      "key": "astrosol:regolith",
+      "count": 2
+    }
+  ],
+  "outputs": [
+    {
+      "key": "astrosol:regolith_sand",
+      "count": 1
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/DataAsset.h"
+#include "AstrosolItemTypes.h"
+#include "AstrosolRecipeDefinition.generated.h"
+
+USTRUCT(BlueprintType)
+struct FAstrosolRecipeAmount
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	FName PieceKey;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	int32 Count = 0;
+};
+
+/** One crafting recipe. */
+UCLASS(BlueprintType)
+class ASTROSOL_API UAstrosolRecipeDefinition : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	FName PieceKey;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	FString Title;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	FString Blurb;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	FString Picture;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	FName Station;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	EAstrosolCraftTier Tier = EAstrosolCraftTier::Survival;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	float Seconds = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	TArray<FAstrosolRecipeAmount> Inputs;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	TArray<FAstrosolRecipeAmount> Outputs;
+};

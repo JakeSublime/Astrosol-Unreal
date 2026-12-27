@@ -1,0 +1,13 @@
+{
+  "key": "astrosol:gold_ore",
+  "name": "Gold ore",
+  "blurb": "A deep conductive metal. Spend it carefully.",
+  "picture": "res://assets/art/voxels/native_gold/native_gold.png",
+  "unreal_icon": "assets/art/voxels/native_gold/native_gold.png",
+  "kind": "ore",
+  "placeable": true,
+  "mine_seconds": 8,
+  "radioactive": false,
+  "volatile": false,
+  "yield_item": "astrosol:gold_ore"
+}

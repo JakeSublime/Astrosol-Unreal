@@ -1,0 +1,11 @@
+{
+  "key": "astrosol:suit_repair_kit",
+  "name": "Suit repair kit",
+  "blurb": "Restores suit integrity. Nothing crafts it yet.",
+  "picture": "res://assets/art/items/rechargers/suit_repair_kit/suit_repair_kit_item.png",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_SuitRepairKit.T_Icon_SuitRepairKit",
+  "model": "res://assets/art/items/rechargers/suit_repair_kit/suit_repair_kit.glb",
+  "placeable": false,
+  "use": "suit_integrity",
+  "use_amount": 40
+}

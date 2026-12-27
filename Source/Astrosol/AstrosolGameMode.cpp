@@ -1,8 +1,11 @@
 #include "AstrosolGameMode.h"
 #include "Astrosol.h"
 #include "AstrosolCharacter.h"
+#include "AstrosolContentRegistry.h"
 #include "AstrosolGameConfig.h"
+#include "AstrosolSoundBoard.h"
 #include "Engine/Engine.h"
+#include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
 
@@ -32,6 +35,18 @@ namespace AstrosolGameMode
 				TEXT("AstrosolGameMode max fps"),
 				TEXT("AstrosolGameMode::ApplyUnlockedFrameRate"),
 				TEXT("t.MaxFPS console variable was not found"));
+		}
+
+		if (IConsoleVariable* VirtualShadows = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.Enable")))
+		{
+			VirtualShadows->Set(0, ECVF_SetByProjectSetting);
+		}
+		else
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolGameMode virtual shadows"),
+				TEXT("AstrosolGameMode::ApplyUnlockedFrameRate"),
+				TEXT("r.Shadow.Virtual.Enable console variable was not found"));
 		}
 
 		if (GEngine)
@@ -72,6 +87,26 @@ AAstrosolGameMode::AAstrosolGameMode()
 void AAstrosolGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
 	AstrosolGameConfig::LoadForGame();
+	UAstrosolContentRegistry::LoadAtStartup();
 	AstrosolGameMode::ApplyUnlockedFrameRate();
 	Super::InitGame(MapName, Options, ErrorMessage);
+}
+
+void AAstrosolGameMode::StartPlay()
+{
+	Super::StartPlay();
+	if (UWorld* World = GetWorld())
+	{
+		if (UAstrosolSoundBoard* Board = World->GetSubsystem<UAstrosolSoundBoard>())
+		{
+			Board->StartBed();
+		}
+		else
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolGameMode sound board"),
+				TEXT("AAstrosolGameMode::StartPlay"),
+				TEXT("Sound board subsystem was missing at play begin"));
+		}
+	}
 }

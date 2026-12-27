@@ -1,0 +1,1 @@
+#include "AstrosolEquipmentDefinition.h"

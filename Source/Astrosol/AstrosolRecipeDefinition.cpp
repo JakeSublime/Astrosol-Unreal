@@ -1,0 +1,1 @@
+#include "AstrosolRecipeDefinition.h"

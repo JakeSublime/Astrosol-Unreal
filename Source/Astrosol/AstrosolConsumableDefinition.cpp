@@ -1,0 +1,1 @@
+#include "AstrosolConsumableDefinition.h"

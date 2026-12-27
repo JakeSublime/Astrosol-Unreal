@@ -32,6 +32,10 @@ public:
 	float GetElevationMeters() const { return ElevationMeters; }
 
 	bool ConsumeSuitEnergy(float Amount);
+	/** Hits that are not hunger, thirst, oxygen, heat, cold, or radiation. Plays damage.ogg. */
+	void ApplyHitDamage(float Amount);
+	/** Landing faster than 9 m/s deals 4 health per extra m/s and wears the suit at 5% of that damage. */
+	void ApplyFallDamage(float DownwardSpeedCms);
 	void RestoreHealth(float Amount);
 	void RestoreHunger(float Amount);
 	void RestoreThirst(float Amount);
@@ -85,5 +89,6 @@ private:
 	void StepSurvival();
 	void UpdateEnvironment();
 	float SunElevationFactor() const;
+	float GiantLampFactor() const;
 	static float TierDamage(bool bSafe, bool bLight, float LightDps, float HeavyDps);
 };

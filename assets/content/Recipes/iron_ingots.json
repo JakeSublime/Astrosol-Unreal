@@ -1,0 +1,22 @@
+{
+  "key": "astrosol:iron_ingots",
+  "title": "Iron ingots",
+  "blurb": "Smelts iron ore into ingots. Iron ingots are used to craft the basic suit recharger.",
+  "picture": "",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_IronIngot.T_Icon_IronIngot",
+  "station": "suit",
+  "tier": 0,
+  "seconds": 10.0,
+  "inputs": [
+    {
+      "key": "astrosol:iron_ore",
+      "count": 5
+    }
+  ],
+  "outputs": [
+    {
+      "key": "astrosol:iron_ingot",
+      "count": 2
+    }
+  ]
+}

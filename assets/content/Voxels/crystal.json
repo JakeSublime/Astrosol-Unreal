@@ -1,0 +1,13 @@
+{
+  "key": "astrosol:crystal",
+  "name": "Crystal",
+  "blurb": "A deep, high-value mineral. Keep it intact.",
+  "picture": "res://assets/art/voxels/diamond/diamond.png",
+  "unreal_icon": "assets/art/voxels/diamond/diamond.png",
+  "kind": "ore",
+  "placeable": true,
+  "mine_seconds": 7,
+  "radioactive": false,
+  "volatile": false,
+  "yield_item": "astrosol:crystal"
+}

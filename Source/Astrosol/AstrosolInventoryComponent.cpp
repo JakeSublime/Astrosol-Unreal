@@ -3,6 +3,7 @@
 #include "Astrosol.h"
 #include "AstrosolCraftRecipes.h"
 #include "AstrosolDevFlags.h"
+#include "AstrosolGameConfig.h"
 #include "AstrosolSurvivalComponent.h"
 #include "GameFramework/Actor.h"
 
@@ -22,6 +23,22 @@ UAstrosolInventoryComponent::UAstrosolInventoryComponent()
 void UAstrosolInventoryComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	const int32 ConfigBackpack = AstrosolGameConfig::GetInt(TEXT("backpack_slots"), AstrosolItems::BackpackSlots);
+	if (ConfigBackpack != AstrosolItems::BackpackSlots)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolInventory backpack slots"),
+			TEXT("UAstrosolInventoryComponent::BeginPlay"),
+			FString::Printf(TEXT("Config backpack_slots is %d; the inventory card stays at %d"), ConfigBackpack, AstrosolItems::BackpackSlots));
+	}
+	const int32 ConfigQueue = AstrosolGameConfig::GetInt(TEXT("craft_queue_slots"), AstrosolItems::CraftQueueSlots);
+	if (ConfigQueue != AstrosolItems::CraftQueueSlots)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolInventory craft queue slots"),
+			TEXT("UAstrosolInventoryComponent::BeginPlay"),
+			FString::Printf(TEXT("Config craft_queue_slots is %d; the crafting card stays at %d"), ConfigQueue, AstrosolItems::CraftQueueSlots));
+	}
 	GiveStartingKit();
 
 	if (UWorld* World = GetWorld())
@@ -70,8 +87,8 @@ FString UAstrosolInventoryComponent::GetCraftStatus() const
 	}
 
 	const FAstrosolCraftRecipe* Recipe = AstrosolCraft::FindRecipe(Job.RecipeId);
-	const TCHAR* Title = Recipe ? Recipe->Title : AstrosolItems::DisplayName(Job.OutputId);
-	return FString::Printf(TEXT("%s  %.1f s"), Title, Job.RemainingSeconds);
+	const FString Title = Recipe ? Recipe->Title : FString(AstrosolItems::DisplayName(Job.OutputId));
+	return FString::Printf(TEXT("%s  %.1f s"), *Title, Job.RemainingSeconds);
 }
 
 int32 UAstrosolInventoryComponent::CountAffordableCrafts(const FAstrosolCraftRecipe& Recipe) const
@@ -157,6 +174,10 @@ bool UAstrosolInventoryComponent::AddItem(EAstrosolItemId Id, int32 Count)
 		if (Stack.Id == Id)
 		{
 			Stack.Count += Count;
+			if (Stack.Key.IsNone())
+			{
+				Stack.Key = AstrosolItems::PieceKey(Id);
+			}
 			return true;
 		}
 	}
@@ -166,6 +187,7 @@ bool UAstrosolInventoryComponent::AddItem(EAstrosolItemId Id, int32 Count)
 		if (Stack.IsEmpty())
 		{
 			Stack.Id = Id;
+			Stack.Key = AstrosolItems::PieceKey(Id);
 			Stack.Count = Count;
 			return true;
 		}
@@ -232,29 +254,53 @@ bool UAstrosolInventoryComponent::ApplyConsumable(EAstrosolItemId Id)
 		return false;
 	}
 
-	switch (Id)
+	const FName UseKind = AstrosolItems::ConsumableUseKind(Id);
+	const float Restore = AstrosolItems::ConsumableRestore(Id);
+	if (UseKind.IsNone() || Restore <= 0.0f)
 	{
-	case EAstrosolItemId::Oxygen:
-		Stats->RestoreOxygen(AstrosolItems::ConsumableRestore);
-		return true;
-	case EAstrosolItemId::Water:
-		Stats->RestoreThirst(AstrosolItems::ConsumableRestore);
-		return true;
-	case EAstrosolItemId::Recharger:
-		Stats->RestoreSuitEnergy(AstrosolItems::ConsumableRestore);
-		return true;
-	case EAstrosolItemId::Ration:
-		Stats->RestoreHunger(AstrosolItems::ConsumableRestore);
-		return true;
-	case EAstrosolItemId::MedKit:
-		Stats->RestoreHealth(AstrosolItems::ConsumableRestore);
-		return true;
-	case EAstrosolItemId::RepairKit:
-		Stats->RestoreSuitIntegrity(AstrosolItems::ConsumableRestore);
-		return true;
-	default:
+		AstrosolLogFailure(
+			TEXT("AstrosolInventory consumable"),
+			TEXT("UAstrosolInventoryComponent::ApplyConsumable"),
+			FString::Printf(TEXT("Consumable %s has no use kind or restore amount in the content registry"), AstrosolItems::DisplayName(Id)));
 		return false;
 	}
+
+	if (UseKind == FName(TEXT("oxygen")))
+	{
+		Stats->RestoreOxygen(Restore);
+		return true;
+	}
+	if (UseKind == FName(TEXT("thirst")))
+	{
+		Stats->RestoreThirst(Restore);
+		return true;
+	}
+	if (UseKind == FName(TEXT("energy")))
+	{
+		Stats->RestoreSuitEnergy(Restore);
+		return true;
+	}
+	if (UseKind == FName(TEXT("hunger")))
+	{
+		Stats->RestoreHunger(Restore);
+		return true;
+	}
+	if (UseKind == FName(TEXT("health")))
+	{
+		Stats->RestoreHealth(Restore);
+		return true;
+	}
+	if (UseKind == FName(TEXT("suit_integrity")))
+	{
+		Stats->RestoreSuitIntegrity(Restore);
+		return true;
+	}
+
+	AstrosolLogFailure(
+		TEXT("AstrosolInventory consumable use"),
+		TEXT("UAstrosolInventoryComponent::ApplyConsumable"),
+		FString::Printf(TEXT("Unknown consumable use kind %s"), *UseKind.ToString()));
+	return false;
 }
 
 void UAstrosolInventoryComponent::ClearHotbarIfGone(EAstrosolItemId Id)
@@ -369,28 +415,44 @@ void UAstrosolInventoryComponent::AssignHotbarFromBackpack(int32 BackpackIndex, 
 {
 	if (!Backpack.IsValidIndex(BackpackIndex) || !Hotbar.IsValidIndex(HotbarIndex))
 	{
+		AstrosolLogFailure(
+			TEXT("AstrosolInventory hotbar assign"),
+			TEXT("UAstrosolInventoryComponent::AssignHotbarFromBackpack"),
+			FString::Printf(TEXT("Backpack index %d or hotbar index %d is out of range"), BackpackIndex, HotbarIndex));
 		return;
 	}
 
-	const EAstrosolItemId Id = Backpack[BackpackIndex].IsEmpty() ? EAstrosolItemId::None : Backpack[BackpackIndex].Id;
-	AssignHotbarItem(HotbarIndex, Id);
+	if (Backpack[BackpackIndex].IsEmpty())
+	{
+		return;
+	}
+
+	AssignHotbarItem(HotbarIndex, Backpack[BackpackIndex].Id);
 }
 
 void UAstrosolInventoryComponent::AssignHotbarItem(int32 HotbarIndex, EAstrosolItemId Id)
 {
 	if (!Hotbar.IsValidIndex(HotbarIndex))
 	{
+		AstrosolLogFailure(
+			TEXT("AstrosolInventory hotbar assign"),
+			TEXT("UAstrosolInventoryComponent::AssignHotbarItem"),
+			FString::Printf(TEXT("Hotbar index %d is out of range"), HotbarIndex));
 		return;
 	}
 	if (Id != EAstrosolItemId::None && CountItem(Id) <= 0 && ConverterSlot != Id)
 	{
+		AstrosolLogFailure(
+			TEXT("AstrosolInventory hotbar assign"),
+			TEXT("UAstrosolInventoryComponent::AssignHotbarItem"),
+			FString::Printf(TEXT("Cannot assign %s because that stack is not held"), AstrosolItems::DisplayName(Id)));
 		return;
 	}
 	if (Id != EAstrosolItemId::None)
 	{
 		for (int32 Index = 0; Index < Hotbar.Num(); ++Index)
 		{
-			if (Index != HotbarIndex && Hotbar[Index] == Id)
+			if (Hotbar[Index] == Id)
 			{
 				Hotbar[Index] = EAstrosolItemId::None;
 			}
@@ -474,6 +536,7 @@ bool UAstrosolInventoryComponent::UnequipConverterToBackpack(int32 BackpackIndex
 	if (Target.IsEmpty())
 	{
 		Target.Id = EAstrosolItemId::Converter;
+		Target.Key = AstrosolItems::PieceKey(EAstrosolItemId::Converter);
 		Target.Count = 1;
 		ConverterSlot = EAstrosolItemId::None;
 		return true;
@@ -506,6 +569,7 @@ bool UAstrosolInventoryComponent::EquipConverterFromBackpack(int32 BackpackIndex
 	if (HasConverterEquipped())
 	{
 		Backpack[BackpackIndex].Id = EAstrosolItemId::Converter;
+		Backpack[BackpackIndex].Key = AstrosolItems::PieceKey(EAstrosolItemId::Converter);
 		Backpack[BackpackIndex].Count = 1;
 		ConverterSlot = EAstrosolItemId::Converter;
 		return true;
@@ -527,12 +591,12 @@ void UAstrosolInventoryComponent::GiveStartingKit()
 {
 	SuitSlot = EAstrosolItemId::Suit;
 	ConverterSlot = EAstrosolItemId::Converter;
-	AddItem(EAstrosolItemId::Oxygen, 1);
-	AddItem(EAstrosolItemId::Water, 1);
-	AddItem(EAstrosolItemId::Recharger, 1);
-	AddItem(EAstrosolItemId::Ration, 3);
-	AddItem(EAstrosolItemId::MedKit, 3);
-	AddItem(EAstrosolItemId::RepairKit, 3);
+	AddItem(EAstrosolItemId::Oxygen, AstrosolGameConfig::GetInt(TEXT("oxygen"), 1));
+	AddItem(EAstrosolItemId::Water, AstrosolGameConfig::GetInt(TEXT("water"), 1));
+	AddItem(EAstrosolItemId::Recharger, AstrosolGameConfig::GetInt(TEXT("basic_suit_recharger"), 1));
+	AddItem(EAstrosolItemId::Ration, AstrosolGameConfig::GetInt(TEXT("emergency_ration"), 3));
+	AddItem(EAstrosolItemId::MedKit, AstrosolGameConfig::GetInt(TEXT("med_kit"), 3));
+	AddItem(EAstrosolItemId::RepairKit, AstrosolGameConfig::GetInt(TEXT("suit_repair_kit"), 3));
 }
 
 void UAstrosolInventoryComponent::StepCrafting()
@@ -566,7 +630,7 @@ void UAstrosolInventoryComponent::StepCrafting()
 	else
 	{
 		UAstrosolSurvivalComponent* Stats = Survival();
-		if (Stats && !Stats->ConsumeSuitEnergy(AstrosolItems::CraftEnergyPerSecond * AstrosolInventory::StepSeconds))
+		if (Stats && !Stats->ConsumeSuitEnergy(AstrosolItems::CraftEnergyPerSecondFromConfig() * AstrosolInventory::StepSeconds))
 		{
 			return;
 		}
@@ -705,6 +769,7 @@ bool UAstrosolInventoryComponent::CanFitOutputs(const FAstrosolCraftRecipe& Reci
 			if (Stack.IsEmpty())
 			{
 				Stack.Id = Output.Id;
+				Stack.Key = Output.Key.IsNone() ? AstrosolItems::PieceKey(Output.Id) : Output.Key;
 				Stack.Count = Output.Count;
 				bPlaced = true;
 				break;

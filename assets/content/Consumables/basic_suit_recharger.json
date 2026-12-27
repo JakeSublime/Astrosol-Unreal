@@ -1,0 +1,11 @@
+{
+  "key": "astrosol:basic_suit_recharger",
+  "name": "Basic suit recharger",
+  "blurb": "A charged cell for the suit. Use it to restore suit energy.",
+  "picture": "res://assets/art/items/rechargers/basic_suit_recharger/basic_suit_recharger_item.png",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_BasicSuitRecharger.T_Icon_BasicSuitRecharger",
+  "model": "res://assets/art/items/rechargers/basic_suit_recharger/basic_suit_recharger.glb",
+  "placeable": false,
+  "use": "energy",
+  "use_amount": 40
+}

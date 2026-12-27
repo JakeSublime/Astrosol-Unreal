@@ -55,7 +55,7 @@ class ASTROSOL_API UAstrosolInventoryWidget : public UUserWidget
 public:
 	void SetOwnerCharacter(AAstrosolCharacter* InCharacter);
 	void RefreshInventory();
-	int32 GetHoveredBackpackIndex() const { return HoveredBackpackIndex; }
+	int32 GetHoveredBackpackIndex() const;
 	void SetHoveredBackpackIndex(int32 Index) { HoveredBackpackIndex = Index; }
 	void ClearHoveredBackpackIndex(int32 Index);
 	void HandleCraftAction(int32 RecipeSlot, int32 Action);
@@ -77,6 +77,9 @@ protected:
 
 	UFUNCTION()
 	void HandleUseAction();
+
+	UFUNCTION()
+	void HandleCloseInventory();
 
 private:
 	UPROPERTY()

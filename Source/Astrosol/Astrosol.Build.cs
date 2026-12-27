@@ -19,7 +19,12 @@ public class Astrosol : ModuleRules
 			"UMG",
 			"Slate",
 			"SlateCore",
-			"ImageWrapper"
+			"ImageWrapper",
+			"Json",
+			"JsonUtilities",
+			"AssetRegistry",
+			"AudioExtensions",
+			"VorbisAudioDecoder"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });

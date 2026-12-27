@@ -1,0 +1,13 @@
+{
+  "key": "astrosol:uraninite",
+  "name": "Uraninite",
+  "blurb": "A deep radioactive ore. Keep exposure short. It can feed an RTG later.",
+  "picture": "res://assets/art/voxels/zircon/zircon.png",
+  "unreal_icon": "assets/art/voxels/zircon/zircon.png",
+  "kind": "ore",
+  "placeable": true,
+  "mine_seconds": 8,
+  "radioactive": true,
+  "volatile": false,
+  "yield_item": "astrosol:uraninite"
+}

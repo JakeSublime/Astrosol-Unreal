@@ -1,0 +1,9 @@
+{
+  "key": "astrosol:hydrogen",
+  "name": "Hydrogen",
+  "blurb": "Unused. Reserved for a later jetpack.",
+  "picture": "res://assets/art/items/rechargers/hydrogen/hydrogen_item.png",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_Hydrogen.T_Icon_Hydrogen",
+  "model": "res://assets/art/items/rechargers/hydrogen/hydrogen.glb",
+  "placeable": false
+}

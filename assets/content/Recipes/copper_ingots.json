@@ -1,0 +1,22 @@
+{
+  "key": "astrosol:copper_ingots",
+  "title": "Copper ingots",
+  "blurb": "Smelts copper ore into ingots. Copper ingots are used to craft the basic suit recharger.",
+  "picture": "",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_CopperIngot.T_Icon_CopperIngot",
+  "station": "suit",
+  "tier": 0,
+  "seconds": 10.0,
+  "inputs": [
+    {
+      "key": "astrosol:copper_ore",
+      "count": 5
+    }
+  ],
+  "outputs": [
+    {
+      "key": "astrosol:copper_ingot",
+      "count": 2
+    }
+  ]
+}

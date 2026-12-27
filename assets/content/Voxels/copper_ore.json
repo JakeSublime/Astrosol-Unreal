@@ -1,0 +1,13 @@
+{
+  "key": "astrosol:copper_ore",
+  "name": "Copper ore",
+  "blurb": "A metal vein in the shallow crust. Smelt it into copper ingots.",
+  "picture": "res://assets/art/voxels/native_copper/native_copper.png",
+  "unreal_icon": "assets/art/voxels/native_copper/native_copper.png",
+  "kind": "ore",
+  "placeable": true,
+  "mine_seconds": 3,
+  "radioactive": false,
+  "volatile": false,
+  "yield_item": "astrosol:copper_ore"
+}

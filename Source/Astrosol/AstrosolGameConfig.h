@@ -1,11 +1,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "InputCoreTypes.h"
 
-/** Reads Config/game.cfg for the HUD version and the world seed. */
+/** Reads Config/*.cfg for play numbers, world seed, and remappable binds. */
 namespace AstrosolGameConfig
 {
-	/** Load the file and roll a seed when world_seed is 0. Call once at game load. */
+	/** Load every Config/*.cfg file and roll a seed when world_seed is 0. Call once at game load. */
 	void LoadForGame();
 
 	/** Version text for the HUD, always with a leading v. */
@@ -13,4 +14,11 @@ namespace AstrosolGameConfig
 
 	/** Seed terrain uses for this load. Same seed rebuilds the same moon. */
 	int32 GetWorldSeed();
+
+	float GetFloat(const TCHAR* Key, float Fallback);
+	int32 GetInt(const TCHAR* Key, int32 Fallback);
+	FString GetString(const TCHAR* Key, const FString& Fallback);
+	FLinearColor GetColor(const TCHAR* Key, const FLinearColor& Fallback);
+	FKey GetBind(const TCHAR* Action, const FKey& Fallback);
+	float GetMouseSensitivity();
 }

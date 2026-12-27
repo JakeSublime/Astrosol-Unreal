@@ -15,17 +15,6 @@ New materials, first-time damage, research, and set experiences surface corrupte
 
 ## World
 
-### Locked sun and stars
-The local sun and the starfield are separate objects. They rotate around the world at the same rate, so each star keeps its place relative to the sun.
-
-### Slower gas giant
-The gas giant rotates slower than that shared turn. Sometimes it is up with the sun. Sometimes only one of them is up.
-
-### Sky phases
-Super day: sun and gas giant both up. Light, warmth, and radiation from both.
-Middle: only one is up. That body lights the surface and supplies the warmth and radiation.
-Super night: both down. The starfield is the sky. No body light, warmth, or radiation.
-
 ### Sun arc
 The sun stays lower in its arc over the sky, so craters always keep dark, shaded spots. The gas giant's angle may need the same pass so an eclipse can still happen.
 

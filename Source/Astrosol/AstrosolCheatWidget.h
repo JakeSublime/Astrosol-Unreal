@@ -12,7 +12,7 @@ class UCheckBox;
 class UEditableTextBox;
 class UTextBlock;
 
-/** One F1 stat row. Binders keep a stable index for UMG click events. */
+/** One cheat-menu stat row. Binders keep a stable index for UMG click events. */
 UCLASS()
 class UAstrosolCheatStatBinder : public UObject
 {
@@ -36,7 +36,7 @@ public:
 };
 
 /**
- * F1 cheat menu: instant craft, all-stat buttons, and one row per survival stat.
+ * Cheat menu: instant craft, all-stat buttons, and one row per survival stat.
  */
 UCLASS()
 class ASTROSOL_API UAstrosolCheatWidget : public UUserWidget
@@ -55,6 +55,7 @@ public:
 	void ApplyStatText(int32 StatIndex, const FString& Text);
 
 protected:
+	virtual void NativeOnInitialized() override;
 	virtual void NativeConstruct() override;
 
 	UFUNCTION()

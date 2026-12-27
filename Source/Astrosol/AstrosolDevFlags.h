@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 
-/** Eight survival stats the F1 menu can pause, refill, empty, or set. */
+/** Eight survival stats the cheat menu can pause, refill, empty, or set. */
 enum class EAstrosolDevStat : uint8
 {
 	Health,

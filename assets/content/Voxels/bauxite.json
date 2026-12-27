@@ -1,0 +1,13 @@
+{
+  "key": "astrosol:bauxite",
+  "name": "Bauxite",
+  "blurb": "Aluminum ore in the middle crust. Smelt it into aluminum ingots.",
+  "picture": "res://assets/art/voxels/anorthite/anorthite.png",
+  "unreal_icon": "assets/art/voxels/anorthite/anorthite.png",
+  "kind": "ore",
+  "placeable": true,
+  "mine_seconds": 5,
+  "radioactive": false,
+  "volatile": false,
+  "yield_item": "astrosol:bauxite"
+}

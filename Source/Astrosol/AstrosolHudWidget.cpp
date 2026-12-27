@@ -8,7 +8,9 @@
 #include "AstrosolUiIcons.h"
 #include "AstrosolSkyRig.h"
 #include "AstrosolSurvivalComponent.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
+#include "AstrosolInventoryWidget.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -26,6 +28,8 @@
 #include "Components/Widget.h"
 
 #include "Engine/Texture2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Input/Events.h"
@@ -114,6 +118,7 @@ void UAstrosolHudWidget::BuildHud()
 		return;
 	}
 	WidgetTree->RootWidget = Root;
+	Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 
 	constexpr int32 VignetteSize = 256;
 	VignetteTexture = UTexture2D::CreateTransient(VignetteSize, VignetteSize, PF_B8G8R8A8);
@@ -172,6 +177,38 @@ void UAstrosolHudWidget::BuildHud()
 		}
 	}
 
+	if (UMaterialInterface* GlareParent = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Astrosol/Sky/Materials/M_SunGlare.M_SunGlare")))
+	{
+		SunGlareMaterial = UMaterialInstanceDynamic::Create(GlareParent, this);
+		SunGlareImage = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("SunGlare"));
+		if (SunGlareMaterial && SunGlareImage)
+		{
+			SunGlareImage->SetBrushFromMaterial(SunGlareMaterial);
+			SunGlareImage->SetVisibility(ESlateVisibility::Collapsed);
+			if (UCanvasPanelSlot* GlareSlot = Root->AddChildToCanvas(SunGlareImage))
+			{
+				GlareSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
+				GlareSlot->SetOffsets(FMargin(0.0f));
+			}
+		}
+		else if (!bLoggedMissingGlareMaterial)
+		{
+			bLoggedMissingGlareMaterial = true;
+			AstrosolLogFailure(
+				TEXT("AstrosolHud sun glare"),
+				TEXT("UAstrosolHudWidget::BuildHud"),
+				TEXT("Sun glare image or dynamic material failed to create"));
+		}
+	}
+	else if (!bLoggedMissingGlareMaterial)
+	{
+		bLoggedMissingGlareMaterial = true;
+		AstrosolLogFailure(
+			TEXT("AstrosolHud sun glare"),
+			TEXT("UAstrosolHudWidget::BuildHud"),
+			TEXT("M_SunGlare failed to load"));
+	}
+
 	UCanvasPanel* Crosshair = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("Crosshair"));
 	if (Crosshair)
 	{
@@ -222,6 +259,7 @@ void UAstrosolHudWidget::BuildHud()
 	FpsText = MakeLabel(TEXT("60.0"), AstrosolHud::Text, 12);
 	if (FpsText)
 	{
+		FpsText->SetVisibility(ESlateVisibility::HitTestInvisible);
 		if (UCanvasPanelSlot* FpsSlot = Root->AddChildToCanvas(FpsText))
 		{
 			FpsSlot->SetAnchors(FAnchors(0.0f, 0.0f));
@@ -233,6 +271,7 @@ void UAstrosolHudWidget::BuildHud()
 	ClockText = MakeLabel(TEXT("06:00"), AstrosolHud::Text, 12);
 	if (ClockText)
 	{
+		ClockText->SetVisibility(ESlateVisibility::HitTestInvisible);
 		if (UCanvasPanelSlot* ClockSlot = Root->AddChildToCanvas(ClockText))
 		{
 			ClockSlot->SetAnchors(FAnchors(1.0f, 0.0f));
@@ -245,6 +284,7 @@ void UAstrosolHudWidget::BuildHud()
 	VersionText = MakeLabel(AstrosolGameConfig::GetDisplayVersion(), AstrosolHud::Muted, 11);
 	if (VersionText)
 	{
+		VersionText->SetVisibility(ESlateVisibility::HitTestInvisible);
 		if (UCanvasPanelSlot* VersionSlot = Root->AddChildToCanvas(VersionText))
 		{
 			VersionSlot->SetAnchors(FAnchors(0.0f, 1.0f));
@@ -261,11 +301,13 @@ void UAstrosolHudWidget::BuildHud()
 		StatsPanel->SetBrushColor(AstrosolHud::Panel);
 		StatsPanel->SetPadding(FMargin(10.0f, 8.0f));
 		StatsPanel->SetContent(StatsBox);
+		StatsPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
 		USizeBox* StatsSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("StatsSize"));
 		if (StatsSize)
 		{
 			StatsSize->SetWidthOverride(280.0f);
 			StatsSize->SetContent(StatsPanel);
+			StatsSize->SetVisibility(ESlateVisibility::HitTestInvisible);
 		}
 		if (UCanvasPanelSlot* StatsSlot = Root->AddChildToCanvas(StatsSize ? static_cast<UWidget*>(StatsSize) : StatsPanel))
 		{
@@ -397,8 +439,10 @@ void UAstrosolHudWidget::BuildHud()
 			}
 			SlotSize->SetWidthOverride(AstrosolHud::HotbarSlot);
 			SlotSize->SetHeightOverride(AstrosolHud::HotbarSlot);
+			SlotSize->SetVisibility(ESlateVisibility::Visible);
 			SlotBorder->SetPadding(FMargin(2.0f));
 			SlotBorder->SetBrushColor(AstrosolHud::Slot);
+			SlotBorder->SetVisibility(ESlateVisibility::Visible);
 			SlotInner->SetPadding(FMargin(4.0f));
 			SlotInner->SetBrushColor(AstrosolHud::Slot);
 			if (UOverlaySlot* IconSlot = SlotOverlay->AddChildToOverlay(Icon))
@@ -425,6 +469,7 @@ void UAstrosolHudWidget::BuildHud()
 				BoxSlot->SetPadding(FMargin(3.0f, 0.0f));
 			}
 			HotbarBorders.Add(SlotBorder);
+			HotbarHitTargets.Add(SlotSize);
 			HotbarIcons.Add(Icon);
 			HotbarCounts.Add(Count);
 		}
@@ -437,6 +482,7 @@ void UAstrosolHudWidget::BuildHud()
 		GroxPanel->SetBrushColor(AstrosolHud::Panel);
 		GroxPanel->SetPadding(FMargin(12.0f, 8.0f));
 		GroxPanel->SetContent(GroxBox);
+		GroxPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
 		if (UTextBlock* GroxTitle = MakeLabel(TEXT("GROX"), AstrosolHud::Gold, 11))
 		{
 			GroxBox->AddChildToVerticalBox(GroxTitle);
@@ -481,11 +527,18 @@ void UAstrosolHudWidget::SetArrow(UTextBlock* Arrow, float Current, float Previo
 	Arrow->SetText(FText::FromString(Current > Previous ? TEXT("↑") : TEXT("↓")));
 }
 
-int32 UAstrosolHudWidget::HotbarIndexUnderCursor() const
+int32 UAstrosolHudWidget::HotbarIndexAtScreenPosition(const FVector2D& ScreenPosition) const
 {
+	for (int32 Index = 0; Index < HotbarHitTargets.Num(); ++Index)
+	{
+		if (HotbarHitTargets[Index] && HotbarHitTargets[Index]->GetCachedGeometry().IsUnderLocation(ScreenPosition))
+		{
+			return Index;
+		}
+	}
 	for (int32 Index = 0; Index < HotbarBorders.Num(); ++Index)
 	{
-		if (HotbarBorders[Index] && HotbarBorders[Index]->IsHovered())
+		if (HotbarBorders[Index] && HotbarBorders[Index]->GetCachedGeometry().IsUnderLocation(ScreenPosition))
 		{
 			return Index;
 		}
@@ -493,18 +546,32 @@ int32 UAstrosolHudWidget::HotbarIndexUnderCursor() const
 	return INDEX_NONE;
 }
 
+void UAstrosolHudWidget::RefreshHotbarAssignUi()
+{
+	RefreshHud();
+	TArray<UUserWidget*> InventoryWidgets;
+	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(this, InventoryWidgets, UAstrosolInventoryWidget::StaticClass(), false);
+	for (UUserWidget* Widget : InventoryWidgets)
+	{
+		if (UAstrosolInventoryWidget* InventoryWidget = Cast<UAstrosolInventoryWidget>(Widget))
+		{
+			InventoryWidget->RefreshInventory();
+		}
+	}
+}
+
 FReply UAstrosolHudWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
 	AAstrosolCharacter* Character = OwnerCharacter.Get();
 	if (Character && Character->IsInventoryOpen() && InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
 	{
-		const int32 Index = HotbarIndexUnderCursor();
+		const int32 Index = HotbarIndexAtScreenPosition(InMouseEvent.GetScreenSpacePosition());
 		if (Index != INDEX_NONE)
 		{
 			if (UAstrosolInventoryComponent* Inventory = Character->GetInventory())
 			{
 				Inventory->ClearHotbarSlot(Index);
-				RefreshHud();
+				RefreshHotbarAssignUi();
 				return FReply::Handled();
 			}
 		}
@@ -532,7 +599,7 @@ bool UAstrosolHudWidget::NativeOnDrop(
 		return false;
 	}
 
-	const int32 Index = HotbarIndexUnderCursor();
+	const int32 Index = HotbarIndexAtScreenPosition(InDragDropEvent.GetScreenSpacePosition());
 	if (Index == INDEX_NONE)
 	{
 		return false;
@@ -541,22 +608,63 @@ bool UAstrosolHudWidget::NativeOnDrop(
 	UAstrosolInventoryComponent* Inventory = Character->GetInventory();
 	if (!Inventory)
 	{
+		AstrosolLogFailure(
+			TEXT("AstrosolHud hotbar drop"),
+			TEXT("UAstrosolHudWidget::NativeOnDrop"),
+			TEXT("Hotbar drop had no inventory to assign"));
 		return false;
 	}
 
 	if (Drag->SourceKind == EAstrosolSlotKind::Backpack)
 	{
 		Inventory->AssignHotbarFromBackpack(Drag->SourceIndex, Index);
-		RefreshHud();
+		RefreshHotbarAssignUi();
 		return true;
 	}
 	if (Drag->ItemId != EAstrosolItemId::None)
 	{
 		Inventory->AssignHotbarItem(Index, Drag->ItemId);
-		RefreshHud();
+		RefreshHotbarAssignUi();
 		return true;
 	}
 	return false;
+}
+
+void UAstrosolHudWidget::ApplySunGlare(const FVector2D& SunUV, float Strength, float Aspect)
+{
+	if (!bBuilt)
+	{
+		BuildHud();
+	}
+	if (!SunGlareImage || !SunGlareMaterial)
+	{
+		if (!bLoggedMissingGlareMaterial)
+		{
+			bLoggedMissingGlareMaterial = true;
+			AstrosolLogFailure(
+				TEXT("AstrosolHud sun glare"),
+				TEXT("UAstrosolHudWidget::ApplySunGlare"),
+				TEXT("Sun glare overlay is missing, so the look-at-sun wash cannot draw"));
+		}
+		return;
+	}
+
+	SunGlareMaterial->SetVectorParameterValue(TEXT("SunUV"), FLinearColor(SunUV.X, SunUV.Y, 0.0f, 0.0f));
+	SunGlareMaterial->SetScalarParameterValue(TEXT("Strength"), Strength);
+	SunGlareMaterial->SetScalarParameterValue(TEXT("Aspect"), Aspect);
+	SunGlareImage->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+void UAstrosolHudWidget::HideSunGlare()
+{
+	if (SunGlareMaterial)
+	{
+		SunGlareMaterial->SetScalarParameterValue(TEXT("Strength"), 0.0f);
+	}
+	if (SunGlareImage)
+	{
+		SunGlareImage->SetVisibility(ESlateVisibility::Collapsed);
+	}
 }
 
 void UAstrosolHudWidget::RefreshHud()

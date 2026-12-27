@@ -1,0 +1,26 @@
+{
+  "key": "astrosol:oxygen_and_hydrogen",
+  "title": "Oxygen and hydrogen",
+  "blurb": "Splits ice into breathing oxygen and leftover hydrogen. Oxygen restores the suit tank.",
+  "picture": "oxygen_hydrogen",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_Oxygen.T_Icon_Oxygen",
+  "station": "suit",
+  "tier": 0,
+  "seconds": 3.0,
+  "inputs": [
+    {
+      "key": "astrosol:ice",
+      "count": 2
+    }
+  ],
+  "outputs": [
+    {
+      "key": "astrosol:oxygen",
+      "count": 1
+    },
+    {
+      "key": "astrosol:hydrogen",
+      "count": 1
+    }
+  ]
+}

@@ -7,6 +7,8 @@
 class AAstrosolCharacter;
 class UBorder;
 class UImage;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UProgressBar;
 class UTextBlock;
 class UTexture2D;
@@ -20,6 +22,8 @@ class ASTROSOL_API UAstrosolHudWidget : public UUserWidget
 public:
 	void SetOwnerCharacter(AAstrosolCharacter* InCharacter);
 	void RefreshHud();
+	void ApplySunGlare(const FVector2D& SunUV, float Strength, float Aspect);
+	void HideSunGlare();
 
 protected:
 	virtual void NativeConstruct() override;
@@ -42,6 +46,14 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> VignetteTexture;
+
+	UPROPERTY()
+	TObjectPtr<UImage> SunGlareImage;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SunGlareMaterial;
+
+	bool bLoggedMissingGlareMaterial = false;
 
 	UPROPERTY()
 	TObjectPtr<UWidget> CrosshairRoot;
@@ -77,6 +89,9 @@ private:
 	TArray<TObjectPtr<UBorder>> HotbarBorders;
 
 	UPROPERTY()
+	TArray<TObjectPtr<UWidget>> HotbarHitTargets;
+
+	UPROPERTY()
 	TArray<TObjectPtr<UImage>> HotbarIcons;
 
 	UPROPERTY()
@@ -89,5 +104,6 @@ private:
 	void BuildHud();
 	UTextBlock* MakeLabel(const FString& Text, const FLinearColor& Color, int32 Size);
 	void SetArrow(UTextBlock* Arrow, float Current, float Previous, float Deadband);
-	int32 HotbarIndexUnderCursor() const;
+	int32 HotbarIndexAtScreenPosition(const FVector2D& ScreenPosition) const;
+	void RefreshHotbarAssignUi();
 };

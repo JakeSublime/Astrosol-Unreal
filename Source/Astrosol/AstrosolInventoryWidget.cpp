@@ -8,7 +8,9 @@
 #include "AstrosolItemSlotWidget.h"
 #include "AstrosolSurvivalComponent.h"
 #include "AstrosolUiIcons.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
@@ -292,6 +294,41 @@ void UAstrosolInventoryWidget::BuildInventory()
 		PanelSlot->SetAnchors(FAnchors(0.5f, 0.5f));
 		PanelSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 		PanelSlot->SetAutoSize(true);
+	}
+
+	if (UButton* CloseButton = MakeTextButton(TEXT("CloseInventory"), TEXT("X")))
+	{
+		CloseButton->OnClicked.AddDynamic(this, &UAstrosolInventoryWidget::HandleCloseInventory);
+		USizeBox* CloseSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("CloseInventorySize"));
+		if (CloseSize)
+		{
+			CloseSize->SetWidthOverride(28.0f);
+			CloseSize->SetHeightOverride(28.0f);
+			CloseSize->SetContent(CloseButton);
+			if (UCanvasPanelSlot* CloseSlot = Root->AddChildToCanvas(CloseSize))
+			{
+				CloseSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+				CloseSlot->SetAlignment(FVector2D(1.0f, 0.0f));
+				CloseSlot->SetPosition(FVector2D(AstrosolInvUi::CardWidth * 0.5f - 8.0f, -AstrosolInvUi::CardHeight * 0.5f + 8.0f));
+				CloseSlot->SetAutoSize(false);
+				CloseSlot->SetSize(FVector2D(28.0f, 28.0f));
+				CloseSlot->SetZOrder(50);
+			}
+			else
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolInventory close button"),
+					TEXT("UAstrosolInventoryWidget::BuildInventory"),
+					TEXT("Failed to place the inventory close button on the canvas"));
+			}
+		}
+		else
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolInventory close button"),
+				TEXT("UAstrosolInventoryWidget::BuildInventory"),
+				TEXT("Failed to create the inventory close button size box"));
+		}
 	}
 
 	UVerticalBox* Pages = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Pages"));
@@ -746,6 +783,20 @@ void UAstrosolInventoryWidget::BuildRecipeGrid(UVerticalBox* Page)
 	}
 }
 
+void UAstrosolInventoryWidget::HandleCloseInventory()
+{
+	AAstrosolCharacter* Character = OwnerCharacter.Get();
+	if (!Character)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolInventory close"),
+			TEXT("UAstrosolInventoryWidget::HandleCloseInventory"),
+			TEXT("Inventory close was clicked with no owner character"));
+		return;
+	}
+	Character->CloseInventory();
+}
+
 void UAstrosolInventoryWidget::ShowCrafting()
 {
 	HideActionMenu();
@@ -780,6 +831,23 @@ void UAstrosolInventoryWidget::ShowInventory()
 	SetInfoWindowShown(ItemInfoPanel, true);
 	SetInfoWindowShown(CraftInfoPanel, false);
 	RefreshInventory();
+}
+
+int32 UAstrosolInventoryWidget::GetHoveredBackpackIndex() const
+{
+	if (FSlateApplication::IsInitialized())
+	{
+		const FVector2D CursorPos = FSlateApplication::Get().GetCursorPos();
+		for (int32 Index = 0; Index < BackpackSlots.Num(); ++Index)
+		{
+			if (BackpackSlots[Index] && BackpackSlots[Index]->GetCachedGeometry().IsUnderLocation(CursorPos))
+			{
+				return Index;
+			}
+		}
+	}
+
+	return HoveredBackpackIndex;
 }
 
 void UAstrosolInventoryWidget::ClearHoveredBackpackIndex(int32 Index)
@@ -893,7 +961,7 @@ void UAstrosolInventoryWidget::RefreshInfoWindows()
 		if (const FAstrosolCraftRecipe* Recipe = AstrosolCraft::FindRecipe(VisibleRecipes[SelectedRecipeSlot]))
 		{
 			RecipeTitle = Recipe->Title;
-			RecipeBody = FString::Printf(TEXT("%s\n%s"), Recipe->Blurb, *AstrosolCraft::IngredientLine(*Recipe));
+			RecipeBody = FString::Printf(TEXT("%s\n%s"), *Recipe->Blurb, *AstrosolCraft::IngredientLine(*Recipe));
 		}
 	}
 	FillWindow(CraftInfoPanel, CraftInfoName, CraftInfoBlurb, RecipeTitle, RecipeBody);
@@ -1038,6 +1106,15 @@ bool UAstrosolInventoryWidget::HandleSlotDrop(
 	if (bMoved)
 	{
 		RefreshInventory();
+		TArray<UUserWidget*> HudWidgets;
+		UWidgetBlueprintLibrary::GetAllWidgetsOfClass(this, HudWidgets, UAstrosolHudWidget::StaticClass(), false);
+		for (UUserWidget* Widget : HudWidgets)
+		{
+			if (UAstrosolHudWidget* Hud = Cast<UAstrosolHudWidget>(Widget))
+			{
+				Hud->RefreshHud();
+			}
+		}
 	}
 	return bMoved;
 }

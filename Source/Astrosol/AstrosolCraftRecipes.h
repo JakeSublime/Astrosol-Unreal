@@ -1,18 +1,22 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AstrosolContentRegistry.h"
 #include "AstrosolItemTypes.h"
+#include "AstrosolRecipeDefinition.h"
 
 struct FAstrosolCraftAmount
 {
 	EAstrosolItemId Id = EAstrosolItemId::None;
+	FName Key;
 	int32 Count = 0;
 };
 
 struct FAstrosolCraftRecipe
 {
 	EAstrosolRecipeId Id = EAstrosolRecipeId::None;
-	const TCHAR* Title = TEXT("");
+	FName Key;
+	FString Title;
 	EAstrosolCraftTier Tier = EAstrosolCraftTier::Survival;
 	float Seconds = 0.0f;
 	FAstrosolCraftAmount Inputs[3];
@@ -21,7 +25,7 @@ struct FAstrosolCraftRecipe
 	int32 OutputNum = 0;
 	bool bEitherSand = false;
 	EAstrosolItemId DisplayId = EAstrosolItemId::None;
-	const TCHAR* Blurb = TEXT("");
+	FString Blurb;
 };
 
 namespace AstrosolCraft
@@ -29,145 +33,64 @@ namespace AstrosolCraft
 	inline constexpr int32 MaxRecipeInputs = 3;
 	inline constexpr int32 MaxRecipeOutputs = 2;
 
-	inline const FAstrosolCraftRecipe* AllRecipes(int32& OutCount)
+	inline void FillRecipe(const UAstrosolRecipeDefinition& Asset, FAstrosolCraftRecipe& OutRecipe)
 	{
-		static const FAstrosolCraftRecipe Recipes[] = {
-			{
-				EAstrosolRecipeId::Water,
-				TEXT("Water"),
-				EAstrosolCraftTier::Survival,
-				3.0f,
-				{ { EAstrosolItemId::Ice, 2 } },
-				1,
-				{ { EAstrosolItemId::Water, 1 } },
-				1,
-				false,
-				EAstrosolItemId::Water,
-				TEXT("Melts ice into drinking water. Use the water to restore thirst.")
-			},
-			{
-				EAstrosolRecipeId::OxygenHydrogen,
-				TEXT("Oxygen and hydrogen"),
-				EAstrosolCraftTier::Survival,
-				3.0f,
-				{ { EAstrosolItemId::Ice, 2 } },
-				1,
-				{ { EAstrosolItemId::Oxygen, 1 }, { EAstrosolItemId::Hydrogen, 1 } },
-				2,
-				false,
-				EAstrosolItemId::Oxygen,
-				TEXT("Splits ice into breathing oxygen and leftover hydrogen. Oxygen restores the suit tank.")
-			},
-			{
-				EAstrosolRecipeId::RegolithSand,
-				TEXT("Regolith sand"),
-				EAstrosolCraftTier::Survival,
-				5.0f,
-				{ { EAstrosolItemId::Regolith, 2 } },
-				1,
-				{ { EAstrosolItemId::RegolithSand, 1 } },
-				1,
-				false,
-				EAstrosolItemId::RegolithSand,
-				TEXT("Grinds surface regolith into sand. The sand can be mixed with water to make electrolyte.")
-			},
-			{
-				EAstrosolRecipeId::BasaltSand,
-				TEXT("Basalt sand"),
-				EAstrosolCraftTier::Survival,
-				5.0f,
-				{ { EAstrosolItemId::Basalt, 2 } },
-				1,
-				{ { EAstrosolItemId::BasaltSand, 1 } },
-				1,
-				false,
-				EAstrosolItemId::BasaltSand,
-				TEXT("Grinds basalt into sand. The sand can be mixed with water to make electrolyte.")
-			},
-			{
-				EAstrosolRecipeId::CopperIngots,
-				TEXT("Copper ingots"),
-				EAstrosolCraftTier::Survival,
-				10.0f,
-				{ { EAstrosolItemId::CopperOre, 5 } },
-				1,
-				{ { EAstrosolItemId::CopperIngot, 2 } },
-				1,
-				false,
-				EAstrosolItemId::CopperIngot,
-				TEXT("Smelts copper ore into ingots. Copper ingots are used to craft the basic suit recharger.")
-			},
-			{
-				EAstrosolRecipeId::IronIngots,
-				TEXT("Iron ingots"),
-				EAstrosolCraftTier::Survival,
-				10.0f,
-				{ { EAstrosolItemId::IronOre, 5 } },
-				1,
-				{ { EAstrosolItemId::IronIngot, 2 } },
-				1,
-				false,
-				EAstrosolItemId::IronIngot,
-				TEXT("Smelts iron ore into ingots. Iron ingots are used to craft the basic suit recharger.")
-			},
-			{
-				EAstrosolRecipeId::AluminumIngots,
-				TEXT("Aluminum ingots"),
-				EAstrosolCraftTier::Survival,
-				10.0f,
-				{ { EAstrosolItemId::Bauxite, 5 } },
-				1,
-				{ { EAstrosolItemId::AluminumIngot, 2 } },
-				1,
-				false,
-				EAstrosolItemId::AluminumIngot,
-				TEXT("Smelts bauxite into aluminum ingots. Aluminum is a light metal for later crafting.")
-			},
-			{
-				EAstrosolRecipeId::Electrolyte,
-				TEXT("Electrolyte"),
-				EAstrosolCraftTier::Survival,
-				3.0f,
-				{ { EAstrosolItemId::Water, 1 } },
-				1,
-				{ { EAstrosolItemId::Electrolyte, 1 } },
-				1,
-				true,
-				EAstrosolItemId::Electrolyte,
-				TEXT("Mixes water with either sand to make electrolyte. Electrolyte is used to craft the basic suit recharger.")
-			},
-			{
-				EAstrosolRecipeId::BasicSuitRecharger,
-				TEXT("Basic suit recharger"),
-				EAstrosolCraftTier::Survival,
-				8.0f,
-				{
-					{ EAstrosolItemId::CopperIngot, 2 },
-					{ EAstrosolItemId::IronIngot, 1 },
-					{ EAstrosolItemId::Electrolyte, 1 }
-				},
-				3,
-				{ { EAstrosolItemId::Recharger, 1 } },
-				1,
-				false,
-				EAstrosolItemId::Recharger,
-				TEXT("Builds a charged cell from copper, iron, and electrolyte. Use the recharger to restore suit energy.")
-			}
-		};
-
-		OutCount = UE_ARRAY_COUNT(Recipes);
-		return Recipes;
+		UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get();
+		OutRecipe = FAstrosolCraftRecipe();
+		OutRecipe.Key = Asset.PieceKey;
+		OutRecipe.Id = Content ? Content->RecipeIdForKey(Asset.PieceKey) : EAstrosolRecipeId::None;
+		OutRecipe.Title = Asset.Title;
+		OutRecipe.Tier = Asset.Tier;
+		OutRecipe.Seconds = Asset.Seconds;
+		OutRecipe.Blurb = Asset.Blurb;
+		OutRecipe.InputNum = FMath::Min(Asset.Inputs.Num(), MaxRecipeInputs);
+		for (int32 Index = 0; Index < OutRecipe.InputNum; ++Index)
+		{
+			OutRecipe.Inputs[Index].Key = Asset.Inputs[Index].PieceKey;
+			OutRecipe.Inputs[Index].Count = Asset.Inputs[Index].Count;
+			OutRecipe.Inputs[Index].Id = Content ? Content->ItemIdForKey(Asset.Inputs[Index].PieceKey) : EAstrosolItemId::None;
+		}
+		OutRecipe.OutputNum = FMath::Min(Asset.Outputs.Num(), MaxRecipeOutputs);
+		for (int32 Index = 0; Index < OutRecipe.OutputNum; ++Index)
+		{
+			OutRecipe.Outputs[Index].Key = Asset.Outputs[Index].PieceKey;
+			OutRecipe.Outputs[Index].Count = Asset.Outputs[Index].Count;
+			OutRecipe.Outputs[Index].Id = Content ? Content->ItemIdForKey(Asset.Outputs[Index].PieceKey) : EAstrosolItemId::None;
+		}
+		OutRecipe.DisplayId = OutRecipe.OutputNum > 0 ? OutRecipe.Outputs[0].Id : EAstrosolItemId::None;
 	}
 
 	inline const FAstrosolCraftRecipe* FindRecipe(EAstrosolRecipeId Id)
 	{
-		int32 Count = 0;
-		const FAstrosolCraftRecipe* Recipes = AllRecipes(Count);
-		for (int32 Index = 0; Index < Count; ++Index)
+		static TArray<FAstrosolCraftRecipe> Cached;
+		static bool bBuilt = false;
+		UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get();
+		if (!Content)
 		{
-			if (Recipes[Index].Id == Id)
+			return nullptr;
+		}
+		if (!bBuilt)
+		{
+			TArray<const UAstrosolRecipeDefinition*> Assets;
+			Content->GetRecipeAssets(Assets);
+			Cached.Reset();
+			for (const UAstrosolRecipeDefinition* Asset : Assets)
 			{
-				return &Recipes[Index];
+				if (!Asset)
+				{
+					continue;
+				}
+				FAstrosolCraftRecipe Recipe;
+				FillRecipe(*Asset, Recipe);
+				Cached.Add(Recipe);
+			}
+			bBuilt = true;
+		}
+		for (const FAstrosolCraftRecipe& Recipe : Cached)
+		{
+			if (Recipe.Id == Id)
+			{
+				return &Recipe;
 			}
 		}
 		return nullptr;
@@ -181,13 +104,18 @@ namespace AstrosolCraft
 	inline void RecipesForCrafter(EAstrosolCraftTier CrafterTier, TArray<EAstrosolRecipeId>& OutIds)
 	{
 		OutIds.Reset();
-		int32 Count = 0;
-		const FAstrosolCraftRecipe* Recipes = AllRecipes(Count);
-		for (int32 Index = 0; Index < Count; ++Index)
+		UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get();
+		if (!Content)
 		{
-			if (CrafterCanUse(CrafterTier, Recipes[Index].Tier))
+			return;
+		}
+		TArray<const UAstrosolRecipeDefinition*> Assets;
+		Content->GetRecipeAssets(Assets);
+		for (const UAstrosolRecipeDefinition* Asset : Assets)
+		{
+			if (Asset && CrafterCanUse(CrafterTier, Asset->Tier))
 			{
-				OutIds.Add(Recipes[Index].Id);
+				OutIds.Add(Content->RecipeIdForKey(Asset->PieceKey));
 			}
 		}
 	}
@@ -205,14 +133,6 @@ namespace AstrosolCraft
 				TEXT("%d %s"),
 				Recipe.Inputs[Index].Count,
 				AstrosolItems::DisplayName(Recipe.Inputs[Index].Id));
-		}
-		if (Recipe.bEitherSand)
-		{
-			if (!Line.IsEmpty())
-			{
-				Line += TEXT(", ");
-			}
-			Line += TEXT("1 regolith sand or basalt sand");
 		}
 		Line += TEXT("  →  ");
 		for (int32 Index = 0; Index < Recipe.OutputNum; ++Index)

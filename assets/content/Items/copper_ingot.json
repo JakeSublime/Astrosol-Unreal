@@ -1,0 +1,9 @@
+{
+  "key": "astrosol:copper_ingot",
+  "name": "Copper ingot",
+  "blurb": "Smelted copper. Used to craft the basic suit recharger.",
+  "picture": "res://assets/art/items/ingots/copper_ingot/copper_ingot_item.png",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_CopperIngot.T_Icon_CopperIngot",
+  "model": "res://assets/art/items/ingots/copper_ingot/copper_ingot.glb",
+  "placeable": false
+}

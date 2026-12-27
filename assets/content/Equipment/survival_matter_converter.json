@@ -1,0 +1,9 @@
+{
+  "key": "astrosol:survival_matter_converter",
+  "name": "Survival matter converter",
+  "blurb": "A short plasma tool. Mine and place need it in the tool slot. This one cuts at normal speed.",
+  "picture": "res://assets/art/equipment/matter converter/matter_converter_item.png",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_MatterConverter.T_Icon_MatterConverter",
+  "slot": "tool",
+  "converter_multiplier": 1
+}

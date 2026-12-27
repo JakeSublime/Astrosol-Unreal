@@ -1,0 +1,30 @@
+{
+  "key": "astrosol:basic_suit_recharger",
+  "title": "Basic suit recharger",
+  "blurb": "Builds a charged cell from copper, iron, and electrolyte. Use the recharger to restore suit energy.",
+  "picture": "",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_BasicSuitRecharger.T_Icon_BasicSuitRecharger",
+  "station": "suit",
+  "tier": 0,
+  "seconds": 8.0,
+  "inputs": [
+    {
+      "key": "astrosol:copper_ingot",
+      "count": 2
+    },
+    {
+      "key": "astrosol:iron_ingot",
+      "count": 1
+    },
+    {
+      "key": "astrosol:electrolyte",
+      "count": 1
+    }
+  ],
+  "outputs": [
+    {
+      "key": "astrosol:basic_suit_recharger",
+      "count": 1
+    }
+  ]
+}

@@ -22,7 +22,7 @@
 
 namespace AstrosolCheatUi
 {
-	const FLinearColor Panel(0.03f, 0.035f, 0.04f, 0.94f);
+	const FLinearColor Panel(0.04f, 0.045f, 0.05f, 1.0f);
 	const FLinearColor Text(0.86f, 0.88f, 0.86f, 1.0f);
 	const FLinearColor Muted(0.58f, 0.60f, 0.58f, 1.0f);
 	const FLinearColor Gold(0.86f, 0.68f, 0.22f, 1.0f);
@@ -30,6 +30,10 @@ namespace AstrosolCheatUi
 	constexpr float LabelWidth = 108.0f;
 	constexpr float FieldWidth = 72.0f;
 	constexpr float ButtonWidth = 62.0f;
+	constexpr float PanelWidth = 472.0f;
+	constexpr float PanelHeight = 420.0f;
+	constexpr float PanelLeft = 16.0f;
+	constexpr float PanelTop = 40.0f;
 }
 
 void UAstrosolCheatStatBinder::HandlePauseChanged(bool bIsChecked)
@@ -74,10 +78,19 @@ void UAstrosolCheatWidget::SetOwnerCharacter(AAstrosolCharacter* InCharacter)
 	RefreshCheatMenu();
 }
 
+void UAstrosolCheatWidget::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
+	SetIsFocusable(false);
+	BuildCheatMenu();
+}
+
 void UAstrosolCheatWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 	SetIsFocusable(false);
+	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	SetRenderOpacity(1.0f);
 	BuildCheatMenu();
 	RefreshCheatMenu();
 }
@@ -190,9 +203,12 @@ void UAstrosolCheatWidget::BuildCheatMenu()
 	}
 	WidgetTree->RootWidget = Root;
 
+	Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+
+	USizeBox* PanelSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("CheatPanelSize"));
 	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("CheatPanel"));
 	UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("CheatBox"));
-	if (!Panel || !Box)
+	if (!PanelSize || !Panel || !Box)
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolCheat panel"),
@@ -201,14 +217,31 @@ void UAstrosolCheatWidget::BuildCheatMenu()
 		return;
 	}
 
+	PanelSize->SetWidthOverride(AstrosolCheatUi::PanelWidth);
+	PanelSize->SetHeightOverride(AstrosolCheatUi::PanelHeight);
+	PanelSize->SetVisibility(ESlateVisibility::Visible);
 	Panel->SetBrushColor(AstrosolCheatUi::Panel);
 	Panel->SetPadding(FMargin(12.0f, 10.0f));
+	Panel->SetVisibility(ESlateVisibility::Visible);
+	Panel->SetRenderOpacity(1.0f);
 	Panel->SetContent(Box);
-	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(Panel))
+	PanelSize->SetContent(Panel);
+	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(PanelSize))
 	{
 		PanelSlot->SetAnchors(FAnchors(0.0f, 0.0f));
-		PanelSlot->SetPosition(FVector2D(16.0f, 36.0f));
-		PanelSlot->SetAutoSize(true);
+		PanelSlot->SetAlignment(FVector2D(0.0f, 0.0f));
+		PanelSlot->SetPosition(FVector2D(AstrosolCheatUi::PanelLeft, AstrosolCheatUi::PanelTop));
+		PanelSlot->SetSize(FVector2D(AstrosolCheatUi::PanelWidth, AstrosolCheatUi::PanelHeight));
+		PanelSlot->SetAutoSize(false);
+		PanelSlot->SetZOrder(1);
+	}
+	else
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCheat panel slot"),
+			TEXT("UAstrosolCheatWidget::BuildCheatMenu"),
+			TEXT("Failed to place the cheat menu panel on the canvas"));
+		return;
 	}
 
 	if (UTextBlock* Title = MakeLabel(TEXT("DEV"), AstrosolCheatUi::Gold, 16))
