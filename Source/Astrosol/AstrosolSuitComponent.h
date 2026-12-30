@@ -1,22 +1,25 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AstrosolItemTypes.h"
+#include "AstrosolSuitAnimInstance.h"
 #include "Components/ActorComponent.h"
 #include "AstrosolSuitComponent.generated.h"
 
 class AAstrosolCharacter;
+class AAstrosolSkyRig;
 class UAnimSequence;
-class UAstrosolSuitAnimInstance;
-class UCameraComponent;
-class UMaterialInterface;
-class USkeletalMesh;
+class UAstrosolHeldItems;
+class UAstrosolWristDisplay;
+class UBlendSpace;
+class UMaterialInstanceDynamic;
 class USkeletalMeshComponent;
+class UStaticMeshComponent;
 
 /**
- * Worn suit and helmet. Camera follow, helmet lag, visor, suit pose, cracks,
- * leak clip, converter arm aim, and the helmet lamp mount stay on the frame so
- * they match look this frame. Oxygen drain and the gas-leak loop stay on the
- * survival timer.
+ * The worn suit: movement, falls, arms, sunshade, wrist display, and cracks.
+ * The pose and camera update on the frame so they match look this frame.
+ * Wrist numbers refresh on the HUD timer and the gas-leak loop on the survival timer.
  */
 UCLASS(ClassGroup = (Astrosol), meta = (BlueprintSpawnableComponent))
 class ASTROSOL_API UAstrosolSuitComponent : public UActorComponent
@@ -27,120 +30,148 @@ public:
 	UAstrosolSuitComponent();
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 	bool IsReady() const { return bReady; }
-	bool IsFallDamagePlaying() const;
-	bool IsVisorBusy() const { return bVisorBusy; }
+	/** True during any fall clip, while the camera follows the clip and controls are locked. */
+	bool IsFallDamagePlaying() const { return bFalling; }
+	bool IsVisorBusy() const { return bVisorBusy || bVisorQueued; }
+	/** 1 when the sunshade is cutting glare, 0 when the visor is open. */
+	float GetSunshadeCut() const;
 	USkeletalMeshComponent* GetBodyMesh() const { return BodyMesh; }
 	bool GetSocketTransform(FName SocketName, FTransform& OutTransform) const;
-	USkeletalMeshComponent* FindSocketMesh(FName SocketName) const;
+	USkeletalMeshComponent* FindSocketMesh(FName SocketName) const { return BodyMesh; }
+	/** False while the hands are busy falling or holding a consumable. */
+	bool CanHoldConverter() const;
+
+	/** While riding the drop pod the arms and legs are hidden and the suit holds still. */
+	void SetRidingDropPod(bool bRiding);
+	void SetRideShake(const FRotator& Shake) { RideShake = Shake; }
+	/** Camera offset from the actor origin in actor space. */
+	FVector GetEyeOffset() const;
 
 	void NotifyJump();
-	void NotifyLand(bool bFallDamage);
+	/** FallDamage of 0 or less is a normal landing. */
+	void NotifyLand(float FallDamage);
+	/** Starts the tumble out of the drop pod. SecondsToGround is how long until the hands should touch. */
+	void StartPodFall(float SecondsToGround = 0.45f);
 	void TryToggleVisor();
+	void SetWristHeld(bool bHeld);
+	void ClickWrist();
+	bool ProjectWristScreen(class APlayerController* PC, FVector2D& OutViewport) const;
+	void RefreshWrist();
 	void UpdateLeakLoopFromSurvival();
 	void SnapHelmetLag();
-	void AdoptHardLandLook();
-	void ApplyConverterArmAim(float DeltaTime, const FVector& AimPoint, const FVector& MuzzleLocal, bool bAimValid);
+	void ApplyConverterArmAim(float DeltaTime, const FVector& AimPoint, bool bAimValid);
+	/** Where the converter's beam starts, in the space of ToolSocket_R. */
+	void SetConverterMuzzle(const FVector& MuzzleInSocket) { Pose.AimMuzzle = MuzzleInSocket; }
 
 private:
+	enum class EClip : uint8
+	{
+		Jump, Float, Land, FallLight, FallHeavy, PodFall,
+		HoldTool, HoldItem,
+		WristRaise, WristHold, WristLower,
+		VisorDown, VisorUp,
+		Count
+	};
+	enum class EWrist : uint8 { Down, Raising, Up, Lowering };
+
 	UPROPERTY()
 	TObjectPtr<USkeletalMeshComponent> BodyMesh;
-
 	UPROPERTY()
-	TArray<TObjectPtr<USkeletalMeshComponent>> WornMeshes;
-
+	TArray<TObjectPtr<USkeletalMeshComponent>> Followers;
 	UPROPERTY()
-	TArray<TObjectPtr<USkeletalMeshComponent>> LeakMeshes;
-
+	TArray<TObjectPtr<USkeletalMeshComponent>> Limbs;
 	UPROPERTY()
 	TObjectPtr<USkeletalMeshComponent> CrackLightMesh;
-
 	UPROPERTY()
 	TObjectPtr<USkeletalMeshComponent> CrackHeavyMesh;
-
 	UPROPERTY()
-	TObjectPtr<USkeletalMeshComponent> VisorShadeMesh;
-
+	TObjectPtr<UStaticMeshComponent> LeakMesh;
 	UPROPERTY()
-	TObjectPtr<UAnimSequence> JumpClip;
-
+	TObjectPtr<UMaterialInstanceDynamic> VisorGlassMaterial;
 	UPROPERTY()
-	TObjectPtr<UAnimSequence> FloatClip;
-
+	TArray<TObjectPtr<UAnimSequence>> Clips;
 	UPROPERTY()
-	TObjectPtr<UAnimSequence> LandClip;
-
+	TObjectPtr<UBlendSpace> Locomotion;
 	UPROPERTY()
-	TObjectPtr<UAnimSequence> FallDamageClip;
-
+	TObjectPtr<UBlendSpace> WristLocomotion;
 	UPROPERTY()
-	TObjectPtr<UAnimSequence> JogForwardClip;
-
+	TObjectPtr<UAstrosolWristDisplay> WristDisplay;
 	UPROPERTY()
-	TObjectPtr<UAnimSequence> JogBackClip;
+	TObjectPtr<UAstrosolHeldItems> HeldItems;
 
-	UPROPERTY()
-	TObjectPtr<UAnimSequence> HoldToolClip;
-
-	UPROPERTY()
-	TObjectPtr<UAnimSequence> VisorDownClip;
-
-	UPROPERTY()
-	TObjectPtr<UAnimSequence> VisorUpClip;
-
-	UPROPERTY()
-	TObjectPtr<UAnimSequence> OxygenLeakClip;
+	FAstrosolSuitPoseState Pose;
+	TWeakObjectPtr<AAstrosolSkyRig> Sky;
 
 	bool bReady = false;
-	bool bJumpLatched = false;
-	bool bLandLatched = false;
-	bool bLandFallDamage = false;
+	bool bRidingDropPod = false;
+	FRotator RideShake = FRotator::ZeroRotator;
+
+	EClip BodyClip = EClip::Count;
+	bool bBodyLoops = false;
+	bool bPreviousLoops = false;
+	float BlendSeconds = 0.15f;
+	float BlendAlpha = 1.0f;
+	float JogRate = 1.3f;
+	float FullStrideSpeed = 400.0f;
+	float StrideSeconds = 0.7f;
+	float AirSeconds = 0.0f;
+
+	bool bFalling = false;
+	float FallRate = 1.0f;
+	float FallSeconds = 0.0f;
+	float HeavyFallDamage = 20.0f;
+
+	EAstrosolItemId HeldItem = EAstrosolItemId::None;
+	EAstrosolItemId WantedItem = EAstrosolItemId::None;
+	float HoldAlpha = 0.0f;
+	float AimDistance = 200.0f;
+	bool bAimValid = false;
+
+	EWrist Wrist = EWrist::Down;
+	bool bWristHeld = false;
+	float WristTime = 0.0f;
+
 	bool bVisorDown = false;
 	bool bVisorBusy = false;
-	bool bLeakActive = false;
-	bool bHelmetLagReady = false;
-	bool bHardLandLookPending = false;
-	float BodyTime = 0.0f;
+	bool bVisorQueued = false;
 	float VisorTime = 0.0f;
+	float SunshadeDownAt = 0.5f;
+	float SunshadeUpAt = 0.5f;
+
+	int32 CrackLevel = -1;
 	float HelmetYaw = 0.0f;
 	float HelmetPitch = 0.0f;
-	UAnimSequence* CurrentBodyClip = nullptr;
-	bool bCurrentBodyLoop = true;
+	bool bLoggedMissingSky = false;
+	bool bLoggedMissingAnim = false;
 
 	AAstrosolCharacter* Character() const;
+	UAstrosolSuitAnimInstance* Anim();
+	UAnimSequence* Clip(EClip Which) const;
+	float Length(EClip Which) const;
+
 	void LoadSuit();
-	USkeletalMeshComponent* AddSuitMesh(const TCHAR* MeshPath, const TCHAR* ComponentName, bool bHideFromCamera, bool bLeader);
-	UAnimSequence* LoadClip(const TCHAR* Path, const TCHAR* ClipName);
-	void ConfigureShadows(USkeletalMeshComponent* Mesh, bool bHiddenFromCamera);
-	void ApplyVisorSeeThrough();
-	void ApplyCrackSeeThrough(
-		USkeletalMeshComponent* Mesh,
-		const TCHAR* MaterialPath,
-		const TCHAR* CrackName);
-	void ApplyHelmetFloorTwoSided();
-	void UpdateLocomotion(float DeltaTime);
-	void PlayBodyClip(UAnimSequence* Clip, bool bLoop);
-	void AdvanceClipTime(float DeltaTime);
+	USkeletalMeshComponent* AddMesh(const TCHAR* Name, bool bLeader = false);
+	void AddLeak();
+	void SetLimbsHidden(bool bHidden);
+
+	void PlayBody(EClip Which, bool bLoop, float Blend);
+	void StartFall(EClip Which);
+	void EndFall();
+	void UpdateBody(float DeltaTime);
+	void UpdateStride(float DeltaTime);
+	void UpdateHold(float DeltaTime);
+	void UpdateWrist(float DeltaTime);
 	void UpdateVisor(float DeltaTime);
+	void StartVisor();
+	void FinishVisor();
 	void UpdateIntegrityView();
-	void UpdateHelmetLag(float DeltaTime);
+	void UpdateLook(float DeltaTime);
+	void ApplyPose();
 	void FollowCamera();
-	void MountHelmetLamp();
-	void ApplyAnimState();
-	void RefreshSuitPose();
-	void DumpStandingHoldIfNeeded();
-	void SetLeakMeshesPlaying(bool bPlaying);
-	float ClipLength(UAnimSequence* Clip) const;
-	bool ClipFinished() const;
-	void LogMissing(const TCHAR* Key, const FString& Why);
-	void LogFirstCameraFollow(const FTransform& SocketXform, const UCameraComponent* Camera);
-	USkeletalMeshComponent* FindWornMesh(const TCHAR* ComponentName) const;
-	static FRotator SocketToUnrealCameraRotation(const FTransform& SocketXform);
-	bool bLoggedFirstCameraFollow = false;
-	bool bLoggedMissingFollowSocket = false;
-	bool bLoggedStandingHoldDump = false;
-	bool bLoggedHoldPlaybackFail = false;
-	bool bLoggedHoldArmMismatch = false;
+	void UpdateVisorSunGlint();
+	float LivePitch() const;
 };

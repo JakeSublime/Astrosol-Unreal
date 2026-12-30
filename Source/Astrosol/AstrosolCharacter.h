@@ -7,17 +7,21 @@
 #include "AstrosolCharacter.generated.h"
 
 class UAstrosolCheatWidget;
+class UAstrosolContainerComponent;
 class UAstrosolFlashlightComponent;
 class UAstrosolHudWidget;
 class UAstrosolInventoryComponent;
 class UAstrosolInventoryWidget;
+class UAstrosolJumpJetComponent;
 class UAstrosolMiningComponent;
 class UAstrosolSuitComponent;
 class UAstrosolSurvivalComponent;
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
-class UVoxelSimpleInvokerComponent;
+class AVoxelWorld;
+class AAstrosolDropPod;
+class UAstrosolMoonInvokerComponent;
 struct FInputActionValue;
 
 /**
@@ -33,7 +37,10 @@ class ASTROSOL_API AAstrosolCharacter : public ACharacter
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Voxel", meta = (AllowPrivateAccess = "true"))
-	TObjectPtr<UVoxelSimpleInvokerComponent> VoxelInvoker;
+	TObjectPtr<UAstrosolMoonInvokerComponent> VoxelInvoker;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Voxel", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UAstrosolMoonInvokerComponent> NearVoxelInvoker;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Astrosol", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UAstrosolSurvivalComponent> Survival;
@@ -49,6 +56,9 @@ class ASTROSOL_API AAstrosolCharacter : public ACharacter
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Astrosol", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UAstrosolSuitComponent> Suit;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Astrosol", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UAstrosolJumpJetComponent> JumpJet;
 
 	UPROPERTY()
 	TObjectPtr<UInputAction> MoveAction;
@@ -89,21 +99,64 @@ public:
 	UAstrosolMiningComponent* GetMining() const { return Mining; }
 	UAstrosolFlashlightComponent* GetFlashlight() const { return Flashlight; }
 	UAstrosolSuitComponent* GetSuit() const { return Suit; }
+	UAstrosolHudWidget* GetHudWidget() const { return HudWidget; }
+	UAstrosolJumpJetComponent* GetJumpJet() const { return JumpJet; }
+	/** False while spawn hold, the drop pod, or a fall reaction has the controls. */
+	bool CanUseJumpJet() const;
+	/** True while the player is sprinting and actually moving on the ground. */
+	bool IsSprinting() const;
+	/** True while the raised wrist display owns the mouse cursor. */
+	bool IsWristCursorActive() const { return bWristCursor; }
+	/** Frees the cursor for the wrist display, or gives the mouse back to look. */
+	void SetWristCursor(bool bActive);
 	bool IsInventoryOpen() const { return bInventoryOpen; }
 	void CloseInventory();
+	/** Opens the backpack beside a container. */
+	void OpenContainer(UAstrosolContainerComponent* Container);
 	bool IsFallDamageLocked() const;
 	bool IsCheatMenuOpen() const { return bCheatMenuOpen; }
 	bool HasFocusedCheatStatField() const;
 
+	/** True from the start of the drop pod opening until the player is back on their feet. */
+	bool IsInDropPod() const { return bDropPodControlsLocked; }
+	void SetDropPodLookLocked(bool bLocked) { bDropPodLookLocked = bLocked; }
+	/** Keeps look within HalfArcDeg to either side of CenterYaw while seated in the drop pod. */
+	void LimitDropPodLook(float CenterYaw, float HalfArcDeg);
+	/** Starts the tumble while the pod still carries the player out of the doorway. */
+	void StartDropPodTumble(float SecondsToGround);
+	/** Puts the player on the ground outside the pod and finishes the tumble without damage. */
+	void TumbleOutOfDropPod(const FVector& Location, const FRotator& Facing);
+	void UnlockDropPodControls();
+
 protected:
 	virtual void BeginPlay() override;
+	virtual void PossessedBy(AController* NewController) override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void OnJumped_Implementation() override;
 	virtual void Landed(const FHitResult& Hit) override;
+	virtual void OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode = 0) override;
 
 	void LogSpawnViewIfUnexpected();
+	void BeginSpawnHold();
+	void TickWorldStream();
+	void ReleaseSpawnHold();
+	// PROTECTED FIX: spawn hold waits only for collision. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+	// See AstrosolCharacter.cpp.
+	bool GroundCollisionReady();
+	void LogFirstVoxelMeshIfNeeded();
+	void LogSpawnHoldTimeoutIfNeeded();
+	void RefreshPlayInvokersAfterWorldCreated();
+	bool PlayerIsUnderground() const;
+	void UpdateTunnelLookAhead();
+	AVoxelWorld* FindVoxelWorld() const;
+	void PrepareDropPod();
+	void FreeDropPodLook();
+	void StartDropPod();
+	void EjectPressed();
+	void InteractPressed();
+	void EjectOrInteractPressed();
 
 	void EnsureRuntimeInput();
 	void AddDefaultMappingContext();
@@ -115,10 +168,24 @@ protected:
 	void HandleCheatMenuDebugKey(FKey Key, FInputActionValue Value);
 	void SetCheatMenuOpen(bool bOpen);
 	void ToggleFlashlight();
+	void ToggleJumpJet();
 	void ToggleVisor();
+	void WristPressed();
+	void WristReleased();
 	void ApplyCursorMode();
 	void ClampLookPitch();
 	void TrackFallSpeed();
+	void CheckLedgeLaunch(float DeltaSeconds);
+	void ApplyWalkSlope();
+	// PROTECTED FIX: uphill slowdown direction. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+	// See AstrosolCharacter.cpp.
+	void ApplyUphillWalkSpeed();
+	void SprintPressed();
+	void SprintReleased();
+	void RefreshSprintHeld();
+	bool SprintControlsAvailable() const;
+	bool SprintKeyDown() const;
+	bool WantsSprintSpeed() const;
 	void SelectHotbar(int32 Index);
 
 	void MoveInput(const FInputActionValue& Value);
@@ -141,11 +208,43 @@ protected:
 	void Hotbar9();
 
 private:
+	TWeakObjectPtr<AAstrosolDropPod> DropPod;
+	bool bDropPodPending = false;
+	bool bDropPodControlsLocked = false;
+	bool bDropPodLookLocked = false;
 	bool bInventoryOpen = false;
+	bool bWristCursor = false;
 	bool bCheatMenuOpen = false;
 	bool bIgnoreSpawnLand = true;
 	bool bWasAirborne = false;
 	float MaxFallSpeedCms = 0.0f;
 	uint64 LastCheatToggleFrame = 0;
 	FTimerHandle UiTimer;
+	FTimerHandle StreamTimer;
+	bool bSpawnHeld = true;
+	bool bLastSpawnHold = true;
+	bool bLastUnderground = false;
+	bool bRefreshedInvokersAfterWorldCreate = false;
+	bool bLoggedSpawnHoldTimeout = false;
+	bool bLoggedFirstVoxelMesh = false;
+	bool bLoggedFirstSpawnLand = false;
+	float SpawnHoldStartSeconds = -1.0f;
+	float VoxelWorldCreatedSeconds = -1.0f;
+	float SavedGravityScale = 1.0f;
+	float WalkableFloorAngleDeg = 60.0f;
+	float UphillSlowFraction = 0.25f;
+	float BaseWalkSpeedCms = 0.0f;
+	bool bSprintHeld = false;
+	float SprintSpeedMultiplier = 1.5f;
+	FKey SprintKey;
+	float LedgeDropSpeedShare = 0.25f;
+	float LedgeMinDropCm = 100.0f;
+	float LedgeCarriedZ = 0.0f;
+	float LedgeAirSeconds = -1.0f;
+	double LedgeLastZ = 0.0;
+	bool bLedgeArmed = true;
+	bool bLedgeHasLastZ = false;
+	int32 LedgeGrazes = 0;
+	TWeakObjectPtr<AVoxelWorld> CachedVoxelWorld;
+	TArray<TWeakObjectPtr<AActor>> LookAheadActors;
 };

@@ -33,6 +33,14 @@ namespace AstrosolGameConfig
 			TEXT("audio.cfg"),
 			TEXT("world_generation.cfg"),
 			TEXT("caves.cfg"),
+			TEXT("ores.cfg"),
+			TEXT("terrain_shadow.cfg"),
+			TEXT("rocks.cfg"),
+			TEXT("dust.cfg"),
+			TEXT("drop_pod.cfg"),
+			TEXT("inventory.cfg"),
+			TEXT("suit.cfg"),
+			TEXT("jump_jet.cfg"),
 		};
 
 		FString ConfigPath(const TCHAR* FileName)
@@ -87,15 +95,34 @@ namespace AstrosolGameConfig
 			}
 		}
 
+		void StoreValue(const FString& Section, const FString& Key, const FString& Value)
+		{
+			const FString LowerKey = Key.ToLower();
+			Values.Add(LowerKey, Value);
+			if (!Section.IsEmpty())
+			{
+				Values.Add(Section + TEXT(".") + LowerKey, Value);
+				Values.Add(Section + TEXT("_") + LowerKey, Value);
+			}
+		}
+
 		void ParseConfigText(const FString& FileName, const FString& Text)
 		{
 			TArray<FString> Lines;
 			Text.ParseIntoArrayLines(Lines, false);
+			FString CurrentSection;
 			for (FString Line : Lines)
 			{
 				Line.TrimStartAndEndInline();
-				if (Line.IsEmpty() || Line.StartsWith(TEXT(";")) || Line.StartsWith(TEXT("#")) || Line.StartsWith(TEXT("[")))
+				if (Line.IsEmpty() || Line.StartsWith(TEXT(";")) || Line.StartsWith(TEXT("#")))
 				{
+					continue;
+				}
+				if (Line.StartsWith(TEXT("[")) && Line.EndsWith(TEXT("]")) && Line.Len() >= 2)
+				{
+					CurrentSection = Line.Mid(1, Line.Len() - 2);
+					CurrentSection.TrimStartAndEndInline();
+					CurrentSection.ToLowerInline();
 					continue;
 				}
 
@@ -115,7 +142,7 @@ namespace AstrosolGameConfig
 						FString::Printf(TEXT("%s has an empty key"), *FileName));
 					continue;
 				}
-				Values.Add(Key.ToLower(), Value);
+				StoreValue(CurrentSection, Key, Value);
 			}
 		}
 
@@ -150,6 +177,120 @@ namespace AstrosolGameConfig
 			return Found ? *Found : FString();
 		}
 
+		bool ParseCurvePoints(const FString& Raw, TArray<TPair<float, float>>& OutPoints)
+		{
+			OutPoints.Reset();
+			if (Raw.IsEmpty())
+			{
+				return true;
+			}
+
+			TArray<FString> Parts;
+			Raw.ParseIntoArray(Parts, TEXT(","), true);
+			for (FString Part : Parts)
+			{
+				Part.TrimStartAndEndInline();
+				FString DepthText;
+				FString PercentText;
+				if (!Part.Split(TEXT(":"), &DepthText, &PercentText))
+				{
+					return false;
+				}
+				DepthText.TrimStartAndEndInline();
+				PercentText.TrimStartAndEndInline();
+				if (DepthText.IsEmpty() || PercentText.IsEmpty())
+				{
+					return false;
+				}
+				OutPoints.Add(TPair<float, float>(FCString::Atof(*DepthText), FCString::Atof(*PercentText)));
+			}
+			return OutPoints.Num() > 0 || Raw.IsEmpty();
+		}
+
+		FString FormatCurvePoints(const TArray<TPair<float, float>>& Points)
+		{
+			FString Out;
+			for (int32 Index = 0; Index < Points.Num(); ++Index)
+			{
+				if (Index > 0)
+				{
+					Out += TEXT(", ");
+				}
+				Out += FString::Printf(TEXT("%g:%g"), Points[Index].Key, Points[Index].Value);
+			}
+			return Out;
+		}
+
+		void ExpandOreCurves()
+		{
+			const float EdgePercent = FCString::Atof(*FindValue(TEXT("ore_curve_edge_percent")));
+			const float PeakPercent = FCString::Atof(*FindValue(TEXT("ore_curve_peak_percent")));
+			const float UseEdge = FindValue(TEXT("ore_curve_edge_percent")).IsEmpty() ? 12.0f : EdgePercent;
+			const float UsePeak = FindValue(TEXT("ore_curve_peak_percent")).IsEmpty() ? 40.0f : PeakPercent;
+
+			TArray<FString> OreSections;
+			for (const TPair<FString, FString>& Pair : Values)
+			{
+				if (Pair.Key.EndsWith(TEXT(".min_depth")))
+				{
+					OreSections.Add(Pair.Key.LeftChop(10));
+				}
+			}
+
+			for (const FString& Section : OreSections)
+			{
+				const FString MinText = FindValue(*(Section + TEXT(".min_depth")));
+				const FString MaxText = FindValue(*(Section + TEXT(".max_depth")));
+				if (MinText.IsEmpty() || MaxText.IsEmpty())
+				{
+					AstrosolLogFailure(
+						TEXT("AstrosolGameConfig ore window"),
+						TEXT("AstrosolGameConfig::ExpandOreCurves"),
+						FString::Printf(TEXT("Config/ores.cfg [%s] is missing min_depth or max_depth"), *Section));
+					continue;
+				}
+
+				const float MinDepth = FCString::Atof(*MinText);
+				const float MaxDepth = FCString::Atof(*MaxText);
+				const FString PointsKey = Section + TEXT(".points");
+				const FString RawPoints = FindValue(*PointsKey);
+
+				TArray<TPair<float, float>> Points;
+				if (!ParseCurvePoints(RawPoints, Points))
+				{
+					AstrosolLogFailure(
+						TEXT("AstrosolGameConfig ore points"),
+						TEXT("AstrosolGameConfig::ExpandOreCurves"),
+						FString::Printf(TEXT("Config/ores.cfg [%s] points '%s' is not depth:percent pairs"), *Section, *RawPoints));
+					continue;
+				}
+
+				if (Points.Num() == 0)
+				{
+					Points.Add(TPair<float, float>(MinDepth, UseEdge));
+					Points.Add(TPair<float, float>((MinDepth + MaxDepth) * 0.5f, UsePeak));
+					Points.Add(TPair<float, float>(MaxDepth, UseEdge));
+				}
+				else if (Points.Num() == 2)
+				{
+					const float MidDepth = (Points[0].Key + Points[1].Key) * 0.5f;
+					Points.Insert(TPair<float, float>(MidDepth, UsePeak), 1);
+				}
+				else if (Points.Num() == 1)
+				{
+					AstrosolLogFailure(
+						TEXT("AstrosolGameConfig ore points"),
+						TEXT("AstrosolGameConfig::ExpandOreCurves"),
+						FString::Printf(TEXT("Config/ores.cfg [%s] needs two points or more"), *Section));
+					continue;
+				}
+
+				const FString Expanded = FormatCurvePoints(Points);
+				Values.Add(PointsKey, Expanded);
+				Values.Add(Section + TEXT("_points"), Expanded);
+			}
+		}
+
 		void ReadAllConfigFiles()
 		{
 			Values.Reset();
@@ -159,6 +300,8 @@ namespace AstrosolGameConfig
 			{
 				ReadConfigFile(FileName);
 			}
+
+			ExpandOreCurves();
 
 			const FString Version = FindValue(TEXT("version"));
 			if (Version.IsEmpty())
@@ -201,6 +344,10 @@ namespace AstrosolGameConfig
 			{
 				return EKeys::RightMouseButton;
 			}
+			if (Name.Equals(TEXT("mouse_middle"), ESearchCase::IgnoreCase)) return EKeys::MiddleMouseButton;
+			if (Name.Equals(TEXT("Shift"), ESearchCase::IgnoreCase)) return EKeys::LeftShift;
+			if (Name.Equals(TEXT("Ctrl"), ESearchCase::IgnoreCase)) return EKeys::LeftControl;
+			if (Name.Equals(TEXT("Alt"), ESearchCase::IgnoreCase)) return EKeys::LeftAlt;
 			if (Name.Equals(TEXT("Space"), ESearchCase::IgnoreCase) || Name.Equals(TEXT("SpaceBar"), ESearchCase::IgnoreCase))
 			{
 				return EKeys::SpaceBar;

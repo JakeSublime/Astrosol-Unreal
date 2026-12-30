@@ -16,6 +16,11 @@ class ASTROSOL_API UAstrosolPcmWave : public USoundWaveProcedural
 public:
 	void InitPcm(const TArray<uint8>& InPcm, int32 InNumChannels, int32 InSampleRate, bool bInLoop);
 	void RestartPlayback();
+	/**
+	 * Cuts the silence around the clip and follows it with silence GapShare times
+	 * as long as the sound itself. Call before the wave plays.
+	 */
+	void AddLoopGap(float GapShare);
 
 	virtual int32 OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples) override;
 

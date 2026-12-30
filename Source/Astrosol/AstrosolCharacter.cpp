@@ -1,14 +1,22 @@
 #include "AstrosolCharacter.h"
 #include "Astrosol.h"
+#include "AstrosolCaveOpenings.h"
 #include "AstrosolCheatWidget.h"
 #include "AstrosolGameConfig.h"
+#include "AstrosolMoonGenerator.h"
+#include "AstrosolWorldLayout.h"
 #include "AstrosolDevFlags.h"
+#include "AstrosolDropPod.h"
 #include "AstrosolFlashlightComponent.h"
 #include "AstrosolHudWidget.h"
 #include "AstrosolInventoryComponent.h"
 #include "AstrosolInventoryWidget.h"
+#include "AstrosolJumpJetComponent.h"
+#include "AstrosolItemContainer.h"
 #include "AstrosolItemTypes.h"
 #include "AstrosolMiningComponent.h"
+#include "AstrosolMoonInvoker.h"
+#include "AstrosolRockField.h"
 #include "AstrosolSoundBoard.h"
 #include "AstrosolSuitComponent.h"
 #include "AstrosolSurvivalComponent.h"
@@ -26,7 +34,224 @@
 #include "InputCoreTypes.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
-#include "VoxelComponents/VoxelInvokerComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "CollisionShape.h"
+#include "VoxelRender/IVoxelLODManager.h"
+#include "VoxelRender/IVoxelRenderer.h"
+#include "VoxelRender/VoxelProceduralMeshComponent.h"
+#include "VoxelData/VoxelData.h"
+#include "VoxelGenerators/VoxelGeneratorInstance.h"
+#include "VoxelTools/VoxelDataTools.h"
+#include "VoxelVector.h"
+#include "VoxelWorld.h"
+
+namespace AstrosolCharacterGravity
+{
+	constexpr float DefaultGravityMs2 = 5.0f;
+	constexpr float DefaultJumpHeightM = 2.1f;
+	constexpr float MinGravityMs2 = 0.5f;
+
+	float ReadGravityMs2()
+	{
+		const float Gravity = AstrosolGameConfig::GetFloat(TEXT("gravity"), DefaultGravityMs2);
+		if (!FMath::IsFinite(Gravity) || Gravity <= 0.0f)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolCharacter gravity"),
+				TEXT("AstrosolCharacterGravity::ReadGravityMs2"),
+				FString::Printf(TEXT("gravity %.3f is not a usable downward acceleration; using %.3f"), Gravity, DefaultGravityMs2));
+			return DefaultGravityMs2;
+		}
+		if (Gravity < MinGravityMs2)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolCharacter gravity"),
+				TEXT("AstrosolCharacterGravity::ReadGravityMs2"),
+				FString::Printf(TEXT("gravity %.3f is below %.3f; using %.3f"), Gravity, MinGravityMs2, MinGravityMs2));
+			return MinGravityMs2;
+		}
+		return Gravity;
+	}
+
+	float ReadJumpHeightM()
+	{
+		const float Height = AstrosolGameConfig::GetFloat(TEXT("jump_height"), DefaultJumpHeightM);
+		if (!FMath::IsFinite(Height) || Height <= 0.0f)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolCharacter jump height"),
+				TEXT("AstrosolCharacterGravity::ReadJumpHeightM"),
+				FString::Printf(TEXT("jump_height %.3f is not a usable height; using %.3f"), Height, DefaultJumpHeightM));
+			return DefaultJumpHeightM;
+		}
+		return Height;
+	}
+
+	float JumpZVelocityCms(float GravityMs2, float JumpHeightM)
+	{
+		return FMath::Sqrt(2.0f * GravityMs2 * JumpHeightM) * 100.0f;
+	}
+}
+
+namespace AstrosolCaveStream
+{
+	const FAstrosolMoonGeneratorInstance* MoonGenerator(AVoxelWorld* VoxelWorld)
+	{
+		if (!VoxelWorld || !VoxelWorld->IsCreated())
+		{
+			return nullptr;
+		}
+		const TVoxelSharedRef<FVoxelGeneratorInstance> Instance = VoxelWorld->GetData().Generator;
+		if (!Instance->Class || !Instance->Class->IsChildOf(UAstrosolMoonGenerator::StaticClass()))
+		{
+			return nullptr;
+		}
+		return &static_cast<const FAstrosolMoonGeneratorInstance&>(Instance.Get());
+	}
+
+	const IAstrosolCaveOpenings* CaveOpenings(AVoxelWorld* VoxelWorld)
+	{
+		const FAstrosolMoonGeneratorInstance* Generator = MoonGenerator(VoxelWorld);
+		if (!Generator)
+		{
+			return nullptr;
+		}
+		const TSharedPtr<FAstrosolWorldLayout, ESPMode::ThreadSafe> Layout = Generator->GetWorldLayout();
+		return Layout.IsValid() ? Layout->GetCaveOpenings() : nullptr;
+	}
+
+	/** Reads generated and dug terrain alike, also where collision is not loaded. */
+	bool IsSolid(AVoxelWorld* VoxelWorld, const FVector& Point)
+	{
+		float Density = 1.0f;
+		UVoxelDataTools::GetValue(Density, VoxelWorld, VoxelWorld->GlobalToLocal(Point));
+		return Density <= 0.0f;
+	}
+}
+
+namespace AstrosolSpawnHold
+{
+	// PROTECTED FIX: spawn sweep reaches crater floors. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+	// A short sweep can miss the ground when spawn sits above a crater, which leaves the
+	// player frozen in the air.
+	// Spawn can sit more than 12 m above a crater floor. Keep the capsule
+	// sweep long enough to reach that ground even if the collision box is short.
+	constexpr float SpawnDropReachCm = 3200.0f;
+
+	struct FSweepSetup
+	{
+		FVector Start = FVector::ZeroVector;
+		FVector End = FVector::ZeroVector;
+		FCollisionShape CapsuleShape;
+		FQuat SweepRot = FQuat::Identity;
+	};
+
+	FSweepSetup MakeSweep(const AAstrosolCharacter& Character, const UAstrosolMoonInvokerComponent* VoxelInvoker)
+	{
+		const UCapsuleComponent* Capsule = Character.GetCapsuleComponent();
+		const float HalfHeight = Capsule ? Capsule->GetScaledCapsuleHalfHeight() : 96.0f;
+		float TraceDownCm = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("stream_collision_range_m"), 40.0f), 8.0f) * 100.0f;
+		if (VoxelInvoker)
+		{
+			TraceDownCm = FMath::Max(TraceDownCm, VoxelInvoker->GetSpawnTraceDownCm());
+		}
+		TraceDownCm = FMath::Max(TraceDownCm, SpawnDropReachCm);
+
+		FSweepSetup Sweep;
+		Sweep.Start = Character.GetActorLocation();
+		Sweep.End = Sweep.Start - FVector(0.0f, 0.0f, HalfHeight + TraceDownCm);
+		Sweep.CapsuleShape = Capsule
+			? Capsule->GetCollisionShape()
+			: FCollisionShape::MakeCapsule(42.0f, HalfHeight);
+		Sweep.SweepRot = Capsule ? Capsule->GetComponentQuat() : FQuat::Identity;
+		return Sweep;
+	}
+
+	void AppendSweepHits(
+		UWorld* World,
+		const FSweepSetup& Sweep,
+		ECollisionChannel Channel,
+		FCollisionQueryParams& Params,
+		TArray<FHitResult>& OutHits)
+	{
+		TArray<FHitResult> ChannelHits;
+		World->SweepMultiByChannel(
+			ChannelHits,
+			Sweep.Start,
+			Sweep.End,
+			Sweep.SweepRot,
+			Channel,
+			Sweep.CapsuleShape,
+			Params);
+		OutHits.Append(ChannelHits);
+	}
+
+	// PROTECTED FIX: only voxel terrain releases spawn hold. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+	// Accept only a hit on voxel terrain collision. Other hits are skipped so the player is
+	// not dropped into empty space.
+	bool FindVoxelGround(
+		UWorld* World,
+		const AActor* IgnoreActor,
+		const FSweepSetup& Sweep,
+		FHitResult& OutHit,
+		FString* OutMissReason)
+	{
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(AstrosolSpawnHold), false, IgnoreActor);
+		Params.bFindInitialOverlaps = true;
+
+		FString LastOtherHit;
+
+		for (int32 Attempt = 0; Attempt < 8; ++Attempt)
+		{
+			TArray<FHitResult> Hits;
+			AppendSweepHits(World, Sweep, ECC_Pawn, Params, Hits);
+			AppendSweepHits(World, Sweep, ECC_WorldStatic, Params, Hits);
+			AppendSweepHits(World, Sweep, ECC_Visibility, Params, Hits);
+
+			bool bIgnoredOther = false;
+			for (const FHitResult& Hit : Hits)
+			{
+				if (!Hit.bBlockingHit && !Hit.bStartPenetrating)
+				{
+					continue;
+				}
+
+				if (Cast<UVoxelProceduralMeshComponent>(Hit.GetComponent()))
+				{
+					OutHit = Hit;
+					return true;
+				}
+
+				if (UPrimitiveComponent* Other = Hit.GetComponent())
+				{
+					Params.AddIgnoredComponent(Other);
+					bIgnoredOther = true;
+					const AActor* HitActor = Hit.GetActor();
+					LastOtherHit = HitActor ? HitActor->GetName() : Other->GetName();
+				}
+			}
+
+			if (!bIgnoredOther)
+			{
+				break;
+			}
+		}
+
+		if (OutMissReason)
+		{
+			if (!LastOtherHit.IsEmpty())
+			{
+				*OutMissReason = FString::Printf(TEXT("hit a non-voxel object (%s)"), *LastOtherHit);
+			}
+			else
+			{
+				*OutMissReason = TEXT("no hit");
+			}
+		}
+		return false;
+	}
+}
 
 AAstrosolCharacter::AAstrosolCharacter()
 {
@@ -42,22 +267,35 @@ AAstrosolCharacter::AAstrosolCharacter()
 	FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, 64.0f));
 	FirstPersonCamera->bUsePawnControlRotation = true;
 
-	VoxelInvoker = CreateDefaultSubobject<UVoxelSimpleInvokerComponent>(TEXT("VoxelInvoker"));
+	VoxelInvoker = CreateDefaultSubobject<UAstrosolMoonInvokerComponent>(TEXT("VoxelInvoker"));
 	VoxelInvoker->SetupAttachment(GetCapsuleComponent());
 	if (VoxelInvoker)
 	{
 		VoxelInvoker->bUseForLOD = true;
-		VoxelInvoker->LODRange = 8000.f;
 		VoxelInvoker->bUseForCollisions = true;
-		VoxelInvoker->CollisionsRange = 4000.f;
-		VoxelInvoker->bUseForNavmesh = false;
 	}
 	else
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolCharacter voxel invoker"),
 			TEXT("AAstrosolCharacter::AAstrosolCharacter"),
-			TEXT("Failed to create the Voxel Simple Invoker component"));
+			TEXT("Failed to create the moon box invoker component"));
+	}
+
+	NearVoxelInvoker = CreateDefaultSubobject<UAstrosolMoonInvokerComponent>(TEXT("NearVoxelInvoker"));
+	NearVoxelInvoker->SetupAttachment(GetCapsuleComponent());
+	if (NearVoxelInvoker)
+	{
+		NearVoxelInvoker->bUseForLOD = true;
+		NearVoxelInvoker->bUseForCollisions = false;
+		NearVoxelInvoker->bNearDeepLoad = true;
+	}
+	else
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter near voxel invoker"),
+			TEXT("AAstrosolCharacter::AAstrosolCharacter"),
+			TEXT("Failed to create the near deep-load invoker component"));
 	}
 
 	GetMesh()->SetOwnerNoSee(true);
@@ -65,20 +303,24 @@ AAstrosolCharacter::AAstrosolCharacter()
 	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	GetCharacterMovement()->bOrientRotationToMovement = false;
-	GetCharacterMovement()->JumpZVelocity = 420.0f;
-	GetCharacterMovement()->AirControl = 0.35f;
+	GetCharacterMovement()->JumpZVelocity = AstrosolCharacterGravity::JumpZVelocityCms(
+		AstrosolCharacterGravity::DefaultGravityMs2,
+		AstrosolCharacterGravity::DefaultJumpHeightM);
+	// The jump jet grants air control while it is on.
+	GetCharacterMovement()->AirControl = 0.0f;
 
 	Survival = CreateDefaultSubobject<UAstrosolSurvivalComponent>(TEXT("Survival"));
 	Inventory = CreateDefaultSubobject<UAstrosolInventoryComponent>(TEXT("Inventory"));
 	Mining = CreateDefaultSubobject<UAstrosolMiningComponent>(TEXT("Mining"));
 	Flashlight = CreateDefaultSubobject<UAstrosolFlashlightComponent>(TEXT("Flashlight"));
 	Suit = CreateDefaultSubobject<UAstrosolSuitComponent>(TEXT("Suit"));
-	if (!Survival || !Inventory || !Mining || !Flashlight || !Suit)
+	JumpJet = CreateDefaultSubobject<UAstrosolJumpJetComponent>(TEXT("JumpJet"));
+	if (!Survival || !Inventory || !Mining || !Flashlight || !Suit || !JumpJet)
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolCharacter suit components"),
 			TEXT("AAstrosolCharacter::AAstrosolCharacter"),
-			TEXT("Failed to create survival, inventory, mining, flashlight, or suit"));
+			TEXT("Failed to create survival, inventory, mining, flashlight, suit, or jump jet"));
 	}
 }
 
@@ -89,9 +331,49 @@ void AAstrosolCharacter::BeginPlay()
 	bIgnoreSpawnLand = true;
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
-		const float Gravity = AstrosolGameConfig::GetFloat(TEXT("gravity"), 9.8f);
-		Movement->GravityScale = Gravity / 9.8f;
-		Movement->JumpZVelocity = AstrosolGameConfig::GetFloat(TEXT("jump_speed"), 4.2f) * 100.0f;
+		const float GravityMs2 = AstrosolCharacterGravity::ReadGravityMs2();
+		const float JumpHeightM = AstrosolCharacterGravity::ReadJumpHeightM();
+		SavedGravityScale = 1.0f;
+		Movement->GravityScale = SavedGravityScale;
+		Movement->JumpZVelocity = AstrosolCharacterGravity::JumpZVelocityCms(GravityMs2, JumpHeightM);
+		if (UWorld* World = GetWorld())
+		{
+			const float WorldGravityMs2 = -World->GetGravityZ() / 100.0f;
+			if (!FMath::IsNearlyEqual(WorldGravityMs2, GravityMs2, 0.05f))
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolCharacter world gravity"),
+					TEXT("AAstrosolCharacter::BeginPlay"),
+					FString::Printf(
+						TEXT("World gravity is %.3f m/s² but Config/player.cfg gravity is %.3f m/s²"),
+						WorldGravityMs2,
+						GravityMs2));
+			}
+		}
+		ApplyWalkSlope();
+		SprintSpeedMultiplier = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("sprint_speed_multiplier"), 1.5f), 1.0f);
+		SprintKey = AstrosolGameConfig::GetBind(TEXT("sprint"), EKeys::LeftShift);
+		LedgeDropSpeedShare = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("ledge_drop_speed_share"), 0.25f), 0.0f);
+		LedgeMinDropCm = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("ledge_min_drop"), 1.0f), 0.0f) * 100.0f;
+	}
+	if (VoxelInvoker)
+	{
+		VoxelInvoker->ApplyConfig();
+		VoxelInvoker->bSpawnHold = true;
+	}
+	if (NearVoxelInvoker)
+	{
+		NearVoxelInvoker->ApplyConfig();
+		NearVoxelInvoker->bSpawnHold = true;
+		NearVoxelInvoker->bNearDeepLoad = true;
+		NearVoxelInvoker->bUseForCollisions = false;
+	}
+	BeginSpawnHold();
+	bLastSpawnHold = true;
+	bLastUnderground = false;
+	if (UWorld* World = GetWorld())
+	{
+		SpawnHoldStartSeconds = World->GetTimeSeconds();
 	}
 	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
 	{
@@ -106,19 +388,238 @@ void AAstrosolCharacter::BeginPlay()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().SetTimer(UiTimer, this, &AAstrosolCharacter::RefreshOpenUi, 0.25f, true);
+		const float StreamSeconds = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("stream_timer_s"), 0.25f), 0.05f);
+		World->GetTimerManager().SetTimer(StreamTimer, this, &AAstrosolCharacter::TickWorldStream, StreamSeconds, true);
 	}
+	PrepareDropPod();
+}
+
+void AAstrosolCharacter::PrepareDropPod()
+{
+	if (!AAstrosolDropPod::IsEnabled() || !FindVoxelWorld())
+	{
+		return;
+	}
+	bDropPodPending = true;
+	bDropPodControlsLocked = true;
+	if (Survival)
+	{
+		Survival->SetPodLifeSupport(true, AAstrosolDropPod::CabinTempC());
+	}
+	// Keep the view dark while the ground loads, so play opens inside the pod.
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (PlayerController && PlayerController->PlayerCameraManager)
+	{
+		PlayerController->PlayerCameraManager->SetManualCameraFade(1.0f, FLinearColor::Black, false);
+	}
+}
+
+void AAstrosolCharacter::StartDropPod()
+{
+	if (!bDropPodPending)
+	{
+		return;
+	}
+	bDropPodPending = false;
+
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	AAstrosolDropPod* Pod = Movement ? AAstrosolDropPod::SpawnForLanding(FindVoxelWorld()) : nullptr;
+	if (!Pod)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter drop pod"),
+			TEXT("AAstrosolCharacter::StartDropPod"),
+			TEXT("The drop pod could not be placed, so play starts on foot"));
+		APlayerController* PlayerController = Cast<APlayerController>(GetController());
+		if (PlayerController && PlayerController->PlayerCameraManager)
+		{
+			PlayerController->PlayerCameraManager->StopCameraFade();
+		}
+		if (Survival)
+		{
+			Survival->SetPodLifeSupport(false);
+		}
+		UnlockDropPodControls();
+		return;
+	}
+
+	DropPod = Pod;
+	if (Inventory && FAstrosolInventorySettings::Load().bSuppliesInLocker)
+	{
+		Inventory->StowStartingSupplies(Pod->GetLocker());
+	}
+	Movement->StopMovementImmediately();
+	Movement->DisableMovement();
+	SetActorEnableCollision(false);
+	Pod->BeginRide(this);
+}
+
+void AAstrosolCharacter::StartDropPodTumble(float SecondsToGround)
+{
+	if (Suit)
+	{
+		Suit->StartPodFall(SecondsToGround);
+	}
+}
+
+void AAstrosolCharacter::LimitDropPodLook(float CenterYaw, float HalfArcDeg)
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController || !PlayerController->PlayerCameraManager)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter drop pod look"),
+			TEXT("AAstrosolCharacter::LimitDropPodLook"),
+			TEXT("The camera manager is missing, so look in the drop pod seat is not limited"));
+		return;
+	}
+	PlayerController->PlayerCameraManager->ViewYawMin = CenterYaw - HalfArcDeg;
+	PlayerController->PlayerCameraManager->ViewYawMax = CenterYaw + HalfArcDeg;
+}
+
+void AAstrosolCharacter::FreeDropPodLook()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (PlayerController && PlayerController->PlayerCameraManager)
+	{
+		const APlayerCameraManager* Defaults = GetDefault<APlayerCameraManager>(PlayerController->PlayerCameraManager->GetClass());
+		PlayerController->PlayerCameraManager->ViewYawMin = Defaults->ViewYawMin;
+		PlayerController->PlayerCameraManager->ViewYawMax = Defaults->ViewYawMax;
+	}
+}
+
+void AAstrosolCharacter::TumbleOutOfDropPod(const FVector& Location, const FRotator& Facing)
+{
+	FreeDropPodLook();
+	if (bInventoryOpen)
+	{
+		CloseInventory();
+	}
+	SetActorLocationAndRotation(Location, Facing, false, nullptr, ETeleportType::TeleportPhysics);
+	if (AController* PlayerController = GetController())
+	{
+		PlayerController->SetControlRotation(Facing);
+	}
+	SetActorEnableCollision(true);
+	bIgnoreSpawnLand = false;
+	bWasAirborne = false;
+	MaxFallSpeedCms = 0.0f;
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->GravityScale = SavedGravityScale;
+		Movement->SetMovementMode(MOVE_Walking);
+		Movement->StopMovementImmediately();
+	}
+	if (Survival)
+	{
+		Survival->SetPodLifeSupport(false);
+	}
+	if (Suit)
+	{
+		Suit->StartPodFall();
+	}
+}
+
+void AAstrosolCharacter::UnlockDropPodControls()
+{
+	bDropPodControlsLocked = false;
+	bDropPodLookLocked = false;
+	FreeDropPodLook();
+}
+
+void AAstrosolCharacter::EjectPressed()
+{
+	if (bInventoryOpen || bCheatMenuOpen)
+	{
+		return;
+	}
+	if (AAstrosolDropPod* Pod = DropPod.Get())
+	{
+		Pod->TryEject();
+	}
+}
+
+void AAstrosolCharacter::InteractPressed()
+{
+	if (bInventoryOpen || bCheatMenuOpen)
+	{
+		return;
+	}
+	AAstrosolDropPod* Pod = DropPod.Get();
+	if (Pod && Pod->IsLookingAtLocker())
+	{
+		OpenContainer(Pod->GetLocker());
+	}
+}
+
+void AAstrosolCharacter::EjectOrInteractPressed()
+{
+	InteractPressed();
+	EjectPressed();
 }
 
 void AAstrosolCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	TrackFallSpeed();
+	CheckLedgeLaunch(DeltaSeconds);
 	ClampLookPitch();
+	ApplyUphillWalkSpeed();
 }
 
 bool AAstrosolCharacter::IsFallDamageLocked() const
 {
 	return Suit && Suit->IsFallDamagePlaying();
+}
+
+bool AAstrosolCharacter::SprintControlsAvailable() const
+{
+	// Wrist cursor does not take movement away, so sprint stays allowed while it is up.
+	return !bSpawnHeld && !bDropPodControlsLocked && !bInventoryOpen && !bCheatMenuOpen && !IsFallDamageLocked();
+}
+
+bool AAstrosolCharacter::SprintKeyDown() const
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController)
+	{
+		return false;
+	}
+	const FKey Key = SprintKey.IsValid() ? SprintKey : EKeys::LeftShift;
+	return PlayerController->IsInputKeyDown(Key);
+}
+
+void AAstrosolCharacter::RefreshSprintHeld()
+{
+	bSprintHeld = SprintKeyDown();
+}
+
+bool AAstrosolCharacter::WantsSprintSpeed() const
+{
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	return SprintKeyDown() && SprintControlsAvailable() && Movement && Movement->IsMovingOnGround();
+}
+
+bool AAstrosolCharacter::IsSprinting() const
+{
+	if (!WantsSprintSpeed())
+	{
+		return false;
+	}
+	const FVector HorizontalVelocity(GetVelocity().X, GetVelocity().Y, 0.0f);
+	return HorizontalVelocity.SizeSquared() > 100.0f;
+}
+
+void AAstrosolCharacter::SprintPressed()
+{
+	RefreshSprintHeld();
+	ApplyUphillWalkSpeed();
+}
+
+void AAstrosolCharacter::SprintReleased()
+{
+	bSprintHeld = false;
+	ApplyUphillWalkSpeed();
 }
 
 void AAstrosolCharacter::ClampLookPitch()
@@ -139,6 +640,190 @@ void AAstrosolCharacter::ClampLookPitch()
 	}
 }
 
+void AAstrosolCharacter::ApplyWalkSlope()
+{
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (!Movement)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter walk slope"),
+			TEXT("AAstrosolCharacter::ApplyWalkSlope"),
+			TEXT("Character movement is missing, so the walkable slope cannot be set"));
+		return;
+	}
+
+	WalkableFloorAngleDeg = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("walkable_floor_angle"), 60.0f), 1.0f, 89.0f);
+	UphillSlowFraction = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("uphill_slow_percent"), 50.0f), 0.0f, 90.0f) / 100.0f;
+	Movement->SetWalkableFloorAngle(WalkableFloorAngleDeg);
+	BaseWalkSpeedCms = Movement->MaxWalkSpeed;
+}
+
+void AAstrosolCharacter::ApplyUphillWalkSpeed()
+{
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (!Movement)
+	{
+		return;
+	}
+	if (BaseWalkSpeedCms <= 0.0f)
+	{
+		BaseWalkSpeedCms = Movement->MaxWalkSpeed;
+	}
+
+	RefreshSprintHeld();
+	float WalkBaseCms = BaseWalkSpeedCms;
+	if (WantsSprintSpeed())
+	{
+		WalkBaseCms *= SprintSpeedMultiplier;
+	}
+
+	float Speed = WalkBaseCms;
+	if (Movement->IsMovingOnGround() && Movement->CurrentFloor.bBlockingHit)
+	{
+		const FVector Normal = Movement->CurrentFloor.HitResult.ImpactNormal.GetSafeNormal();
+		const float SlopeDeg = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Normal.Z, -1.0f, 1.0f)));
+		const FVector HorizontalVelocity(GetVelocity().X, GetVelocity().Y, 0.0f);
+		// PROTECTED FIX: uphill slowdown direction. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+		// The sign here was once flipped, so walking downhill was slow and walking uphill was full
+		// speed. Do not negate Normal.X or Normal.Y. Moving against Downhill (negative dot
+		// product) is uphill and is the only case that slows.
+		// Floor normal XY points downhill.
+		const FVector Downhill(Normal.X, Normal.Y, 0.0f);
+		if (SlopeDeg > 1.0f
+			&& HorizontalVelocity.SizeSquared() > 1.0f
+			&& FVector::DotProduct(HorizontalVelocity, Downhill) < 0.0f)
+		{
+			const float Climb = FMath::Clamp(SlopeDeg / FMath::Max(WalkableFloorAngleDeg, 1.0f), 0.0f, 1.0f);
+			Speed = WalkBaseCms * (1.0f - UphillSlowFraction * Climb);
+		}
+	}
+	Movement->MaxWalkSpeed = Speed;
+}
+
+namespace AstrosolLedge
+{
+	constexpr float NearCm = 60.0f;
+	constexpr float FarCm = 120.0f;
+	constexpr float MaxProbeCm = 800.0f;
+	constexpr float ProbeRadiusCm = 20.0f;
+	constexpr float MinSpeedCms = 50.0f;
+	constexpr float CarryEaseSeconds = 0.15f;
+	constexpr float GrazeSeconds = 0.12f;
+}
+
+void AAstrosolCharacter::CheckLedgeLaunch(float DeltaSeconds)
+{
+	using namespace AstrosolLedge;
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	UCapsuleComponent* Capsule = GetCapsuleComponent();
+	UWorld* World = GetWorld();
+	if (!Movement || !Capsule || !World || DeltaSeconds <= 0.0f || LedgeDropSpeedShare <= 0.0f)
+	{
+		return;
+	}
+	if (LedgeAirSeconds >= 0.0f)
+	{
+		LedgeAirSeconds += DeltaSeconds;
+	}
+	if (!Movement->IsMovingOnGround() || bSpawnHeld || bDropPodControlsLocked || IsFallDamageLocked())
+	{
+		bLedgeHasLastZ = false;
+		LedgeCarriedZ = 0.0f;
+		return;
+	}
+
+	const FVector Here = Capsule->GetComponentLocation();
+	if (bLedgeHasLastZ)
+	{
+		const float NowZ = static_cast<float>((Here.Z - LedgeLastZ) / DeltaSeconds);
+		LedgeCarriedZ = FMath::Lerp(LedgeCarriedZ, FMath::Clamp(NowZ, -1500.0f, 1500.0f), 1.0f - FMath::Exp(-DeltaSeconds / CarryEaseSeconds));
+	}
+	LedgeLastZ = Here.Z;
+	bLedgeHasLastZ = true;
+
+	const FVector Flat(Movement->Velocity.X, Movement->Velocity.Y, 0.0);
+	const float Speed = static_cast<float>(Flat.Size());
+	if (Speed < MinSpeedCms)
+	{
+		return;
+	}
+	const FVector Dir = Flat / Speed;
+	const float Limit = LedgeDropSpeedShare * (BaseWalkSpeedCms > 0.0f ? BaseWalkSpeedCms : Movement->MaxWalkSpeed);
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(AstrosolLedge), false, this);
+	FCollisionResponseParams Response;
+	Capsule->InitSweepCollisionParams(Params, Response);
+	const ECollisionChannel Channel = Capsule->GetCollisionObjectType();
+	const FCollisionShape Probe = FCollisionShape::MakeSphere(ProbeRadiusCm);
+	const float HalfHeight = Capsule->GetScaledCapsuleHalfHeight();
+	const float Reach = HalfHeight + FMath::Max(LedgeMinDropCm, 100.0f) + 100.0f;
+
+	// Height of the ground a given distance ahead. Returns false when a wall is in the way.
+	auto GroundAt = [&](float Ahead, float& OutZ) -> bool
+	{
+		const FVector Start = Here + Dir * Ahead;
+		FHitResult Hit;
+		if (Ahead > 0.0f && World->LineTraceSingleByChannel(Hit, Here, Start, Channel, Params, Response))
+		{
+			return false;
+		}
+		if (World->SweepSingleByChannel(Hit, Start, Start - FVector(0.0, 0.0, Reach), FQuat::Identity, Channel, Probe, Params, Response))
+		{
+			if (Hit.bStartPenetrating)
+			{
+				return false;
+			}
+			OutZ = static_cast<float>(Hit.Location.Z - Here.Z);
+			return true;
+		}
+		OutZ = -Reach;
+		return true;
+	};
+
+	float BaseZ = 0.0f;
+	float NearZ = 0.0f;
+	float FarZ = 0.0f;
+	const bool bClear = GroundAt(0.0f, BaseZ) && GroundAt(NearCm, NearZ) && GroundAt(FarCm, FarZ);
+	const float NearDrop = bClear ? Speed * (BaseZ - NearZ) / NearCm : 0.0f;
+	const float FarDrop = bClear ? Speed * (BaseZ - FarZ) / FarCm : 0.0f;
+
+	if (!bLedgeArmed)
+	{
+		// After a landing, wait for gentler ground so one slope is not a chain of bounces.
+		bLedgeArmed = FarDrop <= Limit;
+		if (bLedgeArmed)
+		{
+			LedgeGrazes = 0;
+		}
+		return;
+	}
+	// The ground right underfoot must already be falling away, or the player would land again at once.
+	if (NearDrop <= Limit || FarDrop <= Limit)
+	{
+		return;
+	}
+
+	if (BaseZ - FarZ < LedgeMinDropCm)
+	{
+		const float Gradient = FMath::Max((BaseZ - FarZ) / FarCm, 0.01f);
+		const float Ahead = FMath::Clamp(LedgeMinDropCm / Gradient * 1.25f, FarCm, MaxProbeCm);
+		float DeepZ = 0.0f;
+		if (!GroundAt(Ahead, DeepZ) || BaseZ - DeepZ < LedgeMinDropCm)
+		{
+			return;
+		}
+	}
+
+	// Carry the climb or descent from just before the edge, kept above the ground ahead.
+	const float LaunchZ = FMath::Clamp(LedgeCarriedZ, -Limit, Limit);
+	Movement->SetMovementMode(MOVE_Falling);
+	Movement->Velocity = FVector(Flat.X, Flat.Y, LaunchZ);
+	bLedgeArmed = false;
+	bWasAirborne = true;
+	MaxFallSpeedCms = FMath::Max(-LaunchZ, 0.0f);
+	LedgeAirSeconds = 0.0f;
+}
+
 void AAstrosolCharacter::TrackFallSpeed()
 {
 	const UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -150,17 +835,501 @@ void AAstrosolCharacter::TrackFallSpeed()
 	if (Move->IsFalling())
 	{
 		bWasAirborne = true;
-		MaxFallSpeedCms = FMath::Max(MaxFallSpeedCms, -GetVelocity().Z);
+		// Keep the latest downward speed. Landed may run after velocity is already gone.
+		MaxFallSpeedCms = FMath::Max(-GetVelocity().Z, 0.0f);
+	}
+}
+
+void AAstrosolCharacter::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+	if (bSpawnHeld)
+	{
+		BeginSpawnHold();
+		APlayerController* PlayerController = Cast<APlayerController>(NewController);
+		if (bDropPodPending && PlayerController && PlayerController->PlayerCameraManager)
+		{
+			PlayerController->PlayerCameraManager->SetManualCameraFade(1.0f, FLinearColor::Black, false);
+		}
 	}
 }
 
 void AAstrosolCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (InventoryWidget)
+	{
+		InventoryWidget->ReleaseListener();
+	}
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(UiTimer);
+		World->GetTimerManager().ClearTimer(StreamTimer);
 	}
+	for (const TWeakObjectPtr<AActor>& Actor : LookAheadActors)
+	{
+		if (Actor.IsValid())
+		{
+			Actor->Destroy();
+		}
+	}
+	LookAheadActors.Reset();
 	Super::EndPlay(EndPlayReason);
+}
+
+AVoxelWorld* AAstrosolCharacter::FindVoxelWorld() const
+{
+	if (CachedVoxelWorld.IsValid() && CachedVoxelWorld->IsCreated())
+	{
+		return CachedVoxelWorld.Get();
+	}
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return nullptr;
+	}
+	for (TActorIterator<AVoxelWorld> It(World); It; ++It)
+	{
+		return *It;
+	}
+	return nullptr;
+}
+
+void AAstrosolCharacter::BeginSpawnHold()
+{
+	bSpawnHeld = true;
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+		Movement->DisableMovement();
+		Movement->GravityScale = 0.0f;
+	}
+}
+
+// PROTECTED FIX: spawn hold waits only for collision. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+// Spawn hold releases as soon as a downward capsule sweep hits voxel terrain collision. Do
+// not also wait for a visible mesh, mesh section counts, or the remaining mesh queue.
+// Earlier extra checks kept the player frozen after the ground was ready. Do not release
+// on a timer.
+bool AAstrosolCharacter::GroundCollisionReady()
+{
+	UWorld* World = GetWorld();
+	AVoxelWorld* VoxelWorld = FindVoxelWorld();
+	if (!World || !VoxelWorld || !VoxelWorld->IsCreated())
+	{
+		return false;
+	}
+
+	const AstrosolSpawnHold::FSweepSetup Sweep = AstrosolSpawnHold::MakeSweep(*this, VoxelInvoker);
+	FHitResult Hit;
+	return AstrosolSpawnHold::FindVoxelGround(World, this, Sweep, Hit, nullptr);
+}
+
+// PROTECTED FIX: refresh invokers after world create. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+// Invokers read before the voxel world exists publish no spawn bounds. Without this
+// refresh the ground under the player did not load.
+void AAstrosolCharacter::RefreshPlayInvokersAfterWorldCreated()
+{
+	if (bRefreshedInvokersAfterWorldCreate)
+	{
+		return;
+	}
+	AVoxelWorld* VoxelWorld = FindVoxelWorld();
+	if (!VoxelWorld || !VoxelWorld->IsCreated())
+	{
+		return;
+	}
+	if (VoxelInvoker)
+	{
+		VoxelInvoker->bSpawnHold = true;
+		VoxelInvoker->PrepareSpawnLoadAfterWorldCreated();
+	}
+	if (NearVoxelInvoker)
+	{
+		NearVoxelInvoker->bSpawnHold = true;
+		NearVoxelInvoker->RefreshInvoker();
+	}
+	bRefreshedInvokersAfterWorldCreate = true;
+}
+
+void AAstrosolCharacter::ReleaseSpawnHold()
+{
+	if (!bSpawnHeld)
+	{
+		return;
+	}
+	bSpawnHeld = false;
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->SetMovementMode(MOVE_Walking);
+		Movement->GravityScale = SavedGravityScale;
+	}
+
+	float HeldSeconds = 0.0f;
+	if (UWorld* World = GetWorld())
+	{
+		if (SpawnHoldStartSeconds >= 0.0f)
+		{
+			HeldSeconds = World->GetTimeSeconds() - SpawnHoldStartSeconds;
+		}
+	}
+	int32 RemainingMeshTasks = -1;
+	if (AVoxelWorld* VoxelWorld = FindVoxelWorld())
+	{
+		if (VoxelWorld->IsCreated())
+		{
+			RemainingMeshTasks = VoxelWorld->GetRenderer().GetTaskCount();
+		}
+	}
+	AstrosolLogFailure(
+		TEXT("AstrosolCharacter spawn hold release"),
+		TEXT("AAstrosolCharacter::ReleaseSpawnHold"),
+		FString::Printf(
+			TEXT("Capsule sweep hit voxel terrain collision, so spawn hold released gravity and movement after %.2f s with %d mesh tasks remaining"),
+			HeldSeconds,
+			RemainingMeshTasks));
+}
+
+void AAstrosolCharacter::LogFirstVoxelMeshIfNeeded()
+{
+	if (bLoggedFirstVoxelMesh)
+	{
+		return;
+	}
+
+	AVoxelWorld* VoxelWorld = FindVoxelWorld();
+	if (!VoxelWorld || !VoxelWorld->IsCreated())
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (World && VoxelWorldCreatedSeconds < 0.0f)
+	{
+		VoxelWorldCreatedSeconds = World->GetTimeSeconds();
+	}
+
+	bool bHaveMesh = false;
+	VoxelWorld->GetRenderer().ApplyToAllMeshes([&](UVoxelProceduralMeshComponent&)
+	{
+		bHaveMesh = true;
+	});
+	if (!bHaveMesh)
+	{
+		return;
+	}
+
+	const float SecondsSinceCreate = (World && VoxelWorldCreatedSeconds >= 0.0f)
+		? World->GetTimeSeconds() - VoxelWorldCreatedSeconds
+		: 0.0f;
+	AstrosolLogFailure(
+		TEXT("AstrosolCharacter first voxel mesh"),
+		TEXT("AAstrosolCharacter::LogFirstVoxelMeshIfNeeded"),
+		FString::Printf(
+			TEXT("First voxel mesh existed %.2f s after world create with %d mesh tasks remaining"),
+			SecondsSinceCreate,
+			VoxelWorld->GetRenderer().GetTaskCount()));
+	bLoggedFirstVoxelMesh = true;
+}
+
+void AAstrosolCharacter::LogSpawnHoldTimeoutIfNeeded()
+{
+	if (bLoggedSpawnHoldTimeout || !bSpawnHeld)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	if (SpawnHoldStartSeconds < 0.0f)
+	{
+		SpawnHoldStartSeconds = World->GetTimeSeconds();
+	}
+	const float HeldSeconds = World->GetTimeSeconds() - SpawnHoldStartSeconds;
+	if (HeldSeconds < 8.0f)
+	{
+		return;
+	}
+
+	AVoxelWorld* VoxelWorld = FindVoxelWorld();
+	FString Missing = TEXT("world not created");
+	int32 RemainingMeshTasks = -1;
+	FString CollisionsEnabledText = TEXT("unavailable");
+
+	if (VoxelWorld && VoxelWorld->IsCreated())
+	{
+		RemainingMeshTasks = VoxelWorld->GetRenderer().GetTaskCount();
+
+		FIntVector Underfoot = VoxelWorld->GlobalToLocal(GetActorLocation());
+		if (VoxelInvoker && VoxelInvoker->HasCachedSpawnSurface())
+		{
+			Underfoot.Z = FMath::FloorToInt(VoxelInvoker->GetCachedSpawnSurfaceZ());
+		}
+		uint8 CollisionLOD = 0;
+		const bool bCollisionsEnabled = VoxelWorld->GetLODManager().AreCollisionsEnabled(Underfoot, CollisionLOD);
+		CollisionsEnabledText = bCollisionsEnabled ? TEXT("enabled") : TEXT("disabled");
+
+		const AstrosolSpawnHold::FSweepSetup Sweep = AstrosolSpawnHold::MakeSweep(*this, VoxelInvoker);
+		FHitResult Hit;
+		FString SweepMiss;
+		if (AstrosolSpawnHold::FindVoxelGround(World, this, Sweep, Hit, &SweepMiss))
+		{
+			Missing = TEXT("voxel terrain collision was hit, but spawn hold was still held");
+		}
+		else
+		{
+			Missing = SweepMiss;
+		}
+	}
+
+	AstrosolLogFailure(
+		TEXT("AstrosolCharacter spawn hold timeout"),
+		TEXT("AAstrosolCharacter::LogSpawnHoldTimeoutIfNeeded"),
+		FString::Printf(
+			TEXT("Spawn hold still held after %.2f s: %s. Remaining mesh tasks %d. LOD collisions at underfoot surface %s"),
+			HeldSeconds,
+			*Missing,
+			RemainingMeshTasks,
+			*CollisionsEnabledText));
+	bLoggedSpawnHoldTimeout = true;
+}
+
+bool AAstrosolCharacter::PlayerIsUnderground() const
+{
+	const float SurfaceCm = static_cast<float>(AstrosolGameConfig::GetInt(TEXT("column_depth"), 2000)) * 100.0f;
+	const float EnterCm = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("stream_underground_enter_m"), 12.0f), 2.0f) * 100.0f;
+	if (GetActorLocation().Z >= SurfaceCm - EnterCm)
+	{
+		return false;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return true;
+	}
+
+	const FVector Start = GetActorLocation() + FVector(0.0f, 0.0f, 80.0f);
+	const FVector End = Start + FVector(0.0f, 0.0f, 20000.0f);
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(AstrosolSkyCheck), false, this);
+	if (UAstrosolRockField* RockField = UAstrosolRockField::Get(this))
+	{
+		if (AActor* RockActor = RockField->GetRockActor())
+		{
+			Params.AddIgnoredActor(RockActor);
+		}
+	}
+	const bool bHit = World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)
+		|| World->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, Params);
+	if (!bHit)
+	{
+		// Collision covers only a short box, so a high cave roof can be missed.
+		// Look for that roof in the voxel data. A player in open air deeper than
+		// the surface columns load also needs the underground neighborhood.
+		AVoxelWorld* VoxelWorld = FindVoxelWorld();
+		if (AstrosolCaveStream::CaveOpenings(VoxelWorld))
+		{
+			const FAstrosolMoonGeneratorInstance* Generator = AstrosolCaveStream::MoonGenerator(VoxelWorld);
+			const FVoxelVector Local = VoxelWorld->GlobalToLocalFloat(GetActorLocation());
+			const float SurfaceZ = Generator->SampleHeightUncached(Local.X, Local.Y);
+			const float Below = SurfaceZ - static_cast<float>(Local.Z);
+			const float LoadDepth = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("stream_surface_load_depth_m"), 64.0f), 8.0f);
+			if (Below > LoadDepth)
+			{
+				return true;
+			}
+			for (float Up = 4.0f; Up < Below; Up += 4.0f)
+			{
+				if (AstrosolCaveStream::IsSolid(VoxelWorld, Start + FVector(0.0, 0.0, Up * VoxelWorld->VoxelSize)))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+	const AActor* HitActor = Hit.GetActor();
+	return HitActor && HitActor->IsA(AVoxelWorld::StaticClass());
+}
+
+void AAstrosolCharacter::UpdateTunnelLookAhead()
+{
+	UWorld* World = GetWorld();
+	AVoxelWorld* VoxelWorld = FindVoxelWorld();
+	if (!World || !VoxelWorld || !VoxelWorld->IsCreated() || !FirstPersonCamera)
+	{
+		return;
+	}
+
+	const float RangeCm = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("stream_tunnel_lookahead_m"), 64.0f), 8.0f) * 100.0f;
+	const FVector Start = FirstPersonCamera->GetComponentLocation();
+	const FVector Dir = FirstPersonCamera->GetForwardVector().GetSafeNormal();
+	const float SurfaceCm = static_cast<float>(AstrosolGameConfig::GetInt(TEXT("column_depth"), 2000)) * 100.0f;
+	TArray<FVector> OpenPoints;
+	const int32 Steps = 8;
+	const bool bCaves = AstrosolCaveStream::CaveOpenings(VoxelWorld) != nullptr;
+	for (int32 Step = 1; Step <= Steps; ++Step)
+	{
+		const FVector Point = Start + Dir * (RangeCm * static_cast<float>(Step) / static_cast<float>(Steps));
+		if (Point.Z > SurfaceCm + 200.0f)
+		{
+			break;
+		}
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(AstrosolTunnelLookAhead), false, this);
+		if (UAstrosolRockField* RockField = UAstrosolRockField::Get(this))
+		{
+			if (AActor* RockActor = RockField->GetRockActor())
+			{
+				Params.AddIgnoredActor(RockActor);
+			}
+		}
+		const bool bHit = World->LineTraceSingleByChannel(Hit, Start, Point, ECC_Visibility, Params)
+			|| World->LineTraceSingleByChannel(Hit, Start, Point, ECC_WorldStatic, Params);
+		if (bHit && Hit.bBlockingHit)
+		{
+			break;
+		}
+		// Collision only covers a short box. Past it, stop where the terrain is solid.
+		if (bCaves && AstrosolCaveStream::IsSolid(VoxelWorld, Point))
+		{
+			break;
+		}
+		if (Point.Z < SurfaceCm - 200.0f)
+		{
+			OpenPoints.Add(Point);
+		}
+	}
+
+	while (LookAheadActors.Num() > OpenPoints.Num())
+	{
+		const int32 Last = LookAheadActors.Num() - 1;
+		if (LookAheadActors[Last].IsValid())
+		{
+			LookAheadActors[Last]->Destroy();
+		}
+		LookAheadActors.RemoveAt(Last);
+	}
+
+	for (int32 Index = 0; Index < OpenPoints.Num(); ++Index)
+	{
+		AActor* Actor = LookAheadActors.IsValidIndex(Index) ? LookAheadActors[Index].Get() : nullptr;
+		if (!Actor)
+		{
+			FActorSpawnParameters SpawnParams;
+			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			Actor = World->SpawnActor<AActor>(AActor::StaticClass(), OpenPoints[Index], FRotator::ZeroRotator, SpawnParams);
+			if (!Actor)
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolCharacter tunnel look-ahead"),
+					TEXT("AAstrosolCharacter::UpdateTunnelLookAhead"),
+					TEXT("Could not spawn a look-ahead invoker actor"));
+				continue;
+			}
+			UAstrosolMoonInvokerComponent* Invoker = NewObject<UAstrosolMoonInvokerComponent>(Actor, TEXT("LookAheadInvoker"));
+			if (!Invoker)
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolCharacter tunnel look-ahead"),
+					TEXT("AAstrosolCharacter::UpdateTunnelLookAhead"),
+					TEXT("Could not create a look-ahead invoker"));
+				Actor->Destroy();
+				continue;
+			}
+			Actor->SetRootComponent(Invoker);
+			Invoker->ApplyConfig();
+			Invoker->bUseForLOD = true;
+			Invoker->bUseForCollisions = false;
+			Invoker->bSpawnHold = false;
+			Invoker->bForceNeighborhood = true;
+			Invoker->bUnderground = true;
+			// PROTECTED FIX: register look-ahead invokers once. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+			// Apply settings first, register once, and enable only if registering did not. Enabling
+			// twice raised Voxel Plugin errors when stopping play.
+			Invoker->RegisterComponent();
+			if (!Invoker->IsInvokerEnabled())
+			{
+				Invoker->EnableInvoker();
+			}
+			if (LookAheadActors.IsValidIndex(Index))
+			{
+				LookAheadActors[Index] = Actor;
+			}
+			else
+			{
+				LookAheadActors.Add(Actor);
+			}
+		}
+		Actor->SetActorLocation(OpenPoints[Index]);
+	}
+}
+
+void AAstrosolCharacter::TickWorldStream()
+{
+	if (AVoxelWorld* VoxelWorld = FindVoxelWorld())
+	{
+		CachedVoxelWorld = VoxelWorld;
+	}
+	LogFirstVoxelMeshIfNeeded();
+	if (bSpawnHeld)
+	{
+		BeginSpawnHold();
+		RefreshPlayInvokersAfterWorldCreated();
+	}
+	const bool bNowUnderground = !bSpawnHeld && PlayerIsUnderground();
+	if (VoxelInvoker)
+	{
+		VoxelInvoker->bSpawnHold = bSpawnHeld;
+		VoxelInvoker->bUnderground = bNowUnderground;
+		if (VoxelInvoker->bSpawnHold != bLastSpawnHold || VoxelInvoker->bUnderground != bLastUnderground)
+		{
+			VoxelInvoker->RefreshInvoker();
+		}
+	}
+	if (NearVoxelInvoker)
+	{
+		NearVoxelInvoker->bSpawnHold = bSpawnHeld;
+		NearVoxelInvoker->bUnderground = bNowUnderground;
+		NearVoxelInvoker->bNearDeepLoad = true;
+		if (NearVoxelInvoker->bSpawnHold != bLastSpawnHold || NearVoxelInvoker->bUnderground != bLastUnderground)
+		{
+			NearVoxelInvoker->RefreshInvoker();
+		}
+	}
+	bLastSpawnHold = bSpawnHeld;
+	bLastUnderground = bNowUnderground;
+	if (bSpawnHeld)
+	{
+		if (GroundCollisionReady())
+		{
+			ReleaseSpawnHold();
+			if (VoxelInvoker)
+			{
+				VoxelInvoker->bSpawnHold = false;
+				VoxelInvoker->bUnderground = PlayerIsUnderground();
+				VoxelInvoker->RefreshInvoker();
+				bLastSpawnHold = false;
+				bLastUnderground = VoxelInvoker->bUnderground;
+			}
+			if (NearVoxelInvoker)
+			{
+				NearVoxelInvoker->bSpawnHold = false;
+				NearVoxelInvoker->bUnderground = PlayerIsUnderground();
+				NearVoxelInvoker->RefreshInvoker();
+			}
+			StartDropPod();
+		}
+		else
+		{
+			LogSpawnHoldTimeoutIfNeeded();
+		}
+		return;
+	}
+	UpdateTunnelLookAhead();
 }
 
 void AAstrosolCharacter::LogSpawnViewIfUnexpected()
@@ -325,6 +1494,16 @@ void AAstrosolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	CheatKeyBind.bConsumeInput = true;
 	CheatKeyBind.bExecuteWhenPaused = true;
 
+	const FKey WristKey = AstrosolGameConfig::GetBind(TEXT("wrist_display"), EKeys::Q);
+	FInputKeyBinding& WristPressBind = PlayerInputComponent->BindKey(WristKey, IE_Pressed, this, &AAstrosolCharacter::WristPressed);
+	WristPressBind.bConsumeInput = false;
+	FInputKeyBinding& WristReleaseBind = PlayerInputComponent->BindKey(WristKey, IE_Released, this, &AAstrosolCharacter::WristReleased);
+	WristReleaseBind.bConsumeInput = false;
+	WristReleaseBind.bExecuteWhenPaused = true;
+	SprintKey = AstrosolGameConfig::GetBind(TEXT("sprint"), EKeys::LeftShift);
+	PlayerInputComponent->BindKey(SprintKey, IE_Pressed, this, &AAstrosolCharacter::SprintPressed).bConsumeInput = false;
+	PlayerInputComponent->BindKey(SprintKey, IE_Released, this, &AAstrosolCharacter::SprintReleased).bConsumeInput = false;
+
 	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent);
 	if (!EnhancedInputComponent)
 	{
@@ -333,6 +1512,7 @@ void AAstrosolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			TEXT("AAstrosolCharacter::SetupPlayerInputComponent"),
 			TEXT("Player input component is not an Enhanced Input component"));
 		PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("flashlight"), EKeys::F), IE_Pressed, this, &AAstrosolCharacter::ToggleFlashlight);
+		PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("toggle_jump_jet"), EKeys::C), IE_Pressed, this, &AAstrosolCharacter::ToggleJumpJet);
 		PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("toggle_sunshade"), EKeys::H), IE_Pressed, this, &AAstrosolCharacter::ToggleVisor);
 		PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAstrosolCharacter::HandleEscape);
 		return;
@@ -347,6 +1527,7 @@ void AAstrosolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 			TEXT("AAstrosolCharacter::SetupPlayerInputComponent"),
 			TEXT("Move, look, jump, inventory, use, or cheat action is missing"));
 		PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("flashlight"), EKeys::F), IE_Pressed, this, &AAstrosolCharacter::ToggleFlashlight);
+		PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("toggle_jump_jet"), EKeys::C), IE_Pressed, this, &AAstrosolCharacter::ToggleJumpJet);
 		PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("toggle_sunshade"), EKeys::H), IE_Pressed, this, &AAstrosolCharacter::ToggleVisor);
 		PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAstrosolCharacter::HandleEscape);
 		return;
@@ -356,14 +1537,27 @@ void AAstrosolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &AAstrosolCharacter::LookInput);
 	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &AAstrosolCharacter::JumpStarted);
 	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &AAstrosolCharacter::JumpCompleted);
+	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Canceled, this, &AAstrosolCharacter::JumpCompleted);
 	EnhancedInputComponent->BindAction(InventoryAction, ETriggerEvent::Started, this, &AAstrosolCharacter::ToggleInventory);
 	EnhancedInputComponent->BindAction(UseAction, ETriggerEvent::Started, this, &AAstrosolCharacter::UseSelectedItem);
 	EnhancedInputComponent->BindAction(UseAction, ETriggerEvent::Completed, this, &AAstrosolCharacter::UseSelectedItemReleased);
 	EnhancedInputComponent->BindAction(CheatAction, ETriggerEvent::Started, this, &AAstrosolCharacter::ToggleCheatMenu);
 
 	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("flashlight"), EKeys::F), IE_Pressed, this, &AAstrosolCharacter::ToggleFlashlight);
+	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("toggle_jump_jet"), EKeys::C), IE_Pressed, this, &AAstrosolCharacter::ToggleJumpJet);
 	PlayerInputComponent->BindKey(AstrosolGameConfig::GetBind(TEXT("toggle_sunshade"), EKeys::H), IE_Pressed, this, &AAstrosolCharacter::ToggleVisor);
 	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AAstrosolCharacter::HandleEscape);
+	const FKey EjectKey = AstrosolGameConfig::GetBind(TEXT("eject"), EKeys::E);
+	const FKey InteractKey = AstrosolGameConfig::GetBind(TEXT("interact"), EKeys::E);
+	if (EjectKey == InteractKey)
+	{
+		PlayerInputComponent->BindKey(EjectKey, IE_Pressed, this, &AAstrosolCharacter::EjectOrInteractPressed);
+	}
+	else
+	{
+		PlayerInputComponent->BindKey(EjectKey, IE_Pressed, this, &AAstrosolCharacter::EjectPressed);
+		PlayerInputComponent->BindKey(InteractKey, IE_Pressed, this, &AAstrosolCharacter::InteractPressed);
+	}
 	const FKey PlaceKey = AstrosolGameConfig::GetBind(TEXT("place"), EKeys::RightMouseButton);
 	PlayerInputComponent->BindKey(PlaceKey, IE_Pressed, this, &AAstrosolCharacter::PlaceStarted);
 	PlayerInputComponent->BindKey(PlaceKey, IE_Released, this, &AAstrosolCharacter::PlaceCompleted);
@@ -440,6 +1634,10 @@ void AAstrosolCharacter::RefreshOpenUi()
 	{
 		HudWidget->RefreshHud();
 	}
+	if (Suit)
+	{
+		Suit->RefreshWrist();
+	}
 	if (bInventoryOpen && InventoryWidget)
 	{
 		InventoryWidget->RefreshInventory();
@@ -457,7 +1655,31 @@ bool AAstrosolCharacter::HasFocusedCheatStatField() const
 
 void AAstrosolCharacter::ToggleInventory()
 {
+	// Inside the pod only a container can be open, and this key may close it.
+	if (bDropPodControlsLocked && !bInventoryOpen)
+	{
+		return;
+	}
 	SetInventoryOpen(!bInventoryOpen);
+}
+
+void AAstrosolCharacter::OpenContainer(UAstrosolContainerComponent* Container)
+{
+	EnsureHud();
+	if (!Container || !Inventory || !InventoryWidget)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter open container"),
+			TEXT("AAstrosolCharacter::OpenContainer"),
+			TEXT("Container, inventory, or inventory widget is missing"));
+		return;
+	}
+	Inventory->OpenContainer(Container);
+	SetInventoryOpen(true);
+	if (!bInventoryOpen)
+	{
+		Inventory->CloseContainer();
+	}
 }
 
 void AAstrosolCharacter::SetInventoryOpen(bool bOpen)
@@ -474,6 +1696,15 @@ void AAstrosolCharacter::SetInventoryOpen(bool bOpen)
 	}
 
 	bInventoryOpen = bOpen;
+	if (bInventoryOpen)
+	{
+		bSprintHeld = false;
+		ApplyUphillWalkSpeed();
+	}
+	if (bInventoryOpen)
+	{
+		SetWristCursor(false);
+	}
 	if (Mining)
 	{
 		Mining->StopMiningInput();
@@ -485,13 +1716,23 @@ void AAstrosolCharacter::SetInventoryOpen(bool bOpen)
 		{
 			InventoryWidget->AddToViewport(20);
 		}
+		InventoryWidget->StartListening();
 		InventoryWidget->RefreshInventory();
 	}
 	else
 	{
+		InventoryWidget->StopListening();
 		InventoryWidget->RemoveFromParent();
+		if (Inventory)
+		{
+			Inventory->CloseContainer();
+		}
 	}
 	ApplyCursorMode();
+	if (AAstrosolDropPod* Pod = DropPod.Get())
+	{
+		Pod->UpdateLockerPrompt();
+	}
 }
 
 void AAstrosolCharacter::CloseInventory()
@@ -517,6 +1758,40 @@ void AAstrosolCharacter::HandleCheatMenuDebugKey(FKey Key, FInputActionValue Val
 		return;
 	}
 	ToggleCheatMenu();
+}
+
+bool AAstrosolCharacter::CanUseJumpJet() const
+{
+	if (bSpawnHeld || bDropPodControlsLocked || IsFallDamageLocked() || bInventoryOpen || bCheatMenuOpen)
+	{
+		return false;
+	}
+
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (!Movement)
+	{
+		return false;
+	}
+
+	const EMovementMode Mode = Movement->MovementMode;
+	return Mode == MOVE_Walking || Mode == MOVE_NavWalking || Mode == MOVE_Falling;
+}
+
+void AAstrosolCharacter::ToggleJumpJet()
+{
+	if (HasFocusedCheatStatField() || bInventoryOpen || bCheatMenuOpen || bSpawnHeld || bDropPodControlsLocked || IsFallDamageLocked())
+	{
+		return;
+	}
+	if (!JumpJet)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter jump jet toggle"),
+			TEXT("AAstrosolCharacter::ToggleJumpJet"),
+			TEXT("Jump jet component is missing"));
+		return;
+	}
+	JumpJet->Toggle();
 }
 
 void AAstrosolCharacter::ToggleFlashlight()
@@ -552,11 +1827,41 @@ void AAstrosolCharacter::ToggleVisor()
 			TEXT("Suit component is missing"));
 		return;
 	}
-	if (Mining)
+	Suit->TryToggleVisor();
+}
+
+void AAstrosolCharacter::WristPressed()
+{
+	if (Suit && !bInventoryOpen && !bCheatMenuOpen && !bDropPodControlsLocked)
+	{
+		Suit->SetWristHeld(true);
+	}
+}
+
+void AAstrosolCharacter::WristReleased()
+{
+	if (Suit)
+	{
+		Suit->SetWristHeld(false);
+	}
+}
+
+void AAstrosolCharacter::SetWristCursor(bool bActive)
+{
+	if (bActive && (bInventoryOpen || bCheatMenuOpen || bDropPodControlsLocked || IsFallDamageLocked()))
+	{
+		bActive = false;
+	}
+	if (bWristCursor == bActive)
+	{
+		return;
+	}
+	bWristCursor = bActive;
+	if (bWristCursor && Mining)
 	{
 		Mining->StopMiningInput();
 	}
-	Suit->TryToggleVisor();
+	ApplyCursorMode();
 }
 
 void AAstrosolCharacter::SetCheatMenuOpen(bool bOpen)
@@ -578,6 +1883,15 @@ void AAstrosolCharacter::SetCheatMenuOpen(bool bOpen)
 	}
 
 	bCheatMenuOpen = bOpen;
+	if (bCheatMenuOpen)
+	{
+		bSprintHeld = false;
+		ApplyUphillWalkSpeed();
+	}
+	if (bCheatMenuOpen)
+	{
+		SetWristCursor(false);
+	}
 	if (Mining)
 	{
 		Mining->StopMiningInput();
@@ -622,7 +1936,17 @@ void AAstrosolCharacter::ApplyCursorMode()
 
 	if (HudWidget)
 	{
-		HudWidget->SetVisibility(bInventoryOpen ? ESlateVisibility::Visible : ESlateVisibility::SelfHitTestInvisible);
+		ESlateVisibility HudVisibility = ESlateVisibility::SelfHitTestInvisible;
+		if (bInventoryOpen)
+		{
+			HudVisibility = ESlateVisibility::Visible;
+		}
+		else if (bWristCursor)
+		{
+			// Hotbar slots stay Visible, so the whole HUD must ignore hits while the wrist owns the mouse.
+			HudVisibility = ESlateVisibility::HitTestInvisible;
+		}
+		HudWidget->SetVisibility(HudVisibility);
 		if (bInventoryOpen && HudWidget->IsInViewport())
 		{
 			HudWidget->RemoveFromParent();
@@ -635,30 +1959,45 @@ void AAstrosolCharacter::ApplyCursorMode()
 		}
 	}
 
-	if (bInventoryOpen || bCheatMenuOpen)
+	if (bInventoryOpen || bCheatMenuOpen || bWristCursor)
 	{
 		const bool bCursorWasHidden = !PlayerController->bShowMouseCursor;
 		PlayerController->bShowMouseCursor = true;
 		FInputModeGameAndUI InputMode;
 		InputMode.SetHideCursorDuringCapture(false);
 		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		// Leave Slate unfocused so Q release still reaches the character.
+		InputMode.SetWidgetToFocus(nullptr);
 		PlayerController->SetInputMode(InputMode);
 
 		if (bCursorWasHidden)
 		{
-			int32 SizeX = 0;
-			int32 SizeY = 0;
-			PlayerController->GetViewportSize(SizeX, SizeY);
-			if (SizeX > 0 && SizeY > 0)
+			bool bPlaced = false;
+			if (bWristCursor && !bInventoryOpen && !bCheatMenuOpen && Suit)
 			{
-				PlayerController->SetMouseLocation(SizeX / 2, SizeY / 2);
+				FVector2D Screen;
+				if (Suit->ProjectWristScreen(PlayerController, Screen))
+				{
+					PlayerController->SetMouseLocation(FMath::RoundToInt(Screen.X), FMath::RoundToInt(Screen.Y));
+					bPlaced = true;
+				}
 			}
-			else
+			if (!bPlaced)
 			{
-				AstrosolLogFailure(
-					TEXT("AstrosolCharacter cursor center"),
-					TEXT("AAstrosolCharacter::ApplyCursorMode"),
-					FString::Printf(TEXT("Viewport size was %dx%d when showing the mouse"), SizeX, SizeY));
+				int32 SizeX = 0;
+				int32 SizeY = 0;
+				PlayerController->GetViewportSize(SizeX, SizeY);
+				if (SizeX > 0 && SizeY > 0)
+				{
+					PlayerController->SetMouseLocation(SizeX / 2, SizeY / 2);
+				}
+				else
+				{
+					AstrosolLogFailure(
+						TEXT("AstrosolCharacter cursor center"),
+						TEXT("AAstrosolCharacter::ApplyCursorMode"),
+						FString::Printf(TEXT("Viewport size was %dx%d when showing the mouse"), SizeX, SizeY));
+				}
 			}
 		}
 	}
@@ -671,7 +2010,7 @@ void AAstrosolCharacter::ApplyCursorMode()
 
 void AAstrosolCharacter::SelectHotbar(int32 Index)
 {
-	if (!Inventory)
+	if (!Inventory || (bDropPodControlsLocked && !bInventoryOpen))
 	{
 		return;
 	}
@@ -686,7 +2025,11 @@ void AAstrosolCharacter::SelectHotbar(int32 Index)
 		if (InventoryWidget)
 		{
 			const int32 Hovered = InventoryWidget->GetHoveredBackpackIndex();
-			if (Hovered != INDEX_NONE)
+			if (Inventory->IsHolding())
+			{
+				Inventory->AssignHeldToHotbar(Index, false);
+			}
+			else if (Hovered != INDEX_NONE)
 			{
 				Inventory->AssignHotbarFromBackpack(Hovered, Index);
 			}
@@ -702,7 +2045,15 @@ void AAstrosolCharacter::SelectHotbar(int32 Index)
 
 void AAstrosolCharacter::UseSelectedItem()
 {
-	if (bInventoryOpen || bCheatMenuOpen || !Inventory)
+	if (bWristCursor)
+	{
+		if (Suit)
+		{
+			Suit->ClickWrist();
+		}
+		return;
+	}
+	if (bInventoryOpen || bCheatMenuOpen || bDropPodControlsLocked || !Inventory)
 	{
 		return;
 	}
@@ -714,7 +2065,7 @@ void AAstrosolCharacter::UseSelectedItem()
 		return;
 	}
 
-	if (Suit && Suit->IsVisorBusy())
+	if (IsFallDamageLocked())
 	{
 		return;
 	}
@@ -735,11 +2086,11 @@ void AAstrosolCharacter::UseSelectedItemReleased()
 
 void AAstrosolCharacter::PlaceStarted()
 {
-	if (bInventoryOpen || bCheatMenuOpen)
+	if (bInventoryOpen || bCheatMenuOpen || bDropPodControlsLocked || bWristCursor)
 	{
 		return;
 	}
-	if (Suit && Suit->IsVisorBusy())
+	if (IsFallDamageLocked())
 	{
 		return;
 	}
@@ -782,7 +2133,7 @@ void AAstrosolCharacter::Hotbar9() { SelectHotbar(8); }
 
 void AAstrosolCharacter::MoveInput(const FInputActionValue& Value)
 {
-	if (bInventoryOpen || bCheatMenuOpen || IsFallDamageLocked())
+	if (bInventoryOpen || bCheatMenuOpen || bDropPodControlsLocked || IsFallDamageLocked())
 	{
 		return;
 	}
@@ -803,7 +2154,7 @@ void AAstrosolCharacter::MoveInput(const FInputActionValue& Value)
 
 void AAstrosolCharacter::LookInput(const FInputActionValue& Value)
 {
-	if (bInventoryOpen || bCheatMenuOpen || IsFallDamageLocked())
+	if (bInventoryOpen || bCheatMenuOpen || bDropPodLookLocked || IsFallDamageLocked() || bWristCursor)
 	{
 		return;
 	}
@@ -826,9 +2177,15 @@ void AAstrosolCharacter::LookInput(const FInputActionValue& Value)
 
 void AAstrosolCharacter::JumpStarted()
 {
-	if (IsFallDamageLocked())
+	if (bDropPodControlsLocked || IsFallDamageLocked())
 	{
 		return;
+	}
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	const bool bAirborne = Movement && Movement->IsFalling();
+	if (JumpJet)
+	{
+		JumpJet->JumpPressed(bAirborne);
 	}
 	Jump();
 }
@@ -836,6 +2193,20 @@ void AAstrosolCharacter::JumpStarted()
 void AAstrosolCharacter::JumpCompleted()
 {
 	StopJumping();
+	if (JumpJet)
+	{
+		JumpJet->JumpReleased();
+	}
+}
+
+void AAstrosolCharacter::OnMovementModeChanged(EMovementMode PrevMovementMode, uint8 PreviousCustomMode)
+{
+	Super::OnMovementModeChanged(PrevMovementMode, PreviousCustomMode);
+	if (JumpJet)
+	{
+		const UCharacterMovementComponent* Movement = GetCharacterMovement();
+		JumpJet->NotifyAirborne(Movement && Movement->IsFalling());
+	}
 }
 
 void AAstrosolCharacter::OnJumped_Implementation()
@@ -851,7 +2222,42 @@ void AAstrosolCharacter::OnJumped_Implementation()
 void AAstrosolCharacter::Landed(const FHitResult& Hit)
 {
 	Super::Landed(Hit);
+	bLedgeArmed = false;
+	const bool bGrazed = LedgeAirSeconds >= 0.0f && LedgeAirSeconds < AstrosolLedge::GrazeSeconds;
+	LedgeAirSeconds = -1.0f;
+	LedgeGrazes = bGrazed ? LedgeGrazes + 1 : 0;
+	if (bGrazed)
+	{
+		// The capsule clipped the edge on the way off. Try again a few times without a landing.
+		bLedgeArmed = LedgeGrazes < 4;
+		MaxFallSpeedCms = 0.0f;
+		bWasAirborne = false;
+		return;
+	}
 	UAstrosolSoundBoard::PlayLand(this);
+	if (JumpJet)
+	{
+		JumpJet->NotifyAirborne(false);
+	}
+
+	if (bDropPodControlsLocked)
+	{
+		// Settling onto the ground after leaving the pod must not cut the tumble short.
+		MaxFallSpeedCms = 0.0f;
+		bWasAirborne = false;
+		return;
+	}
+
+	if (!bSpawnHeld && !bLoggedFirstSpawnLand)
+	{
+		bLoggedFirstSpawnLand = true;
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter first spawn land"),
+			TEXT("AAstrosolCharacter::Landed"),
+			FString::Printf(
+				TEXT("First landing after spawn hold release at Z=%.1f"),
+				GetActorLocation().Z));
+	}
 
 	const float FallSpeedCms = MaxFallSpeedCms;
 	MaxFallSpeedCms = 0.0f;
@@ -862,18 +2268,19 @@ void AAstrosolCharacter::Landed(const FHitResult& Hit)
 		bIgnoreSpawnLand = false;
 		if (Suit)
 		{
-			Suit->NotifyLand(false);
+			Suit->NotifyLand(0.0f);
 		}
 		return;
 	}
 
-	const bool bFallDamage = FallSpeedCms > AstrosolGameConfig::GetFloat(TEXT("fall_speed_threshold"), 9.0f) * 100.0f;
-	if (bFallDamage && Survival)
+	const float ExcessSpeed = FallSpeedCms / 100.0f - AstrosolGameConfig::GetFloat(TEXT("fall_speed_threshold"), 9.0f);
+	const float FallDamage = ExcessSpeed > 0.0f ? ExcessSpeed * AstrosolGameConfig::GetFloat(TEXT("fall_damage_scale"), 4.0f) : 0.0f;
+	if (ExcessSpeed > 0.0f && Survival)
 	{
 		Survival->ApplyFallDamage(FallSpeedCms);
 	}
 	if (Suit)
 	{
-		Suit->NotifyLand(bFallDamage);
+		Suit->NotifyLand(FallDamage);
 	}
 }

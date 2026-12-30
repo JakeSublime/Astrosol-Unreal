@@ -4,6 +4,7 @@
 #include "AstrosolCraftRecipes.h"
 #include "AstrosolDevFlags.h"
 #include "AstrosolGameConfig.h"
+#include "AstrosolItemContainer.h"
 #include "AstrosolSurvivalComponent.h"
 #include "GameFramework/Actor.h"
 
@@ -288,6 +289,11 @@ bool UAstrosolInventoryComponent::ApplyConsumable(EAstrosolItemId Id)
 	if (UseKind == FName(TEXT("health")))
 	{
 		Stats->RestoreHealth(Restore);
+		return true;
+	}
+	if (UseKind == FName(TEXT("hydrogen")))
+	{
+		Stats->RestoreHydrogen(Restore);
 		return true;
 	}
 	if (UseKind == FName(TEXT("suit_integrity")))
@@ -597,6 +603,324 @@ void UAstrosolInventoryComponent::GiveStartingKit()
 	AddItem(EAstrosolItemId::Ration, AstrosolGameConfig::GetInt(TEXT("emergency_ration"), 3));
 	AddItem(EAstrosolItemId::MedKit, AstrosolGameConfig::GetInt(TEXT("med_kit"), 3));
 	AddItem(EAstrosolItemId::RepairKit, AstrosolGameConfig::GetInt(TEXT("suit_repair_kit"), 3));
+	StartingSupplies = Backpack.FilterByPredicate([](const FAstrosolItemStack& Stack) { return !Stack.IsEmpty(); });
+}
+
+void UAstrosolInventoryComponent::StowStartingSupplies(UAstrosolContainerComponent* Container)
+{
+	if (!Container)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolInventory stow supplies"),
+			TEXT("UAstrosolInventoryComponent::StowStartingSupplies"),
+			TEXT("No container was given, so the starting supplies stay in the backpack"));
+		return;
+	}
+	for (const FAstrosolItemStack& Supply : StartingSupplies)
+	{
+		FAstrosolItemStack Moved = Supply;
+		Moved.Count = FMath::Min(Supply.Count, CountItem(Supply.Id));
+		if (Moved.Count <= 0)
+		{
+			continue;
+		}
+		if (AstrosolStacks::Add(Container->EditSlots(), Moved))
+		{
+			RemoveItem(Moved.Id, Moved.Count);
+		}
+		else
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolInventory stow supplies"),
+				TEXT("UAstrosolInventoryComponent::StowStartingSupplies"),
+				FString::Printf(TEXT("%s has no room for %s, so it stays in the backpack"), *Container->GetTitle(), AstrosolItems::DisplayName(Moved.Id)));
+		}
+	}
+	StartingSupplies.Reset();
+}
+
+void UAstrosolInventoryComponent::OpenContainer(UAstrosolContainerComponent* Container)
+{
+	ReturnHeld();
+	OpenedContainer = Container;
+}
+
+void UAstrosolInventoryComponent::CloseContainer()
+{
+	ReturnHeld();
+	OpenedContainer.Reset();
+}
+
+UAstrosolContainerComponent* UAstrosolInventoryComponent::GetOpenContainer() const
+{
+	return OpenedContainer.Get();
+}
+
+TArray<FAstrosolItemStack>* UAstrosolInventoryComponent::SlotsFor(EAstrosolStackSide Side)
+{
+	if (Side == EAstrosolStackSide::Backpack)
+	{
+		return &Backpack;
+	}
+	UAstrosolContainerComponent* Container = OpenedContainer.Get();
+	return Side == EAstrosolStackSide::Container && Container ? &Container->EditSlots() : nullptr;
+}
+
+FAstrosolItemStack UAstrosolInventoryComponent::GetStack(EAstrosolStackSide Side, int32 Index) const
+{
+	if (Side == EAstrosolStackSide::Converter)
+	{
+		FAstrosolItemStack Stack;
+		if (ConverterSlot != EAstrosolItemId::None)
+		{
+			Stack.Id = ConverterSlot;
+			Stack.Count = 1;
+		}
+		return Stack;
+	}
+	const UAstrosolContainerComponent* Container = OpenedContainer.Get();
+	const TArray<FAstrosolItemStack>* Slots = Side == EAstrosolStackSide::Backpack ? &Backpack : (Container ? &Container->GetSlots() : nullptr);
+	return Slots && Slots->IsValidIndex(Index) ? (*Slots)[Index] : FAstrosolItemStack();
+}
+
+void UAstrosolInventoryComponent::TidyHotbar()
+{
+	if (AstrosolGameConfig::GetInt(TEXT("inventory_clear_hotbar_on_store"), 1) == 0)
+	{
+		return;
+	}
+	for (EAstrosolItemId& Slot : Hotbar)
+	{
+		if (Slot == EAstrosolItemId::None || Slot == ConverterSlot || CountItem(Slot) > 0)
+		{
+			continue;
+		}
+		if (IsHolding() && Held.Id == Slot && HeldSide != EAstrosolStackSide::Container)
+		{
+			continue;
+		}
+		Slot = EAstrosolItemId::None;
+	}
+}
+
+bool UAstrosolInventoryComponent::PickUp(EAstrosolStackSide Side, int32 Index, int32 Count)
+{
+	if (IsHolding() || Count <= 0)
+	{
+		return false;
+	}
+	if (Side == EAstrosolStackSide::Converter)
+	{
+		if (!HasConverterEquipped())
+		{
+			return false;
+		}
+		Held = AstrosolStacks::Make(ConverterSlot, 1);
+		ConverterSlot = EAstrosolItemId::None;
+	}
+	else if (TArray<FAstrosolItemStack>* Slots = SlotsFor(Side))
+	{
+		Held = AstrosolStacks::Take(*Slots, Index, Count);
+	}
+	HeldSide = Side;
+	HeldIndex = Index;
+	return IsHolding();
+}
+
+EAstrosolStackResult UAstrosolInventoryComponent::PlaceHeld(EAstrosolStackSide Side, int32 Index, int32 Count, bool bAllowSwap)
+{
+	if (!IsHolding() || Count <= 0)
+	{
+		return EAstrosolStackResult::Nothing;
+	}
+
+	if (Side == EAstrosolStackSide::Converter)
+	{
+		if (!AstrosolItems::CanEquipInConverterSlot(Held.Id) || ConverterSlot != EAstrosolItemId::None)
+		{
+			return EAstrosolStackResult::Nothing;
+		}
+		ConverterSlot = Held.Id;
+		Count = 1;
+	}
+	else
+	{
+		TArray<FAstrosolItemStack>* Slots = SlotsFor(Side);
+		if (!Slots || !Slots->IsValidIndex(Index))
+		{
+			return EAstrosolStackResult::Nothing;
+		}
+		FAstrosolItemStack& Target = (*Slots)[Index];
+		const bool bOther = !Target.IsEmpty() && Target.Id != Held.Id;
+		const bool bWhole = Count >= Held.Count;
+		if (bOther && !bWhole)
+		{
+			return EAstrosolStackResult::Nothing;
+		}
+		if (bOther && AstrosolStacks::Find(*Slots, Held.Id) == INDEX_NONE)
+		{
+			if (!bAllowSwap)
+			{
+				return EAstrosolStackResult::Nothing;
+			}
+			Swap(Target, Held);
+			HeldSide = Side;
+			HeldIndex = Index;
+			TidyHotbar();
+			return EAstrosolStackResult::Done;
+		}
+		FAstrosolItemStack Part = Held;
+		Part.Count = FMath::Min(Count, Held.Count);
+		if (!AstrosolStacks::Add(*Slots, Part, Index))
+		{
+			return EAstrosolStackResult::Full;
+		}
+	}
+
+	Held.Count -= FMath::Min(Count, Held.Count);
+	if (Held.Count <= 0)
+	{
+		Held = FAstrosolItemStack();
+		HeldIndex = INDEX_NONE;
+	}
+	TidyHotbar();
+	return EAstrosolStackResult::Done;
+}
+
+void UAstrosolInventoryComponent::ReturnHeld()
+{
+	if (!IsHolding())
+	{
+		return;
+	}
+	bool bReturned = false;
+	if (HeldSide == EAstrosolStackSide::Converter && ConverterSlot == EAstrosolItemId::None)
+	{
+		ConverterSlot = Held.Id;
+		bReturned = true;
+	}
+	else if (TArray<FAstrosolItemStack>* Home = SlotsFor(HeldSide))
+	{
+		bReturned = AstrosolStacks::Add(*Home, Held, HeldIndex);
+	}
+	if (!bReturned)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolInventory return held"),
+			TEXT("UAstrosolInventoryComponent::ReturnHeld"),
+			FString::Printf(TEXT("No room to return %s where it came from; trying the other side"), AstrosolItems::DisplayName(Held.Id)));
+		TArray<FAstrosolItemStack>* Other = SlotsFor(EAstrosolStackSide::Container);
+		if (!AstrosolStacks::Add(Backpack, Held) && !(Other && AstrosolStacks::Add(*Other, Held)))
+		{
+			if (AstrosolItems::CanEquipInConverterSlot(Held.Id) && ConverterSlot == EAstrosolItemId::None)
+			{
+				ConverterSlot = Held.Id;
+			}
+			else
+			{
+				// Crafting keeps a slot free for the held stack, so this should not happen.
+				AstrosolLogFailure(
+					TEXT("AstrosolInventory return held"),
+					TEXT("UAstrosolInventoryComponent::ReturnHeld"),
+					TEXT("Every slot is taken, so the held stack stays on the cursor"));
+				return;
+			}
+		}
+	}
+	Held = FAstrosolItemStack();
+	HeldIndex = INDEX_NONE;
+	TidyHotbar();
+}
+
+EAstrosolStackResult UAstrosolInventoryComponent::QuickMove(EAstrosolStackSide From, int32 Index)
+{
+	TArray<FAstrosolItemStack>* Source = SlotsFor(From);
+	TArray<FAstrosolItemStack>* Target = SlotsFor(From == EAstrosolStackSide::Backpack ? EAstrosolStackSide::Container : EAstrosolStackSide::Backpack);
+	if (!Source || !Target || !Source->IsValidIndex(Index) || (*Source)[Index].IsEmpty())
+	{
+		return EAstrosolStackResult::Nothing;
+	}
+	if (!AstrosolStacks::Move(*Source, Index, *Target))
+	{
+		return EAstrosolStackResult::Full;
+	}
+	TidyHotbar();
+	return EAstrosolStackResult::Done;
+}
+
+int32 UAstrosolInventoryComponent::MoveAllStacks(EAstrosolStackSide From)
+{
+	ReturnHeld();
+	TArray<FAstrosolItemStack>* Source = SlotsFor(From);
+	TArray<FAstrosolItemStack>* Target = SlotsFor(From == EAstrosolStackSide::Backpack ? EAstrosolStackSide::Container : EAstrosolStackSide::Backpack);
+	if (!Source || !Target)
+	{
+		return 0;
+	}
+	const int32 Left = AstrosolStacks::MoveAll(*Source, *Target);
+	TidyHotbar();
+	return Left;
+}
+
+bool UAstrosolInventoryComponent::AssignHeldToHotbar(int32 HotbarIndex, bool bReturn)
+{
+	if (!IsHolding() || !Hotbar.IsValidIndex(HotbarIndex))
+	{
+		return false;
+	}
+	const EAstrosolItemId Id = Held.Id;
+	if (HeldSide == EAstrosolStackSide::Container && CountItem(Id) <= 0)
+	{
+		// A hotbar shortcut needs the item in the backpack.
+		if (!bReturn || !AstrosolStacks::Add(Backpack, Held))
+		{
+			return false;
+		}
+		Held = FAstrosolItemStack();
+		HeldIndex = INDEX_NONE;
+	}
+	else if (bReturn)
+	{
+		ReturnHeld();
+	}
+	if (!IsHolding() && CountItem(Id) <= 0 && ConverterSlot != Id)
+	{
+		return false;
+	}
+	for (EAstrosolItemId& Slot : Hotbar)
+	{
+		if (Slot == Id)
+		{
+			Slot = EAstrosolItemId::None;
+		}
+	}
+	Hotbar[HotbarIndex] = Id;
+	return true;
+}
+
+bool UAstrosolInventoryComponent::CanUseStack(EAstrosolStackSide Side, int32 Index) const
+{
+	if (Side == EAstrosolStackSide::Converter)
+	{
+		return false;
+	}
+	const FAstrosolItemStack Stack = GetStack(Side, Index);
+	return !Stack.IsEmpty() && AstrosolItems::IsConsumable(Stack.Id);
+}
+
+bool UAstrosolInventoryComponent::UseStack(EAstrosolStackSide Side, int32 Index)
+{
+	if (Side == EAstrosolStackSide::Backpack)
+	{
+		return UseBackpackItem(Index);
+	}
+	TArray<FAstrosolItemStack>* Slots = SlotsFor(Side);
+	if (!Slots || !CanUseStack(Side, Index) || !ApplyConsumable((*Slots)[Index].Id))
+	{
+		return false;
+	}
+	AstrosolStacks::Take(*Slots, Index, 1);
+	return true;
 }
 
 void UAstrosolInventoryComponent::StepCrafting()
@@ -706,6 +1030,11 @@ bool UAstrosolInventoryComponent::ConsumeRecipeInputs(const FAstrosolCraftRecipe
 
 bool UAstrosolInventoryComponent::TryStartJob(FAstrosolCraftJob& Job)
 {
+	if (IsHolding())
+	{
+		// Freeing a slot now could leave the stack on the cursor without a home.
+		return false;
+	}
 	const FAstrosolCraftRecipe* Recipe = AstrosolCraft::FindRecipe(Job.RecipeId);
 	if (!Recipe)
 	{
@@ -747,6 +1076,11 @@ bool UAstrosolInventoryComponent::TryStartJob(FAstrosolCraftJob& Job)
 bool UAstrosolInventoryComponent::CanFitOutputs(const FAstrosolCraftRecipe& Recipe) const
 {
 	TArray<FAstrosolItemStack> Simulated = Backpack;
+	if (IsHolding() && HeldSide == EAstrosolStackSide::Backpack)
+	{
+		// Keep room for the stack on the cursor.
+		AstrosolStacks::Add(Simulated, Held, HeldIndex);
+	}
 	for (int32 OutputIndex = 0; OutputIndex < Recipe.OutputNum; ++OutputIndex)
 	{
 		const FAstrosolCraftAmount& Output = Recipe.Outputs[OutputIndex];

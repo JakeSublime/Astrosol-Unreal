@@ -77,7 +77,7 @@ namespace AstrosolInvUi
 		(BackpackGridWidth > QueueRowWidth ? BackpackGridWidth : QueueRowWidth) + PanelPadX * 2.0f;
 	constexpr float TitleHeight = 27.0f;
 	constexpr float ButtonHeight = 32.0f;
-	constexpr float HintHeight = 32.0f;
+	constexpr float HintHeight = 48.0f;
 	constexpr float IntegrityHeight = 19.0f;
 	constexpr float EquipLabelHeight = 16.0f;
 	constexpr int32 BackpackRows = AstrosolItems::BackpackSlots / AstrosolItems::BackpackColumns;
@@ -273,6 +273,7 @@ void UAstrosolInventoryWidget::BuildInventory()
 	}
 	WidgetTree->RootWidget = Root;
 	RootCanvas = Root;
+	Settings = FAstrosolInventorySettings::Load();
 
 	USizeBox* CardSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("InventoryCardSize"));
 	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("InventoryPanel"));
@@ -289,6 +290,7 @@ void UAstrosolInventoryWidget::BuildInventory()
 	Panel->SetBrushColor(AstrosolInvUi::Panel);
 	Panel->SetPadding(FMargin(16.0f, 12.0f));
 	CardSize->SetContent(Panel);
+	CardRoot = CardSize;
 	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(CardSize))
 	{
 		PanelSlot->SetAnchors(FAnchors(0.5f, 0.5f));
@@ -305,6 +307,7 @@ void UAstrosolInventoryWidget::BuildInventory()
 			CloseSize->SetWidthOverride(28.0f);
 			CloseSize->SetHeightOverride(28.0f);
 			CloseSize->SetContent(CloseButton);
+			CardClose = CloseSize;
 			if (UCanvasPanelSlot* CloseSlot = Root->AddChildToCanvas(CloseSize))
 			{
 				CloseSlot->SetAnchors(FAnchors(0.5f, 0.5f));
@@ -362,12 +365,12 @@ void UAstrosolInventoryWidget::BuildInventory()
 
 	if (UTextBlock* Hint = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("InventoryHint")))
 	{
-		Hint->SetText(FText::FromString(TEXT("Drag to rearrange, equip the converter, or drop onto the hotbar. Press 1-9 to assign\nthe hovered stack. Right-click a usable stack for Use. Right-click a hotbar slot to clear it.")));
+		Hint->SetText(FText::FromString(HintText(false)));
 		Hint->SetColorAndOpacity(FSlateColor(AstrosolInvUi::Muted));
 		Hint->SetJustification(ETextJustify::Center);
 		Hint->SetAutoWrapText(true);
 		FSlateFontInfo Font = Hint->GetFont();
-		Font.Size = 12;
+		Font.Size = 11;
 		Hint->SetFont(Font);
 		if (UVerticalBoxSlot* HintSlot = InventoryPage->AddChildToVerticalBox(Hint))
 		{
@@ -474,6 +477,8 @@ void UAstrosolInventoryWidget::BuildInventory()
 				TEXT("Failed to place the crafting info panel"));
 		}
 	}
+
+	BuildTransfer();
 
 	ActionMenu = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ActionMenu"));
 	if (ActionMenu)
@@ -800,6 +805,12 @@ void UAstrosolInventoryWidget::HandleCloseInventory()
 void UAstrosolInventoryWidget::ShowCrafting()
 {
 	HideActionMenu();
+	if (UAstrosolInventoryComponent* Inventory = GetInventory())
+	{
+		Inventory->ReturnHeld();
+		RefreshHeld();
+	}
+	HoveredBackpackIndex = INDEX_NONE;
 	bShowingCrafting = true;
 	ClearInfoSelection();
 	if (InventoryPage)
@@ -828,7 +839,8 @@ void UAstrosolInventoryWidget::ShowInventory()
 	{
 		CraftingPage->SetVisibility(ESlateVisibility::Collapsed);
 	}
-	SetInfoWindowShown(ItemInfoPanel, true);
+	SetTransferShown(GetInventory() && GetInventory()->GetOpenContainer());
+	SetInfoWindowShown(ItemInfoPanel, !bTransfer);
 	SetInfoWindowShown(CraftInfoPanel, false);
 	RefreshInventory();
 }
@@ -837,25 +849,11 @@ int32 UAstrosolInventoryWidget::GetHoveredBackpackIndex() const
 {
 	if (FSlateApplication::IsInitialized())
 	{
-		const FVector2D CursorPos = FSlateApplication::Get().GetCursorPos();
-		for (int32 Index = 0; Index < BackpackSlots.Num(); ++Index)
-		{
-			if (BackpackSlots[Index] && BackpackSlots[Index]->GetCachedGeometry().IsUnderLocation(CursorPos))
-			{
-				return Index;
-			}
-		}
+		const UAstrosolItemSlotWidget* Under = FindSlotAt(FSlateApplication::Get().GetCursorPos());
+		return Under && Under->GetSlotKind() == EAstrosolSlotKind::Backpack ? Under->GetSlotIndex() : INDEX_NONE;
 	}
 
 	return HoveredBackpackIndex;
-}
-
-void UAstrosolInventoryWidget::ClearHoveredBackpackIndex(int32 Index)
-{
-	if (HoveredBackpackIndex == Index)
-	{
-		HoveredBackpackIndex = INDEX_NONE;
-	}
 }
 
 void UAstrosolInventoryWidget::HideActionMenu()
@@ -867,8 +865,9 @@ void UAstrosolInventoryWidget::HideActionMenu()
 	}
 }
 
-void UAstrosolInventoryWidget::ShowActionMenu(int32 BackpackIndex, const FVector2D& ScreenPosition)
+void UAstrosolInventoryWidget::ShowActionMenu(EAstrosolStackSide Side, int32 BackpackIndex, const FVector2D& ScreenPosition)
 {
+	ActionSide = Side;
 	ActionBackpackIndex = BackpackIndex;
 	if (!ActionMenu || !RootCanvas)
 	{
@@ -900,6 +899,10 @@ EAstrosolItemId UAstrosolInventoryWidget::ItemIdForSlot(EAstrosolSlotKind Kind, 
 			return EAstrosolItemId::None;
 		}
 		return Backpack[Index].Id;
+	}
+	if (Kind == EAstrosolSlotKind::Container)
+	{
+		return Inventory->GetStack(EAstrosolStackSide::Container, Index).Id;
 	}
 	if (Kind == EAstrosolSlotKind::Equipment)
 	{
@@ -936,16 +939,16 @@ void UAstrosolInventoryWidget::RefreshInfoWindows()
 		Panel->SetBrushColor(bFilled ? AstrosolInvUi::Panel : AstrosolInvUi::EmptyInfo);
 		Name->SetText(FText::FromString(Title));
 		Blurb->SetText(FText::FromString(Body));
-		const bool bShowInventoryInfo = Panel == ItemInfoPanel && !bShowingCrafting;
+		const bool bShowInventoryInfo = Panel == ItemInfoPanel && !bShowingCrafting && !bTransfer;
 		const bool bShowCraftInfo = Panel == CraftInfoPanel && bShowingCrafting;
 		SetInfoWindowShown(Panel, bShowInventoryInfo || bShowCraftInfo);
 	};
 
 	FString ItemTitle;
 	FString ItemBody;
-	if (!bShowingCrafting && SelectedSlotIndex != INDEX_NONE)
+	if (!bShowingCrafting)
 	{
-		const EAstrosolItemId Id = ItemIdForSlot(SelectedSlotKind, SelectedSlotIndex);
+		const EAstrosolItemId Id = InfoItemId();
 		if (Id != EAstrosolItemId::None)
 		{
 			ItemTitle = AstrosolItems::DisplayName(Id);
@@ -953,6 +956,11 @@ void UAstrosolInventoryWidget::RefreshInfoWindows()
 		}
 	}
 	FillWindow(ItemInfoPanel, ItemInfoName, ItemInfoBlurb, ItemTitle, ItemBody);
+	if (TransferInfoName && TransferInfoBlurb)
+	{
+		TransferInfoName->SetText(FText::FromString(ItemTitle));
+		TransferInfoBlurb->SetText(FText::FromString(ItemBody));
+	}
 
 	FString RecipeTitle;
 	FString RecipeBody;
@@ -987,6 +995,16 @@ void UAstrosolInventoryWidget::ApplySelectionHighlights()
 				!bShowingCrafting
 				&& SelectedSlotKind == EAstrosolSlotKind::Backpack
 				&& SelectedSlotIndex == Index);
+		}
+	}
+	for (const TArray<TObjectPtr<UAstrosolItemSlotWidget>>* Group : { &TransferBackpackSlots, &TransferEquipSlots, &ContainerSlots })
+	{
+		for (UAstrosolItemSlotWidget* Cell : *Group)
+		{
+			if (Cell)
+			{
+				Cell->SetHighlighted(Cell->GetSlotKind() == SelectedSlotKind && Cell->GetSlotIndex() == SelectedSlotIndex);
+			}
 		}
 	}
 	for (int32 Index = 0; Index < RecipeIconBorders.Num(); ++Index)
@@ -1025,104 +1043,23 @@ void UAstrosolInventoryWidget::HandleRecipeClick(int32 RecipeSlot)
 	ShowRecipeInfo(RecipeSlot);
 }
 
-void UAstrosolInventoryWidget::HandleSlotLeftClick(EAstrosolSlotKind Kind, int32 Index)
-{
-	HideActionMenu();
-	const EAstrosolItemId Id = ItemIdForSlot(Kind, Index);
-	if (Id == EAstrosolItemId::None)
-	{
-		ClearInfoSelection();
-		return;
-	}
-	SelectedSlotKind = Kind;
-	SelectedSlotIndex = Index;
-	SelectedRecipeSlot = INDEX_NONE;
-	ShowItemInfo(Id);
-}
-
-void UAstrosolInventoryWidget::HandleSlotRightClick(EAstrosolSlotKind Kind, int32 Index, const FVector2D& ScreenPosition)
-{
-	if (Kind != EAstrosolSlotKind::Backpack)
-	{
-		HideActionMenu();
-		return;
-	}
-
-	AAstrosolCharacter* Character = OwnerCharacter.Get();
-	UAstrosolInventoryComponent* Inventory = Character ? Character->GetInventory() : nullptr;
-	if (!Inventory || !Inventory->CanUseBackpackItem(Index))
-	{
-		HideActionMenu();
-		return;
-	}
-	ShowActionMenu(Index, ScreenPosition);
-}
-
 void UAstrosolInventoryWidget::HandleUseAction()
 {
-	if (AAstrosolCharacter* Character = OwnerCharacter.Get())
+	if (UAstrosolInventoryComponent* Inventory = GetInventory())
 	{
-		if (UAstrosolInventoryComponent* Inventory = Character->GetInventory())
-		{
-			Inventory->UseBackpackItem(ActionBackpackIndex);
-		}
+		Inventory->UseStack(ActionSide, ActionBackpackIndex);
 	}
 	HideActionMenu();
-	RefreshInventory();
-}
-
-bool UAstrosolInventoryWidget::HandleSlotDrop(
-	EAstrosolSlotKind SourceKind,
-	int32 SourceIndex,
-	EAstrosolSlotKind TargetKind,
-	int32 TargetIndex)
-{
-	AAstrosolCharacter* Character = OwnerCharacter.Get();
-	UAstrosolInventoryComponent* Inventory = Character ? Character->GetInventory() : nullptr;
-	if (!Inventory)
-	{
-		return false;
-	}
-
-	bool bMoved = false;
-	if (SourceKind == EAstrosolSlotKind::Backpack && TargetKind == EAstrosolSlotKind::Backpack)
-	{
-		bMoved = Inventory->MoveBackpackSlots(SourceIndex, TargetIndex);
-	}
-	else if (SourceKind == EAstrosolSlotKind::Equipment && SourceIndex == 1 && TargetKind == EAstrosolSlotKind::Backpack)
-	{
-		bMoved = Inventory->UnequipConverterToBackpack(TargetIndex);
-	}
-	else if (SourceKind == EAstrosolSlotKind::Backpack && TargetKind == EAstrosolSlotKind::Equipment && TargetIndex == 1)
-	{
-		bMoved = Inventory->EquipConverterFromBackpack(SourceIndex);
-	}
-	else if (SourceKind == EAstrosolSlotKind::Backpack && TargetKind == EAstrosolSlotKind::Hotbar)
-	{
-		Inventory->AssignHotbarFromBackpack(SourceIndex, TargetIndex);
-		bMoved = true;
-	}
-
-	if (bMoved)
-	{
-		RefreshInventory();
-		TArray<UUserWidget*> HudWidgets;
-		UWidgetBlueprintLibrary::GetAllWidgetsOfClass(this, HudWidgets, UAstrosolHudWidget::StaticClass(), false);
-		for (UUserWidget* Widget : HudWidgets)
-		{
-			if (UAstrosolHudWidget* Hud = Cast<UAstrosolHudWidget>(Widget))
-			{
-				Hud->RefreshHud();
-			}
-		}
-	}
-	return bMoved;
+	AfterStackChange(EAstrosolStackResult::Done, EAstrosolStackSide::Backpack);
 }
 
 FReply UAstrosolInventoryWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
 	HideActionMenu();
-	ClearInfoSelection();
+	if (bShowingCrafting)
+	{
+		ClearInfoSelection();
+	}
 	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
 }
 
@@ -1213,6 +1150,14 @@ void UAstrosolInventoryWidget::RefreshInventory()
 	const UAstrosolSurvivalComponent* Stats = Character ? Character->GetSurvival() : nullptr;
 	if (!Inventory)
 	{
+		return;
+	}
+
+	if (bTransfer)
+	{
+		RefreshTransfer();
+		RefreshInfoWindows();
+		ApplySelectionHighlights();
 		return;
 	}
 

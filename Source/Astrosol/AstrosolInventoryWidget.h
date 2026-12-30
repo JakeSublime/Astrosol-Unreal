@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "AstrosolInventoryComponent.h"
+#include "AstrosolItemContainer.h"
 #include "AstrosolItemSlotWidget.h"
 #include "AstrosolItemTypes.h"
 #include "AstrosolInventoryWidget.generated.h"
@@ -15,6 +17,10 @@ class USizeBox;
 class UTextBlock;
 class UVerticalBox;
 class UAstrosolInventoryWidget;
+class UScrollBox;
+class UTexture2D;
+class UUniformGridPanel;
+class IInputProcessor;
 
 UCLASS()
 class UAstrosolCraftAction : public UObject
@@ -56,13 +62,18 @@ public:
 	void SetOwnerCharacter(AAstrosolCharacter* InCharacter);
 	void RefreshInventory();
 	int32 GetHoveredBackpackIndex() const;
-	void SetHoveredBackpackIndex(int32 Index) { HoveredBackpackIndex = Index; }
-	void ClearHoveredBackpackIndex(int32 Index);
+	void HandleSlotHover(EAstrosolSlotKind Kind, int32 Index);
+	void HandleSlotUnhover(EAstrosolSlotKind Kind, int32 Index);
+	/** Input is watched while the screen is open, so clicks and keys work over the HUD too. */
+	void StartListening();
+	void StopListening();
+	void ReleaseListener();
+	void HandlePointerMove(const FVector2D& ScreenPosition);
+	bool HandlePointerDown(const FKey& Key, const FVector2D& ScreenPosition, const FModifierKeysState& Modifiers);
+	bool HandleKeyDown(const FKey& Key, bool bRepeat, const FModifierKeysState& Modifiers);
+	bool HandleKeyUp(const FKey& Key);
 	void HandleCraftAction(int32 RecipeSlot, int32 Action);
 	void HandleRecipeClick(int32 RecipeSlot);
-	void HandleSlotRightClick(EAstrosolSlotKind Kind, int32 Index, const FVector2D& ScreenPosition);
-	void HandleSlotLeftClick(EAstrosolSlotKind Kind, int32 Index);
-	bool HandleSlotDrop(EAstrosolSlotKind SourceKind, int32 SourceIndex, EAstrosolSlotKind TargetKind, int32 TargetIndex);
 	void HideActionMenu();
 
 protected:
@@ -80,6 +91,12 @@ protected:
 
 	UFUNCTION()
 	void HandleCloseInventory();
+
+	UFUNCTION()
+	void HandleTakeAll();
+
+	UFUNCTION()
+	void HandleStoreAll();
 
 private:
 	UPROPERTY()
@@ -142,6 +159,69 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UBorder>> RecipeIconBorders;
 
+	UPROPERTY()
+	TObjectPtr<UWidget> CardRoot;
+
+	UPROPERTY()
+	TObjectPtr<UWidget> CardClose;
+
+	UPROPERTY()
+	TObjectPtr<UWidget> TransferRoot;
+
+	UPROPERTY()
+	TObjectPtr<UWidget> TransferBackdrop;
+
+	UPROPERTY()
+	TObjectPtr<UWidget> TransferLeft;
+
+	UPROPERTY()
+	TObjectPtr<UWidget> TransferRight;
+
+	UPROPERTY()
+	TObjectPtr<UWidget> TransferMiddle;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> TransferTitle;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> TransferStatus;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> TransferInfoName;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> TransferInfoBlurb;
+
+	UPROPERTY()
+	TObjectPtr<UScrollBox> ContainerScroll;
+
+	UPROPERTY()
+	TObjectPtr<UUniformGridPanel> ContainerGrid;
+
+	UPROPERTY()
+	TObjectPtr<USizeBox> ContainerGridSize;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> ArrowLeft;
+
+	UPROPERTY()
+	TObjectPtr<UTexture2D> ArrowRight;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UAstrosolItemSlotWidget>> TransferBackpackSlots;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UAstrosolItemSlotWidget>> TransferEquipSlots;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UAstrosolItemSlotWidget>> ContainerSlots;
+
+	TSharedPtr<IInputProcessor> Listener;
+	FAstrosolInventorySettings Settings;
+	bool bTransfer = false;
+	bool bQuickHeld = false;
+	EAstrosolStackSide ActionSide = EAstrosolStackSide::Backpack;
+
 	TArray<EAstrosolRecipeId> VisibleRecipes;
 	TArray<int32> CraftCounts;
 	TArray<int32> LastCraftMax;
@@ -162,7 +242,7 @@ private:
 	void ApplyIcon(UImage* Icon, EAstrosolItemId Id, float IconSize = 68.0f);
 	void SetCraftCount(int32 RecipeSlot, int32 NewCount, bool bManual);
 	int32 MaxCraftsForSlot(int32 RecipeSlot) const;
-	void ShowActionMenu(int32 BackpackIndex, const FVector2D& ScreenPosition);
+	void ShowActionMenu(EAstrosolStackSide Side, int32 BackpackIndex, const FVector2D& ScreenPosition);
 	void ShowItemInfo(EAstrosolItemId Id);
 	void ShowRecipeInfo(int32 RecipeSlot);
 	void ClearInfoSelection();
@@ -175,4 +255,24 @@ private:
 		TObjectPtr<UTextBlock>& OutName,
 		TObjectPtr<UTextBlock>& OutBlurb);
 	EAstrosolItemId ItemIdForSlot(EAstrosolSlotKind Kind, int32 Index) const;
+	EAstrosolItemId InfoItemId() const;
+
+	UAstrosolInventoryComponent* GetInventory() const;
+	bool IsListening() const;
+	bool IsQuickDown(const FModifierKeysState& Modifiers) const;
+	UAstrosolItemSlotWidget* FindSlotAt(const FVector2D& ScreenPosition) const;
+	bool HandleStackKey(const FKey& Key, const FVector2D& ScreenPosition, bool bQuick);
+	void HandleSlotKey(const FKey& Key, EAstrosolSlotKind Kind, int32 Index, const FVector2D& ScreenPosition, bool bQuick);
+	void AfterStackChange(EAstrosolStackResult Result, EAstrosolStackSide Target);
+	void RefreshHeld();
+	void MoveAll(EAstrosolStackSide From);
+	void SetTransferShown(bool bShown);
+	void BuildTransfer();
+	void BuildContainerSlots(int32 Count);
+	void RefreshTransfer();
+	UWidget* MakeTransferButton(bool bTake);
+	UTexture2D* MakeArrowTexture(bool bLeft);
+	UTextBlock* MakeLabel(const FString& Text, const FLinearColor& Color, int32 Size);
+	UBorder* MakeTransferPanel(UVerticalBox* Content);
+	FString HintText(bool bForTransfer) const;
 };

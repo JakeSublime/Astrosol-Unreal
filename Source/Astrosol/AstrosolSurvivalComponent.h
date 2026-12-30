@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "AstrosolDevFlags.h"
+#include "AstrosolShelter.h"
 #include "AstrosolSurvivalComponent.generated.h"
 
 /**
@@ -30,6 +31,24 @@ public:
 	float GetRadiationDose() const { return RadiationDose; }
 	float GetRadsPerSecond() const { return RadsPerSecond; }
 	float GetElevationMeters() const { return ElevationMeters; }
+	/** Hydrogen tank fill, 0 to 100. */
+	float GetHydrogen() const { return Hydrogen; }
+	/** Seconds of burn a full tank holds. Set by the jump jet from the worn suit. */
+	void SetHydrogenCapacitySeconds(float Seconds);
+	/** Takes up to Seconds of burn from the tank and returns how much was available. */
+	float DrawHydrogenSeconds(float Seconds);
+
+	/** While sprinting, hunger, thirst, and oxygen drain faster. */
+	void SetSprinting(bool bInSprinting) { bSprinting = bInSprinting; }
+
+	bool IsClimateControlOn() const { return bClimateControl; }
+	/** Turning it on fails when suit energy is empty. */
+	void SetClimateControl(bool bOn);
+	/** Suit energy per second climate control costs right now, whether on or off. */
+	float GetClimateEnergyPerSecond() const;
+
+	/** While hooked up to the drop pod nothing drains, there is no radiation, and core temperature is neutral. */
+	void SetPodLifeSupport(bool bOn, float CabinTempC = 21.0f);
 
 	bool ConsumeSuitEnergy(float Amount);
 	/** Hits that are not hunger, thirst, oxygen, heat, cold, or radiation. Plays damage.ogg. */
@@ -42,6 +61,7 @@ public:
 	void RestoreOxygen(float Amount);
 	void RestoreSuitEnergy(float Amount);
 	void RestoreSuitIntegrity(float Amount);
+	void RestoreHydrogen(float Amount);
 
 	float GetDevStat(EAstrosolDevStat Stat) const;
 	void DevSetStat(EAstrosolDevStat Stat, float Value);
@@ -84,11 +104,20 @@ private:
 	UPROPERTY()
 	float ElevationMeters = 0.0f;
 
+	float Hydrogen = 100.0f;
+	float HydrogenCapacitySeconds = 60.0f;
+	bool bSprinting = false;
+	bool bClimateControl = false;
+
 	FTimerHandle SurvivalTimer;
+	bool bPodLifeSupport = false;
+	float PodCabinTempC = 21.0f;
 
 	void StepSurvival();
 	void UpdateEnvironment();
 	float SunElevationFactor() const;
 	float GiantLampFactor() const;
 	static float TierDamage(bool bSafe, bool bLight, float LightDps, float HeavyDps);
+
+	TUniquePtr<FAstrosolShelter> Shelter;
 };

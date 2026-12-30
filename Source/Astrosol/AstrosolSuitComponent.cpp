@@ -3,23 +3,27 @@
 #include "Astrosol.h"
 #include "AstrosolCharacter.h"
 #include "AstrosolFlashlightComponent.h"
+#include "AstrosolGameConfig.h"
+#include "AstrosolHeldItems.h"
 #include "AstrosolInventoryComponent.h"
 #include "AstrosolMiningComponent.h"
+#include "AstrosolSkyRig.h"
 #include "AstrosolSoundBoard.h"
-#include "AstrosolSuitAnimInstance.h"
 #include "AstrosolSurvivalComponent.h"
+#include "AstrosolWristDisplay.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/BlendSpace.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
-#include "Animation/AnimSequence.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
-#include "Engine/Texture.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
-#include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "Materials/MaterialInterface.h"
-#include "Math/RotationMatrix.h"
 
 namespace AstrosolSuit
 {
@@ -28,89 +32,77 @@ namespace AstrosolSuit
 	constexpr float CrackLightAt = 50.0f;
 	constexpr float CrackHeavyBelow = 20.0f;
 	constexpr int32 VisorSortPriority = 10;
-	constexpr float MoveEps = 20.0f;
+	constexpr int32 LeakSortPriority = 9;
+
+	constexpr float BlendSpaceEdge = 600.0f;
+	constexpr float StrideEaseSec = 0.1f;
+	constexpr float AirBlend = 0.1f;
+	constexpr float FallBlend = 0.08f;
+	constexpr float RecoverBlend = 0.15f;
+	constexpr float HoldBlend = 0.2f;
+	constexpr float ArmBlend = 0.15f;
+	// Short drops off small bumps should not flick into the float pose.
+	constexpr float FloatDelay = 0.15f;
+	constexpr float PodHandsDown = 0.45f;
+	constexpr float AimEaseSec = 0.2f;
+	constexpr float MinAimCm = 120.0f;
+	constexpr float MaxAimCm = 1500.0f;
+
 	const FName CameraSocket(TEXT("CameraSocket"));
-	const FName ToolSocket(TEXT("ToolSocket_R"));
 	const FName HandSocket(TEXT("HandSocket_R"));
 
-	const TCHAR* VisibleMeshes[] = {
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/SuitArmL.SuitArmL"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/SuitArmR.SuitArmR"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/SuitLegL.SuitLegL"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/SuitLegR.SuitLegR"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/HelmetRing.HelmetRing"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/HelmetFloor.HelmetFloor"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/VisorGlass.VisorGlass"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/VisorShade.VisorShade"),
-	};
-	const TCHAR* VisibleNames[] = {
-		TEXT("SuitArmL"), TEXT("SuitArmR"), TEXT("SuitLegL"), TEXT("SuitLegR"),
-		TEXT("HelmetRing"), TEXT("HelmetFloor"), TEXT("VisorGlass"), TEXT("VisorShade"),
-	};
-	const TCHAR* LeakMeshPaths[] = {
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakCore.LeakCore"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakFace0.LeakFace0"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakFace1.LeakFace1"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakFace2.LeakFace2"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakFace3.LeakFace3"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakJet.LeakJet"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakMist.LeakMist"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakPulse0.LeakPulse0"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakPulse1.LeakPulse1"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakPulse2.LeakPulse2"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakPulse3.LeakPulse3"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakPulse4.LeakPulse4"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakWisp0.LeakWisp0"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakWisp1.LeakWisp1"),
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/LeakWisp2.LeakWisp2"),
+	// Same order as UAstrosolSuitComponent::EClip.
+	const TCHAR* ClipNames[] = {
+		TEXT("jump"), TEXT("float"), TEXT("land"), TEXT("fall_damage_light"), TEXT("fall_damage_heavy"), TEXT("pod_fall"),
+		TEXT("hold_tool"), TEXT("hold_item"),
+		TEXT("wrist_raise"), TEXT("wrist_hold"), TEXT("wrist_lower"),
+		TEXT("visor_down"), TEXT("visor_up"),
 	};
 
-	void StopActingAsOccluder(USkeletalMeshComponent* Mesh, const TCHAR* ComponentName)
+	template <typename T>
+	T* LoadAsset(const TCHAR* Folder, const FString& Name)
 	{
-		if (!Mesh)
+		const FString Path = FString::Printf(TEXT("/Game/Astrosol/Equipment/SuitV2/%s/%s.%s"), Folder, *Name, *Name);
+		T* Asset = LoadObject<T>(nullptr, *Path);
+		if (!Asset)
 		{
-			return;
+			AstrosolLogFailure(TEXT("AstrosolSuit asset"), TEXT("UAstrosolSuitComponent"), FString::Printf(TEXT("Missing suit asset %s"), *Path));
 		}
+		return Asset;
+	}
 
-		// Mesh components default to occluders. Close helmet and visor meshes
-		// would otherwise hide terrain at the visor edge during a lagged turn.
-		Mesh->bUseAsOccluder = false;
-		Mesh->MarkRenderStateDirty();
-		if (Mesh->bUseAsOccluder)
+	bool ShowTorso()
+	{
+		return AstrosolGameConfig::GetInt(TEXT("suit_show_torso"), 1) != 0;
+	}
+
+	void SetShown(USceneComponent* Component, bool bShow)
+	{
+		if (Component)
 		{
-			AstrosolLogFailure(
-				TEXT("AstrosolSuit visor occlusion"),
-				TEXT("UAstrosolSuitComponent::AddSuitMesh"),
-				FString::Printf(
-					TEXT("%s still acts as an occluder, so terrain at the visor edge can pop"),
-					ComponentName ? ComponentName : TEXT("worn mesh")));
+			Component->SetHiddenInGame(!bShow);
+			Component->SetVisibility(bShow);
 		}
 	}
 
-	bool ReadHelmetLivePitch(const AAstrosolCharacter* OwnerCharacter, float& OutPitch)
+	float Approach(float Value, float Target, float DeltaTime, float Seconds)
 	{
-		static bool bLoggedMissingHelmetPitch = false;
-		const APlayerController* PC = OwnerCharacter
-			? Cast<APlayerController>(OwnerCharacter->GetController())
-			: nullptr;
-		if (!PC)
-		{
-			if (!bLoggedMissingHelmetPitch)
-			{
-				bLoggedMissingHelmetPitch = true;
-				AstrosolLogFailure(
-					TEXT("AstrosolSuit helmet pitch"),
-					TEXT("UAstrosolSuitComponent"),
-					TEXT("Control pitch cannot be read, so helmet lag cannot follow signed look pitch"));
-			}
-			return false;
-		}
+		return FMath::FInterpConstantTo(Value, Target, DeltaTime, 1.0f / FMath::Max(Seconds, 0.001f));
+	}
 
-		// Same signed look pitch FollowCamera uses. Raw control pitch can wrap
-		// a slight downward look to about 359, which would snap the helmet.
-		const FRotator Control = OwnerCharacter->GetControlRotation();
-		OutPitch = FMath::ClampAngle(Control.Pitch, -85.0f, 85.0f);
-		return true;
+	float Ease(float Alpha)
+	{
+		return FMath::SmoothStep(0.0f, 1.0f, Alpha);
+	}
+
+	float Advance(float Time, float DeltaTime, const UAnimSequence* Clip, bool bLoop)
+	{
+		const float Length = Clip ? Clip->GetPlayLength() : 0.0f;
+		if (Length <= 0.0f)
+		{
+			return 0.0f;
+		}
+		return bLoop ? FMath::Fmod(Time + DeltaTime, Length) : FMath::Min(Time + DeltaTime, Length);
 	}
 }
 
@@ -124,7 +116,22 @@ UAstrosolSuitComponent::UAstrosolSuitComponent()
 void UAstrosolSuitComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	using AstrosolGameConfig::GetFloat;
+	SunshadeDownAt = FMath::Clamp(GetFloat(TEXT("sun_glare_shade_down_at"), 0.5f), 0.0f, 1.0f);
+	SunshadeUpAt = FMath::Clamp(GetFloat(TEXT("sun_glare_shade_up_at"), 0.5f), 0.0f, 1.0f);
+	HeavyFallDamage = FMath::Max(GetFloat(TEXT("fall_heavy_damage"), 20.0f), 0.0f);
+	JogRate = FMath::Clamp(GetFloat(TEXT("suit_jog_rate"), 1.3f), 0.25f, 8.0f);
+	FullStrideSpeed = FMath::Max(GetFloat(TEXT("suit_full_stride_speed"), 4.0f), 0.5f) * 100.0f;
 	LoadSuit();
+}
+
+void UAstrosolSuitComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (WristDisplay)
+	{
+		WristDisplay->Shutdown();
+	}
+	Super::EndPlay(EndPlayReason);
 }
 
 AAstrosolCharacter* UAstrosolSuitComponent::Character() const
@@ -132,376 +139,191 @@ AAstrosolCharacter* UAstrosolSuitComponent::Character() const
 	return Cast<AAstrosolCharacter>(GetOwner());
 }
 
-void UAstrosolSuitComponent::LogMissing(const TCHAR* Key, const FString& Why)
+UAnimSequence* UAstrosolSuitComponent::Clip(EClip Which) const
 {
-	AstrosolLogFailure(Key, TEXT("UAstrosolSuitComponent"), Why);
+	const int32 Index = static_cast<int32>(Which);
+	return Clips.IsValidIndex(Index) ? Clips[Index].Get() : nullptr;
 }
 
-USkeletalMeshComponent* UAstrosolSuitComponent::AddSuitMesh(
-	const TCHAR* MeshPath,
-	const TCHAR* ComponentName,
-	bool bHideFromCamera,
-	bool bLeader)
+float UAstrosolSuitComponent::Length(EClip Which) const
+{
+	const UAnimSequence* Sequence = Clip(Which);
+	return Sequence ? Sequence->GetPlayLength() : 0.0f;
+}
+
+UAstrosolSuitAnimInstance* UAstrosolSuitComponent::Anim()
+{
+	UAstrosolSuitAnimInstance* Instance = BodyMesh ? Cast<UAstrosolSuitAnimInstance>(BodyMesh->GetAnimInstance()) : nullptr;
+	if (!Instance && BodyMesh)
+	{
+		BodyMesh->SetAnimInstanceClass(UAstrosolSuitAnimInstance::StaticClass());
+		Instance = Cast<UAstrosolSuitAnimInstance>(BodyMesh->GetAnimInstance());
+		if (!Instance && !bLoggedMissingAnim)
+		{
+			bLoggedMissingAnim = true;
+			AstrosolLogFailure(TEXT("AstrosolSuit anim"), TEXT("UAstrosolSuitComponent::Anim"), TEXT("The suit animation instance is missing, so the suit cannot move"));
+		}
+	}
+	return Instance;
+}
+
+USkeletalMeshComponent* UAstrosolSuitComponent::AddMesh(const TCHAR* Name, bool bLeader)
 {
 	AAstrosolCharacter* OwnerCharacter = Character();
-	if (!OwnerCharacter)
+	USkeletalMesh* Asset = AstrosolSuit::LoadAsset<USkeletalMesh>(TEXT("Meshes"), FString::Printf(TEXT("SK_SuitV2_%s"), Name));
+	if (!OwnerCharacter || !Asset)
 	{
 		return nullptr;
 	}
 
-	USkeletalMesh* MeshAsset = LoadObject<USkeletalMesh>(nullptr, MeshPath);
-	if (!MeshAsset)
-	{
-		LogMissing(
-			TEXT("AstrosolSuit mesh"),
-			FString::Printf(TEXT("Missing suit mesh %s"), MeshPath));
-		return nullptr;
-	}
-
-	USkeletalMeshComponent* Mesh = NewObject<USkeletalMeshComponent>(OwnerCharacter, ComponentName);
-	if (!Mesh)
-	{
-		LogMissing(
-			TEXT("AstrosolSuit mesh"),
-			FString::Printf(TEXT("Failed to create suit mesh component %s"), ComponentName));
-		return nullptr;
-	}
-
-	Mesh->SetSkeletalMesh(MeshAsset);
+	USkeletalMeshComponent* Mesh = NewObject<USkeletalMeshComponent>(OwnerCharacter, FName(FString::Printf(TEXT("Suit%s"), Name)));
+	Mesh->SetSkeletalMesh(Asset);
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetGenerateOverlapEvents(false);
 	Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	Mesh->bEnableUpdateRateOptimizations = false;
-	ConfigureShadows(Mesh, bHideFromCamera);
-	AstrosolSuit::StopActingAsOccluder(Mesh, ComponentName);
+	Mesh->SetCastShadow(true);
+	Mesh->SetCastContactShadow(true);
+	// Meshes this close to the eye would otherwise hide terrain at the visor edge.
+	Mesh->bUseAsOccluder = false;
 
 	if (bLeader)
 	{
+		// The root sits on the ground and the mesh faces +Y, like the Unreal mannequin.
+		const UCapsuleComponent* Capsule = OwnerCharacter->GetCapsuleComponent();
 		Mesh->SetupAttachment(OwnerCharacter->GetCapsuleComponent());
-		// The imported rig origin is the pelvis, the same as the old Godot player.
-		// CameraSocket rest is the eye near Z=65. Dropping the mesh by capsule
-		// half-height sinks the helmet into the torso and the camera looks inward.
-		Mesh->SetRelativeLocation(FVector::ZeroVector);
-		Mesh->SetRelativeRotation(FRotator::ZeroRotator);
-		Mesh->SetRelativeScale3D(FVector::OneVector);
+		Mesh->SetRelativeLocationAndRotation(FVector(0.0, 0.0, -Capsule->GetUnscaledCapsuleHalfHeight()), FRotator(0.0, -90.0, 0.0));
 		Mesh->SetAnimInstanceClass(UAstrosolSuitAnimInstance::StaticClass());
 	}
-	else if (BodyMesh)
+	else
 	{
 		Mesh->SetupAttachment(BodyMesh);
 		Mesh->SetLeaderPoseComponent(BodyMesh);
+		Followers.Add(Mesh);
 	}
-	else
-	{
-		Mesh->SetupAttachment(OwnerCharacter->GetCapsuleComponent());
-	}
-
 	Mesh->RegisterComponent();
-	AstrosolSuit::StopActingAsOccluder(Mesh, ComponentName);
-	if (bHideFromCamera)
-	{
-		Mesh->SetHiddenInGame(true);
-		Mesh->SetVisibility(false);
-		Mesh->SetOwnerNoSee(true);
-		Mesh->SetCastHiddenShadow(true);
-	}
-	else
-	{
-		Mesh->SetHiddenInGame(false);
-		Mesh->SetVisibility(true);
-	}
-
-	if (FCString::Strcmp(ComponentName, TEXT("HelmetRing")) == 0
-		|| FCString::Strcmp(ComponentName, TEXT("HelmetFloor")) == 0)
-	{
-		Mesh->SetLightingChannels(true, true, false);
-	}
-
-	WornMeshes.Add(Mesh);
 	return Mesh;
 }
 
-void UAstrosolSuitComponent::ConfigureShadows(USkeletalMeshComponent* Mesh, bool bHiddenFromCamera)
+void UAstrosolSuitComponent::AddLeak()
 {
-	if (!Mesh)
+	UStaticMesh* Asset = AstrosolSuit::LoadAsset<UStaticMesh>(TEXT("Effects"), TEXT("SM_SuitV2_OxygenLeak"));
+	if (!Asset)
 	{
 		return;
 	}
-
-	Mesh->SetCastShadow(true);
-	Mesh->SetCastHiddenShadow(bHiddenFromCamera);
-	Mesh->bCastDynamicShadow = true;
-	Mesh->bCastStaticShadow = true;
-	Mesh->SetCastContactShadow(true);
-}
-
-void UAstrosolSuitComponent::ApplyVisorSeeThrough()
-{
-	USkeletalMeshComponent* VisorGlass = FindWornMesh(TEXT("VisorGlass"));
-	if (!VisorGlass)
+	if (!BodyMesh->DoesSocketExist(TEXT("LeakSocket")))
 	{
-		LogMissing(TEXT("AstrosolSuit VisorGlass clear"), TEXT("VisorGlass is missing, so the interior view cannot stay clear glass"));
+		AstrosolLogFailure(TEXT("AstrosolSuit leak"), TEXT("UAstrosolSuitComponent::AddLeak"), TEXT("LeakSocket is missing, so the oxygen leak cannot show"));
 		return;
 	}
-
-	UMaterialInterface* VisorMat = LoadObject<UMaterialInterface>(
-		nullptr,
-		TEXT("/Game/Astrosol/Equipment/Suit/Materials/MI_VisorGlass.MI_VisorGlass"));
-	if (!VisorMat)
-	{
-		LogMissing(TEXT("AstrosolSuit VisorGlass clear"), TEXT("MI_VisorGlass is missing, so the visor cannot stay clear glass from inside"));
-		return;
-	}
-
-	VisorGlass->SetMaterial(0, VisorMat);
-	VisorGlass->SetTranslucentSortPriority(AstrosolSuit::VisorSortPriority);
-
-	if (USkeletalMeshComponent* VisorShade = FindWornMesh(TEXT("VisorShade")))
-	{
-		UMaterialInterface* ShadeMat = LoadObject<UMaterialInterface>(
-			nullptr,
-			TEXT("/Game/Astrosol/Equipment/Suit/Materials/MI_VisorShade.MI_VisorShade"));
-		if (!ShadeMat)
-		{
-			LogMissing(TEXT("AstrosolSuit VisorShade cut"), TEXT("MI_VisorShade is missing, so the sunshade cannot cut the view"));
-		}
-		else
-		{
-			VisorShade->SetMaterial(0, ShadeMat);
-		}
-		VisorShade->SetTranslucentSortPriority(AstrosolSuit::VisorSortPriority);
-	}
-}
-
-void UAstrosolSuitComponent::ApplyCrackSeeThrough(
-	USkeletalMeshComponent* Mesh,
-	const TCHAR* MaterialPath,
-	const TCHAR* CrackName)
-{
-	if (!Mesh)
-	{
-		return;
-	}
-
-	UMaterialInterface* CrackMat = LoadObject<UMaterialInterface>(nullptr, MaterialPath);
-	if (!CrackMat)
-	{
-		LogMissing(
-			TEXT("AstrosolSuit crack glass"),
-			FString::Printf(TEXT("%s material is missing at %s, so the crack pane cannot stay clear from inside"), CrackName, MaterialPath));
-		return;
-	}
-
-	Mesh->SetMaterial(0, CrackMat);
-	Mesh->SetTranslucentSortPriority(AstrosolSuit::VisorSortPriority);
-}
-
-void UAstrosolSuitComponent::ApplyHelmetFloorTwoSided()
-{
-	USkeletalMeshComponent* HelmetFloor = FindWornMesh(TEXT("HelmetFloor"));
-	if (!HelmetFloor)
-	{
-		LogMissing(TEXT("AstrosolSuit HelmetFloor two-sided"), TEXT("HelmetFloor is missing, so the neck seal cannot draw both sides"));
-		return;
-	}
-
-	UMaterialInterface* Source = HelmetFloor->GetMaterial(0);
-	if (!Source)
-	{
-		LogMissing(TEXT("AstrosolSuit HelmetFloor two-sided"), TEXT("HelmetFloor has no material to draw both sides"));
-		return;
-	}
-
-	UMaterialInstanceDynamic* FloorMat = UMaterialInstanceDynamic::Create(Source, HelmetFloor);
-	if (!FloorMat)
-	{
-		LogMissing(TEXT("AstrosolSuit HelmetFloor two-sided"), TEXT("Failed to create a two-sided HelmetFloor material"));
-		return;
-	}
-
-	FloorMat->BasePropertyOverrides.bOverride_TwoSided = true;
-	FloorMat->BasePropertyOverrides.TwoSided = true;
-	FloorMat->InitStaticPermutation();
-	HelmetFloor->SetMaterial(0, FloorMat);
-}
-
-UAnimSequence* UAstrosolSuitComponent::LoadClip(const TCHAR* Path, const TCHAR* ClipName)
-{
-	UAnimSequence* Clip = LoadObject<UAnimSequence>(nullptr, Path);
-	if (!Clip)
-	{
-		LogMissing(
-			TEXT("AstrosolSuit clip"),
-			FString::Printf(TEXT("Missing suit clip %s at %s"), ClipName, Path));
-	}
-	return Clip;
+	LeakMesh = NewObject<UStaticMeshComponent>(GetOwner(), TEXT("SuitOxygenLeak"));
+	LeakMesh->SetStaticMesh(Asset);
+	LeakMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	LeakMesh->SetGenerateOverlapEvents(false);
+	LeakMesh->SetCastShadow(false);
+	LeakMesh->bUseAsOccluder = false;
+	LeakMesh->SetTranslucentSortPriority(AstrosolSuit::LeakSortPriority);
+	LeakMesh->SetupAttachment(BodyMesh, TEXT("LeakSocket"));
+	LeakMesh->RegisterComponent();
+	AstrosolSuit::SetShown(LeakMesh, false);
 }
 
 void UAstrosolSuitComponent::LoadSuit()
 {
+	using namespace AstrosolSuit;
 	AAstrosolCharacter* OwnerCharacter = Character();
 	if (!OwnerCharacter)
 	{
-		LogMissing(TEXT("AstrosolSuit owner"), TEXT("Suit component owner is not an Astrosol character"));
+		AstrosolLogFailure(TEXT("AstrosolSuit owner"), TEXT("UAstrosolSuitComponent::LoadSuit"), TEXT("The suit owner is not an Astrosol character"));
 		return;
 	}
 
-	BodyMesh = AddSuitMesh(
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/SuitBody.SuitBody"),
-		TEXT("SuitBody"),
-		true,
-		true);
+	BodyMesh = AddMesh(TEXT("Body"), true);
 	if (!BodyMesh)
 	{
 		return;
 	}
+	// The torso drives every other part. Hidden, it still casts a shadow.
+	BodyMesh->SetCastHiddenShadow(true);
+	SetShown(BodyMesh, ShowTorso());
 
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(AstrosolSuit::VisibleMeshes); ++Index)
+	USkeletalMeshComponent* ArmL = nullptr;
+	for (const TCHAR* Name : { TEXT("ArmL"), TEXT("ArmR"), TEXT("LegL"), TEXT("LegR") })
 	{
-		USkeletalMeshComponent* Mesh = AddSuitMesh(
-			AstrosolSuit::VisibleMeshes[Index],
-			AstrosolSuit::VisibleNames[Index],
-			false,
-			false);
-		if (Mesh && FCString::Strcmp(AstrosolSuit::VisibleNames[Index], TEXT("VisorShade")) == 0)
+		if (USkeletalMeshComponent* Limb = AddMesh(Name))
 		{
-			VisorShadeMesh = Mesh;
-			Mesh->SetHiddenInGame(false);
-			Mesh->SetVisibility(true);
+			Limbs.Add(Limb);
+			if (FCString::Strcmp(Name, TEXT("ArmL")) == 0)
+			{
+				ArmL = Limb;
+			}
 		}
 	}
-
-	ApplyVisorSeeThrough();
-
-	CrackLightMesh = AddSuitMesh(
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/CrackLight.CrackLight"),
-		TEXT("CrackLight"),
-		false,
-		false);
-	CrackHeavyMesh = AddSuitMesh(
-		TEXT("/Game/Astrosol/Equipment/Suit/Meshes/CrackHeavy.CrackHeavy"),
-		TEXT("CrackHeavy"),
-		false,
-		false);
-	if (CrackLightMesh)
+	if (USkeletalMeshComponent* Helmet = AddMesh(TEXT("Helmet")))
 	{
-		CrackLightMesh->SetHiddenInGame(true);
-		CrackLightMesh->SetVisibility(false);
+		// Channel 1 carries the red interior light.
+		Helmet->SetLightingChannels(true, true, false);
 	}
-	if (CrackHeavyMesh)
+	auto AddPane = [this](const TCHAR* Name) -> USkeletalMeshComponent*
 	{
-		CrackHeavyMesh->SetHiddenInGame(true);
-		CrackHeavyMesh->SetVisibility(false);
-	}
-	ApplyCrackSeeThrough(
-		CrackLightMesh,
-		TEXT("/Game/Astrosol/Equipment/Suit/Materials/MI_CrackLight.MI_CrackLight"),
-		TEXT("CrackLight"));
-	ApplyCrackSeeThrough(
-		CrackHeavyMesh,
-		TEXT("/Game/Astrosol/Equipment/Suit/Materials/MI_CrackHeavy.MI_CrackHeavy"),
-		TEXT("CrackHeavy"));
-	ApplyHelmetFloorTwoSided();
-
-	const TCHAR* ExpectedWornNames[] = {
-		TEXT("SuitBody"),
-		TEXT("SuitArmL"), TEXT("SuitArmR"), TEXT("SuitLegL"), TEXT("SuitLegR"),
-		TEXT("HelmetRing"), TEXT("HelmetFloor"), TEXT("VisorGlass"), TEXT("VisorShade"),
-		TEXT("CrackLight"), TEXT("CrackHeavy"),
+		USkeletalMeshComponent* Pane = AddMesh(Name);
+		if (Pane)
+		{
+			Pane->SetTranslucentSortPriority(VisorSortPriority);
+		}
+		return Pane;
 	};
-	for (const TCHAR* ExpectedName : ExpectedWornNames)
+	if (USkeletalMeshComponent* Glass = AddPane(TEXT("VisorGlass")))
 	{
-		if (!FindWornMesh(ExpectedName))
+		VisorGlassMaterial = Glass->CreateDynamicMaterialInstance(0);
+		if (VisorGlassMaterial)
 		{
-			LogMissing(
-				TEXT("AstrosolSuit visor occlusion"),
-				FString::Printf(
-					TEXT("Worn mesh %s is missing, so that mesh cannot stop occluding terrain at the visor edge"),
-					ExpectedName));
-		}
-	}
-
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(AstrosolSuit::LeakMeshPaths); ++Index)
-	{
-		const FString Name = FString::Printf(TEXT("SuitLeak%d"), Index);
-		USkeletalMeshComponent* Leak = AddSuitMesh(AstrosolSuit::LeakMeshPaths[Index], *Name, false, false);
-		if (Leak)
-		{
-			Leak->SetHiddenInGame(true);
-			Leak->SetVisibility(false);
-			LeakMeshes.Add(Leak);
+			VisorGlassMaterial->SetScalarParameterValue(TEXT("GlintAmount"), 0.0f);
 		}
 		else
 		{
-			LogMissing(
-				TEXT("AstrosolSuit visor occlusion"),
-				FString::Printf(
-					TEXT("Leak mesh %s is missing, so that mesh cannot stop occluding terrain at the visor edge"),
-					*Name));
+			AstrosolLogFailure(TEXT("AstrosolSuit visor glint"), TEXT("UAstrosolSuitComponent::LoadSuit"), TEXT("The visor material could not be created, so the sun glint stays off"));
 		}
 	}
+	AddPane(TEXT("VisorShade"));
+	CrackLightMesh = AddPane(TEXT("CrackLight"));
+	CrackHeavyMesh = AddPane(TEXT("CrackHeavy"));
+	AddLeak();
 
-	for (USkeletalMeshComponent* Worn : WornMeshes)
+	static_assert(UE_ARRAY_COUNT(ClipNames) == static_cast<int32>(EClip::Count), "ClipNames must match EClip");
+	for (const TCHAR* Name : ClipNames)
 	{
-		if (Worn && Worn->bUseAsOccluder)
+		Clips.Add(LoadAsset<UAnimSequence>(TEXT("Animations"), FString::Printf(TEXT("A_SuitV2_%s"), Name)));
+	}
+	Locomotion = LoadAsset<UBlendSpace>(TEXT("Animations"), TEXT("BS_SuitV2_Locomotion"));
+	WristLocomotion = LoadAsset<UBlendSpace>(TEXT("Animations"), TEXT("BS_SuitV2_WristLocomotion"));
+	Pose.Locomotion = Locomotion;
+	Pose.WristLocomotion = WristLocomotion;
+	if (Locomotion)
+	{
+		for (const FBlendSample& Sample : Locomotion->GetBlendSamples())
 		{
-			LogMissing(
-				TEXT("AstrosolSuit visor occlusion"),
-				FString::Printf(
-					TEXT("%s still acts as an occluder after suit load, so terrain at the visor edge can pop"),
-					*Worn->GetName()));
+			if (Sample.Animation && !Sample.SampleValue.IsNearlyZero() && Sample.Animation->GetPlayLength() > 0.0f)
+			{
+				StrideSeconds = Sample.Animation->GetPlayLength();
+				break;
+			}
 		}
 	}
 
-	JumpClip = LoadClip(TEXT("/Game/Astrosol/Equipment/Suit/Animations/A_Suit_jump.A_Suit_jump"), TEXT("jump"));
-	FloatClip = LoadClip(TEXT("/Game/Astrosol/Equipment/Suit/Animations/A_Suit_float.A_Suit_float"), TEXT("float"));
-	LandClip = LoadClip(TEXT("/Game/Astrosol/Equipment/Suit/Animations/A_Suit_land.A_Suit_land"), TEXT("land"));
-	FallDamageClip = LoadClip(TEXT("/Game/Astrosol/Equipment/Suit/Animations/A_Suit_fall_damage.A_Suit_fall_damage"), TEXT("fall_damage"));
-	JogForwardClip = LoadClip(TEXT("/Game/Astrosol/Equipment/Suit/Animations/A_Suit_jog_forward.A_Suit_jog_forward"), TEXT("jog_forward"));
-	JogBackClip = LoadClip(TEXT("/Game/Astrosol/Equipment/Suit/Animations/A_Suit_jog_back.A_Suit_jog_back"), TEXT("jog_back"));
-	HoldToolClip = LoadClip(TEXT("/Game/Astrosol/Equipment/Suit/Animations/A_Suit_hold_tool.A_Suit_hold_tool"), TEXT("hold_tool"));
-	VisorDownClip = LoadClip(TEXT("/Game/Astrosol/Equipment/Suit/Animations/A_Suit_visor_down.A_Suit_visor_down"), TEXT("visor_down"));
-	VisorUpClip = LoadClip(TEXT("/Game/Astrosol/Equipment/Suit/Animations/A_Suit_visor_up.A_Suit_visor_up"), TEXT("visor_up"));
-	OxygenLeakClip = LoadClip(TEXT("/Game/Astrosol/Equipment/Suit/Animations/A_Suit_oxygen_leak.A_Suit_oxygen_leak"), TEXT("oxygen_leak"));
+	for (const TCHAR* Socket : { TEXT("CameraSocket"), TEXT("ToolSocket_R"), TEXT("FlashlightSocket") })
+	{
+		if (!BodyMesh->DoesSocketExist(Socket))
+		{
+			AstrosolLogFailure(TEXT("AstrosolSuit socket"), TEXT("UAstrosolSuitComponent::LoadSuit"), FString::Printf(TEXT("%s is missing from the suit"), Socket));
+		}
+	}
 
-	FTransform SocketXform;
-	if (!GetSocketTransform(AstrosolSuit::CameraSocket, SocketXform))
+	WristDisplay = NewObject<UAstrosolWristDisplay>(this);
+	if (!WristDisplay->Attach(ArmL, BodyMesh))
 	{
-		LogMissing(TEXT("AstrosolSuit CameraSocket"), TEXT("CameraSocket is missing, so the visor camera cannot sit at the helmet eye"));
-	}
-	if (!GetSocketTransform(AstrosolSuit::ToolSocket, SocketXform))
-	{
-		LogMissing(TEXT("AstrosolSuit ToolSocket_R"), TEXT("ToolSocket_R is missing, so the held converter cannot sit on the right hand"));
-	}
-	if (!GetSocketTransform(AstrosolSuit::HandSocket, SocketXform))
-	{
-		LogMissing(TEXT("AstrosolSuit HandSocket_R"), TEXT("HandSocket_R is missing"));
-	}
-	if (BodyMesh->GetBoneIndex(TEXT("Neck")) == INDEX_NONE)
-	{
-		LogMissing(TEXT("AstrosolSuit Neck"), TEXT("Neck bone is missing, so the helmet cannot nod with look"));
-	}
-	if (BodyMesh->GetBoneIndex(TEXT("Head")) == INDEX_NONE)
-	{
-		LogMissing(TEXT("AstrosolSuit Head"), TEXT("Head bone is missing"));
-	}
-	if (BodyMesh->GetBoneIndex(TEXT("Visor")) == INDEX_NONE)
-	{
-		LogMissing(TEXT("AstrosolSuit Visor"), TEXT("Visor bone is missing, so the sunshade cannot park"));
-	}
-	if (BodyMesh->GetBoneIndex(TEXT("Shoulder_R")) == INDEX_NONE
-		&& BodyMesh->GetBoneIndex(TEXT("Shoulder.R")) == INDEX_NONE)
-	{
-		LogMissing(
-			TEXT("AstrosolSuit Shoulder_R"),
-			TEXT("Shoulder_R bone is missing, so the converter cannot aim at the crosshair"));
-	}
-	if (BodyMesh->GetBoneIndex(TEXT("UpperArm_R")) == INDEX_NONE
-		&& BodyMesh->GetBoneIndex(TEXT("UpperArm.R")) == INDEX_NONE)
-	{
-		LogMissing(
-			TEXT("AstrosolSuit UpperArm_R"),
-			TEXT("UpperArm_R bone is missing, so the converter cannot aim at the crosshair"));
+		WristDisplay = nullptr;
 	}
 
 	if (UCameraComponent* Camera = OwnerCharacter->GetFirstPersonCamera())
@@ -510,11 +332,27 @@ void UAstrosolSuitComponent::LoadSuit()
 		Camera->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
 	}
 
-	PlayBodyClip(HoldToolClip ? HoldToolClip : JogForwardClip, true);
+	bReady = true;
 	SnapHelmetLag();
-	bReady = BodyMesh != nullptr;
+
+	// Measure where the palm sits in the hold pose, so items can be fitted in view axes.
+	HeldItems = NewObject<UAstrosolHeldItems>(this);
+	Pose.HoldClip = Clip(EClip::HoldItem);
+	Pose.HoldWeight = 1.0f;
+	ApplyPose();
+	HeldItems->Build(BodyMesh, BodyMesh->GetSocketTransform(HandSocket).GetRelativeTransform(BodyMesh->GetSocketTransform(CameraSocket)));
+	Pose.HoldClip = nullptr;
+	Pose.HoldWeight = 0.0f;
+
+	UpdateLook(0.0f);
+	UpdateVisor(0.0f);
 	UpdateIntegrityView();
-	MountHelmetLamp();
+	ApplyPose();
+	FollowCamera();
+	if (UAstrosolFlashlightComponent* Flashlight = OwnerCharacter->GetFlashlight())
+	{
+		Flashlight->AttachToHelmet();
+	}
 }
 
 bool UAstrosolSuitComponent::GetSocketTransform(FName SocketName, FTransform& OutTransform) const
@@ -524,743 +362,681 @@ bool UAstrosolSuitComponent::GetSocketTransform(FName SocketName, FTransform& Ou
 		OutTransform = BodyMesh->GetSocketTransform(SocketName);
 		return true;
 	}
-
-	for (USkeletalMeshComponent* Mesh : WornMeshes)
-	{
-		if (Mesh && Mesh->DoesSocketExist(SocketName))
-		{
-			OutTransform = Mesh->GetSocketTransform(SocketName);
-			return true;
-		}
-	}
 	return false;
 }
 
-USkeletalMeshComponent* UAstrosolSuitComponent::FindSocketMesh(FName SocketName) const
+FVector UAstrosolSuitComponent::GetEyeOffset() const
 {
-	if (BodyMesh && BodyMesh->DoesSocketExist(SocketName))
+	const AActor* Owner = GetOwner();
+	FTransform Socket;
+	if (Owner && GetSocketTransform(AstrosolSuit::CameraSocket, Socket))
 	{
-		return BodyMesh;
+		return Owner->GetActorTransform().InverseTransformPositionNoScale(Socket.GetLocation());
 	}
-	for (USkeletalMeshComponent* Mesh : WornMeshes)
+	return FVector(0.0, 0.0, 64.0);
+}
+
+bool UAstrosolSuitComponent::CanHoldConverter() const
+{
+	return !bReady || (!bFalling && WantedItem == EAstrosolItemId::None);
+}
+
+void UAstrosolSuitComponent::SetLimbsHidden(bool bHidden)
+{
+	for (USkeletalMeshComponent* Limb : Limbs)
 	{
-		if (Mesh && Mesh->DoesSocketExist(SocketName))
+		AstrosolSuit::SetShown(Limb, !bHidden);
+	}
+	if (BodyMesh)
+	{
+		// The torso would otherwise show or cast a standing shadow inside the cabin.
+		AstrosolSuit::SetShown(BodyMesh, !bHidden && AstrosolSuit::ShowTorso());
+		BodyMesh->SetCastShadow(!bHidden);
+	}
+}
+
+void UAstrosolSuitComponent::SetRidingDropPod(bool bRiding)
+{
+	bRidingDropPod = bRiding;
+	RideShake = FRotator::ZeroRotator;
+	SetLimbsHidden(bRiding);
+	if (bRiding && bReady)
+	{
+		bFalling = false;
+		bWristHeld = false;
+		Wrist = EWrist::Down;
+		if (AAstrosolCharacter* RideOwner = Character())
 		{
-			return Mesh;
+			RideOwner->SetWristCursor(false);
 		}
+		Pose.WristWeight = 0.0f;
+		Pose.LookWeight = 1.0f;
+		Pose.Move = FVector2D::ZeroVector;
+		HoldAlpha = 0.0f;
+		PlayBody(EClip::Count, false, 0.0f);
+		SnapHelmetLag();
+		UpdateHold(0.0f);
+		UpdateLook(0.0f);
+		ApplyPose();
+		FollowCamera();
 	}
-	return BodyMesh;
+}
+
+void UAstrosolSuitComponent::PlayBody(EClip Which, bool bLoop, float Blend)
+{
+	if (Which != EClip::Count && !Clip(Which))
+	{
+		Which = EClip::Count;
+	}
+	// Keep the pose that dominates when a blend is cut short.
+	if (BlendAlpha >= 0.5f)
+	{
+		Pose.PreviousBody = Pose.Body;
+		bPreviousLoops = bBodyLoops;
+	}
+	BodyClip = Which;
+	bBodyLoops = bLoop;
+	Pose.Body.Clip = Clip(Which);
+	Pose.Body.Time = 0.0f;
+	BlendSeconds = Blend;
+	BlendAlpha = Blend > 0.0f ? 0.0f : 1.0f;
+	Pose.BodyBlend = BlendAlpha;
 }
 
 void UAstrosolSuitComponent::NotifyJump()
 {
-	bJumpLatched = true;
-	bLandLatched = false;
+	if (bReady && !bFalling)
+	{
+		AirSeconds = 0.0f;
+		PlayBody(EClip::Jump, false, AstrosolSuit::AirBlend);
+	}
 }
 
-void UAstrosolSuitComponent::NotifyLand(bool bFallDamage)
+void UAstrosolSuitComponent::NotifyLand(float FallDamage)
 {
-	bLandLatched = true;
-	bLandFallDamage = bFallDamage;
-	bJumpLatched = false;
-	if (bFallDamage)
+	if (!bReady || bFalling)
 	{
-		bHardLandLookPending = true;
-		if (!FallDamageClip)
+		return;
+	}
+	const bool bWasAirborne = BodyClip == EClip::Jump || BodyClip == EClip::Float;
+	AirSeconds = 0.0f;
+	if (FallDamage > 0.0f)
+	{
+		StartFall(FallDamage >= HeavyFallDamage ? EClip::FallHeavy : EClip::FallLight);
+	}
+	else if (bWasAirborne)
+	{
+		PlayBody(EClip::Land, false, AstrosolSuit::AirBlend);
+	}
+}
+
+void UAstrosolSuitComponent::StartPodFall(float SecondsToGround)
+{
+	if (!bReady)
+	{
+		return;
+	}
+	if (bRidingDropPod)
+	{
+		SetRidingDropPod(false);
+	}
+	if (bFalling && BodyClip == EClip::PodFall)
+	{
+		FallRate = 1.0f;
+		return;
+	}
+	StartFall(EClip::PodFall);
+	// Stretch the opening so the hands meet the ground as the carry ends.
+	FallRate = FMath::Clamp(AstrosolSuit::PodHandsDown / FMath::Max(SecondsToGround, 0.05f), 0.25f, 3.0f);
+}
+
+void UAstrosolSuitComponent::StartFall(EClip Which)
+{
+	if (!Clip(Which))
+	{
+		return;
+	}
+	bFalling = true;
+	FallRate = 1.0f;
+	FallSeconds = 0.0f;
+	PlayBody(Which, false, AstrosolSuit::FallBlend);
+	Pose.Move = FVector2D::ZeroVector;
+	Wrist = EWrist::Down;
+	if (bVisorQueued)
+	{
+		bVisorQueued = false;
+		StartVisor();
+	}
+	if (bVisorBusy)
+	{
+		FinishVisor();
+	}
+	if (AAstrosolCharacter* OwnerCharacter = Character())
+	{
+		OwnerCharacter->SetWristCursor(false);
+		if (UAstrosolMiningComponent* Mining = OwnerCharacter->GetMining())
 		{
-			LogMissing(TEXT("AstrosolSuit fall_damage"), TEXT("fall_damage clip is missing, so a hard land cannot play the recovery pose"));
+			Mining->StopMiningInput();
 		}
 	}
 }
 
-bool UAstrosolSuitComponent::IsFallDamagePlaying() const
+void UAstrosolSuitComponent::EndFall()
 {
-	if (bLandLatched && bLandFallDamage)
+	bFalling = false;
+	if (AAstrosolCharacter* OwnerCharacter = Character())
 	{
-		return true;
+		if (AController* Controller = OwnerCharacter->GetController())
+		{
+			// Every fall clip ends looking level along the body.
+			Controller->SetControlRotation(FRotator(0.0, OwnerCharacter->GetActorRotation().Yaw, 0.0));
+		}
 	}
-	return CurrentBodyClip == FallDamageClip && FallDamageClip && !ClipFinished();
+	SnapHelmetLag();
+	PlayBody(EClip::Count, false, AstrosolSuit::RecoverBlend);
+}
+
+void UAstrosolSuitComponent::UpdateStride(float DeltaTime)
+{
+	using namespace AstrosolSuit;
+	const AAstrosolCharacter* OwnerCharacter = Character();
+	const UCharacterMovementComponent* Move = OwnerCharacter->GetCharacterMovement();
+	FVector2D Target = FVector2D::ZeroVector;
+	if (!bFalling && !bRidingDropPod && Move && Move->IsMovingOnGround())
+	{
+		const FVector Local = OwnerCharacter->GetActorTransform().InverseTransformVectorNoScale(OwnerCharacter->GetVelocity());
+		const FVector2D Flat(Local.Y, Local.X);
+		const double Speed = Flat.Size();
+		if (Speed > 10.0)
+		{
+			// The jog clips sit on a diamond, so diagonals reach its edge.
+			const FVector2D Diamond = Flat / (FMath::Abs(Flat.X) + FMath::Abs(Flat.Y));
+			Target = Diamond * (BlendSpaceEdge * FMath::Min(Speed / FullStrideSpeed, 1.0));
+		}
+	}
+	else if (!bFalling && !bRidingDropPod && BodyClip == EClip::Count)
+	{
+		Target = Pose.Move;
+	}
+	Pose.Move = FMath::Lerp(Pose.Move, Target, static_cast<double>(1.0f - FMath::Exp(-DeltaTime / StrideEaseSec)));
+
+	const float Stride = FMath::Clamp(static_cast<float>(FMath::Abs(Pose.Move.X) + FMath::Abs(Pose.Move.Y)) / BlendSpaceEdge, 0.0f, 1.0f);
+	float Rate = FMath::Lerp(0.8f, JogRate, Stride);
+	if (OwnerCharacter && OwnerCharacter->IsSprinting())
+	{
+		const float SprintMul = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("sprint_speed_multiplier"), 1.5f), 1.0f);
+		Rate *= SprintMul;
+	}
+	Pose.StridePhase = FMath::Frac(Pose.StridePhase + DeltaTime * Rate / StrideSeconds);
+	Pose.IdleTime = FMath::Fmod(Pose.IdleTime + DeltaTime, 1200.0f);
+	Pose.WristHoldTime = FMath::Fmod(Pose.WristHoldTime + DeltaTime, 1200.0f);
+}
+
+void UAstrosolSuitComponent::UpdateBody(float DeltaTime)
+{
+	using namespace AstrosolSuit;
+	if (bRidingDropPod)
+	{
+		return;
+	}
+	UpdateStride(DeltaTime);
+
+	const float Step = bFalling ? DeltaTime * FallRate : DeltaTime;
+	Pose.Body.Time = Advance(Pose.Body.Time, Step, Pose.Body.Clip, bBodyLoops);
+	Pose.PreviousBody.Time = Advance(Pose.PreviousBody.Time, DeltaTime, Pose.PreviousBody.Clip, bPreviousLoops);
+	BlendAlpha = Approach(BlendAlpha, 1.0f, DeltaTime, BlendSeconds);
+	Pose.BodyBlend = Ease(BlendAlpha);
+
+	const bool bDone = Pose.Body.Clip && !bBodyLoops && Pose.Body.Time >= Pose.Body.Clip->GetPlayLength();
+	if (bFalling)
+	{
+		FallSeconds += DeltaTime;
+		Pose.LookWeight = 1.0f - Ease(FMath::Clamp(FallSeconds / 0.15f, 0.0f, 1.0f));
+		if (bDone)
+		{
+			EndFall();
+		}
+		return;
+	}
+	Pose.LookWeight = 1.0f;
+
+	const UCharacterMovementComponent* Move = Character()->GetCharacterMovement();
+	const bool bAirborne = Move && Move->IsFalling();
+	AirSeconds = bAirborne ? AirSeconds + DeltaTime : 0.0f;
+
+	if (BodyClip == EClip::Jump)
+	{
+		if (bDone)
+		{
+			PlayBody(EClip::Float, true, 0.0f);
+		}
+	}
+	else if (BodyClip == EClip::Float)
+	{
+		if (!bAirborne)
+		{
+			PlayBody(EClip::Count, false, RecoverBlend);
+		}
+	}
+	else if (AirSeconds > FloatDelay)
+	{
+		PlayBody(EClip::Float, true, 0.2f);
+	}
+	else if (BodyClip == EClip::Land)
+	{
+		// Walking on cuts the recovery short once the dip has passed.
+		const bool bWalkingOn = Pose.Body.Time > 0.2f && Pose.Move.SizeSquared() > FMath::Square(150.0);
+		if (bDone || bWalkingOn)
+		{
+			PlayBody(EClip::Count, false, bDone ? RecoverBlend : 0.25f);
+		}
+	}
+}
+
+void UAstrosolSuitComponent::UpdateHold(float DeltaTime)
+{
+	using namespace AstrosolSuit;
+	const AAstrosolCharacter* OwnerCharacter = Character();
+	const UAstrosolInventoryComponent* Inventory = OwnerCharacter->GetInventory();
+	const EAstrosolItemId Selected = Inventory ? Inventory->GetSelectedHotbarItem() : EAstrosolItemId::None;
+	WantedItem = HeldItems && HeldItems->Has(Selected) ? Selected : EAstrosolItemId::None;
+
+	const UAnimSequence* Wanted = nullptr;
+	if (!bFalling && !bRidingDropPod && !OwnerCharacter->IsInDropPod())
+	{
+		if (WantedItem != EAstrosolItemId::None)
+		{
+			Wanted = Clip(EClip::HoldItem);
+		}
+		else if (Inventory && Inventory->HasConverterEquipped())
+		{
+			Wanted = Clip(EClip::HoldTool);
+		}
+	}
+
+	const bool bSwap = Wanted && (Wanted != Pose.HoldClip || WantedItem != HeldItem);
+	if (bSwap && (HoldAlpha <= 0.0f || !Pose.HoldClip))
+	{
+		Pose.HoldClip = Wanted;
+		HeldItem = WantedItem;
+		HoldAlpha = Approach(HoldAlpha, 1.0f, DeltaTime, HoldBlend);
+	}
+	else if (bSwap || !Wanted)
+	{
+		HoldAlpha = Approach(HoldAlpha, 0.0f, DeltaTime, bFalling ? FallBlend : HoldBlend * 0.6f);
+	}
+	else
+	{
+		HoldAlpha = Approach(HoldAlpha, 1.0f, DeltaTime, HoldBlend);
+	}
+	Pose.HoldWeight = Ease(HoldAlpha);
+	if (HeldItems)
+	{
+		HeldItems->Show(HoldAlpha > 0.25f && !bFalling ? HeldItem : EAstrosolItemId::None);
+	}
+
+	// Aim along the view at an eased distance, so turning never drags the arm behind.
+	const bool bAim = bAimValid && Pose.HoldClip && Pose.HoldClip == Clip(EClip::HoldTool);
+	Pose.AimWeight = Approach(Pose.AimWeight, bAim ? 1.0f : 0.0f, DeltaTime, HoldBlend);
+	const FVector Eye = BodyMesh->GetSocketTransform(CameraSocket, RTS_Component).GetLocation();
+	Pose.AimTarget = Eye + FRotator(LivePitch(), 90.0f, 0.0f).Vector() * AimDistance;
+}
+
+void UAstrosolSuitComponent::ApplyConverterArmAim(float DeltaTime, const FVector& AimPoint, bool bInAimValid)
+{
+	bAimValid = bInAimValid;
+	const AAstrosolCharacter* OwnerCharacter = Character();
+	const UCameraComponent* Camera = OwnerCharacter ? OwnerCharacter->GetFirstPersonCamera() : nullptr;
+	if (bAimValid && Camera)
+	{
+		const float Distance = FMath::Clamp(static_cast<float>(FVector::Dist(Camera->GetComponentLocation(), AimPoint)), AstrosolSuit::MinAimCm, AstrosolSuit::MaxAimCm);
+		AimDistance = FMath::Lerp(AimDistance, Distance, 1.0f - FMath::Exp(-DeltaTime / AstrosolSuit::AimEaseSec));
+	}
+}
+
+void UAstrosolSuitComponent::SetWristHeld(bool bHeld)
+{
+	bWristHeld = bHeld;
+}
+
+void UAstrosolSuitComponent::ClickWrist()
+{
+	AAstrosolCharacter* OwnerCharacter = Character();
+	if (!WristDisplay || !OwnerCharacter || Wrist != EWrist::Up)
+	{
+		return;
+	}
+	APlayerController* PC = Cast<APlayerController>(OwnerCharacter->GetController());
+	WristDisplay->HandleClick(PC, OwnerCharacter->GetSurvival());
+}
+
+bool UAstrosolSuitComponent::ProjectWristScreen(APlayerController* PC, FVector2D& OutViewport) const
+{
+	return WristDisplay && WristDisplay->ProjectCenterToViewport(PC, OutViewport);
+}
+
+void UAstrosolSuitComponent::RefreshWrist()
+{
+	if (WristDisplay && Character())
+	{
+		WristDisplay->Refresh(Character()->GetSurvival());
+	}
+}
+
+void UAstrosolSuitComponent::UpdateWrist(float DeltaTime)
+{
+	using namespace AstrosolSuit;
+	const AAstrosolCharacter* OwnerCharacter = Character();
+	if (OwnerCharacter->IsInventoryOpen() || OwnerCharacter->IsCheatMenuOpen())
+	{
+		// The release can go to the menu, so let go here.
+		bWristHeld = false;
+	}
+	const bool bWant = bWristHeld && !bFalling && !bRidingDropPod && !bVisorBusy && !bVisorQueued
+		&& !OwnerCharacter->IsInDropPod() && Clip(EClip::WristRaise) && Clip(EClip::WristHold) && Clip(EClip::WristLower);
+	const float RaiseLength = FMath::Max(Length(EClip::WristRaise), 0.01f);
+	const float LowerLength = FMath::Max(Length(EClip::WristLower), 0.01f);
+
+	switch (Wrist)
+	{
+	case EWrist::Down:
+		if (bWant)
+		{
+			Wrist = EWrist::Raising;
+			WristTime = 0.0f;
+		}
+		break;
+	case EWrist::Raising:
+		if (!bWant)
+		{
+			Wrist = EWrist::Lowering;
+			WristTime = (1.0f - WristTime / RaiseLength) * LowerLength;
+		}
+		else if ((WristTime += DeltaTime) >= RaiseLength)
+		{
+			Wrist = EWrist::Up;
+			WristTime = 0.0f;
+			Pose.WristHoldTime = 0.0f;
+		}
+		break;
+	case EWrist::Up:
+		WristTime = Advance(WristTime, DeltaTime, Clip(EClip::WristHold), true);
+		if (!bWant)
+		{
+			Wrist = EWrist::Lowering;
+			WristTime = 0.0f;
+		}
+		break;
+	case EWrist::Lowering:
+		if (bWant)
+		{
+			Wrist = EWrist::Raising;
+			WristTime = (1.0f - WristTime / LowerLength) * RaiseLength;
+		}
+		else if ((WristTime += DeltaTime * (bVisorQueued ? 1.5f : 1.0f)) >= LowerLength)
+		{
+			Wrist = EWrist::Down;
+		}
+		break;
+	}
+
+	if (Wrist != EWrist::Down)
+	{
+		const EClip Which = Wrist == EWrist::Raising ? EClip::WristRaise : (Wrist == EWrist::Up ? EClip::WristHold : EClip::WristLower);
+		Pose.WristClip = Clip(Which);
+		Pose.WristTime = WristTime;
+	}
+	const bool bUp = Wrist != EWrist::Down;
+	Pose.WristWeight = Approach(Pose.WristWeight, bUp ? 1.0f : 0.0f, DeltaTime, bFalling ? FallBlend : ArmBlend);
+	const bool bGrounded = BodyClip == EClip::Count;
+	if (Wrist == EWrist::Up)
+	{
+		Pose.WristMoveWeight = Approach(Pose.WristMoveWeight, bGrounded ? 1.0f : 0.0f, DeltaTime, ArmBlend);
+	}
+	else
+	{
+		Pose.WristMoveWeight = Approach(Pose.WristMoveWeight, 0.0f, DeltaTime, ArmBlend);
+	}
+
+	if (WristDisplay)
+	{
+		WristDisplay->SetShown(bUp, OwnerCharacter->GetSurvival());
+		if (Wrist == EWrist::Up)
+		{
+			// Hover has to follow the mouse and the swaying arm this frame.
+			APlayerController* PC = Cast<APlayerController>(OwnerCharacter->GetController());
+			WristDisplay->UpdateHover(PC);
+		}
+		else
+		{
+			WristDisplay->ClearHover();
+		}
+		WristDisplay->Advance(DeltaTime);
+	}
+	if (AAstrosolCharacter* MutableOwner = Character())
+	{
+		MutableOwner->SetWristCursor(WristDisplay && Wrist == EWrist::Up);
+	}
+}
+
+float UAstrosolSuitComponent::GetSunshadeCut() const
+{
+	if (bVisorBusy)
+	{
+		const float Total = Length(bVisorDown ? EClip::VisorDown : EClip::VisorUp);
+		const float Progress = Total > 0.0f ? FMath::Clamp(VisorTime / Total, 0.0f, 1.0f) : 1.0f;
+		if (bVisorDown)
+		{
+			return Progress >= SunshadeDownAt ? 1.0f : 0.0f;
+		}
+		return Progress < SunshadeUpAt ? 1.0f : 0.0f;
+	}
+	return bVisorDown ? 1.0f : 0.0f;
 }
 
 void UAstrosolSuitComponent::TryToggleVisor()
 {
-	if (!bReady || bVisorBusy)
+	const AAstrosolCharacter* OwnerCharacter = Character();
+	if (!bReady || IsVisorBusy() || bFalling || !OwnerCharacter || OwnerCharacter->IsInventoryOpen() || OwnerCharacter->IsCheatMenuOpen())
 	{
 		return;
 	}
-
-	AAstrosolCharacter* OwnerCharacter = Character();
-	if (!OwnerCharacter || OwnerCharacter->IsInventoryOpen() || OwnerCharacter->IsCheatMenuOpen())
+	if (Wrist != EWrist::Down)
 	{
+		// The same hand does both, so the wrist comes down first.
+		bVisorQueued = true;
 		return;
 	}
+	StartVisor();
+}
 
-	if (UAstrosolMiningComponent* Mining = OwnerCharacter->GetMining())
-	{
-		Mining->StopMiningInput();
-	}
-	else
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolSuit visor mining"),
-			TEXT("UAstrosolSuitComponent::TryToggleVisor"),
-			TEXT("Mining component is missing, so the converter cannot be stopped for the visor clip"));
-	}
-
-	bVisorBusy = true;
-	VisorTime = 0.0f;
+void UAstrosolSuitComponent::StartVisor()
+{
 	bVisorDown = !bVisorDown;
-	if (VisorShadeMesh)
+	VisorTime = 0.0f;
+	bVisorBusy = true;
+	if (Length(bVisorDown ? EClip::VisorDown : EClip::VisorUp) <= 0.0f)
 	{
-		VisorShadeMesh->SetHiddenInGame(false);
-		VisorShadeMesh->SetVisibility(true);
+		AstrosolLogFailure(TEXT("AstrosolSuit visor"), TEXT("UAstrosolSuitComponent::StartVisor"), TEXT("The visor clip is missing, so the sunshade switches at once"));
+		FinishVisor();
 	}
 }
 
-void UAstrosolSuitComponent::UpdateLeakLoopFromSurvival()
+void UAstrosolSuitComponent::FinishVisor()
 {
-	AAstrosolCharacter* OwnerCharacter = Character();
-	const UAstrosolSurvivalComponent* Survival = OwnerCharacter ? OwnerCharacter->GetSurvival() : nullptr;
-	const bool bShouldLeak = Survival && Survival->GetSuitIntegrity() < AstrosolSuit::CrackHeavyBelow;
-	if (UAstrosolSoundBoard* Board = UAstrosolSoundBoard::Get(this))
-	{
-		Board->SetGasLeakLoop(bShouldLeak);
-	}
-}
-
-void UAstrosolSuitComponent::SnapHelmetLag()
-{
-	AAstrosolCharacter* OwnerCharacter = Character();
-	if (!OwnerCharacter)
-	{
-		return;
-	}
-
-	HelmetYaw = OwnerCharacter->GetActorRotation().Yaw;
-	float LivePitch = HelmetPitch;
-	if (AstrosolSuit::ReadHelmetLivePitch(OwnerCharacter, LivePitch))
-	{
-		HelmetPitch = LivePitch;
-	}
-	bHelmetLagReady = true;
-}
-
-void UAstrosolSuitComponent::AdoptHardLandLook()
-{
-	if (!bHardLandLookPending || IsFallDamagePlaying())
-	{
-		return;
-	}
-
-	AAstrosolCharacter* OwnerCharacter = Character();
-	APlayerController* PC = OwnerCharacter ? Cast<APlayerController>(OwnerCharacter->GetController()) : nullptr;
-	FTransform SocketXform;
-	if (PC && GetSocketTransform(AstrosolSuit::CameraSocket, SocketXform))
-	{
-		FRotator Look = SocketToUnrealCameraRotation(SocketXform);
-		Look.Pitch = FMath::ClampAngle(Look.Pitch, -85.0f, 85.0f);
-		Look.Roll = 0.0f;
-		PC->SetControlRotation(Look);
-	}
-	SnapHelmetLag();
-	bHardLandLookPending = false;
-}
-
-float UAstrosolSuitComponent::ClipLength(UAnimSequence* Clip) const
-{
-	return Clip ? Clip->GetPlayLength() : 0.0f;
-}
-
-bool UAstrosolSuitComponent::ClipFinished() const
-{
-	const float Length = ClipLength(CurrentBodyClip);
-	if (Length <= 0.0f)
-	{
-		return true;
-	}
-	return BodyTime >= Length - 0.02f;
-}
-
-void UAstrosolSuitComponent::PlayBodyClip(UAnimSequence* Clip, bool bLoop)
-{
-	if (CurrentBodyClip == Clip && bCurrentBodyLoop == bLoop)
-	{
-		return;
-	}
-	CurrentBodyClip = Clip;
-	bCurrentBodyLoop = bLoop;
-	BodyTime = 0.0f;
-}
-
-void UAstrosolSuitComponent::AdvanceClipTime(float DeltaTime)
-{
-	if (!CurrentBodyClip)
-	{
-		return;
-	}
-
-	BodyTime += DeltaTime;
-	const float Length = ClipLength(CurrentBodyClip);
-	if (Length <= 0.0f)
-	{
-		return;
-	}
-	if (bCurrentBodyLoop)
-	{
-		BodyTime = FMath::Fmod(BodyTime, Length);
-	}
-	else if (BodyTime > Length)
-	{
-		BodyTime = Length;
-	}
-}
-
-void UAstrosolSuitComponent::UpdateLocomotion(float DeltaTime)
-{
-	AAstrosolCharacter* OwnerCharacter = Character();
-	if (!OwnerCharacter)
-	{
-		return;
-	}
-
-	if (CurrentBodyClip == JumpClip && JumpClip && !ClipFinished())
-	{
-		AdvanceClipTime(DeltaTime);
-		return;
-	}
-	if (CurrentBodyClip == LandClip && LandClip && !ClipFinished())
-	{
-		AdvanceClipTime(DeltaTime);
-		return;
-	}
-	if (CurrentBodyClip == FallDamageClip && FallDamageClip && !ClipFinished())
-	{
-		AdvanceClipTime(DeltaTime);
-		return;
-	}
-
-	if (bJumpLatched)
-	{
-		bJumpLatched = false;
-		PlayBodyClip(JumpClip, false);
-		AdvanceClipTime(DeltaTime);
-		return;
-	}
-	if (bLandLatched)
-	{
-		bLandLatched = false;
-		PlayBodyClip(bLandFallDamage ? FallDamageClip : LandClip, false);
-		AdvanceClipTime(DeltaTime);
-		return;
-	}
-
-	const UCharacterMovementComponent* Move = OwnerCharacter->GetCharacterMovement();
-	const bool bOnFloor = Move && Move->IsMovingOnGround();
-	if (!bOnFloor)
-	{
-		PlayBodyClip(FloatClip, true);
-		AdvanceClipTime(DeltaTime);
-		return;
-	}
-
-	const FVector LocalVel = OwnerCharacter->GetActorTransform().InverseTransformVectorNoScale(OwnerCharacter->GetVelocity());
-	const float Horizontal = FVector(LocalVel.X, LocalVel.Y, 0.0f).Size();
-	if (Horizontal <= AstrosolSuit::MoveEps)
-	{
-		PlayBodyClip(HoldToolClip, true);
-		AdvanceClipTime(DeltaTime);
-		return;
-	}
-	if (LocalVel.X < -AstrosolSuit::MoveEps && FMath::Abs(LocalVel.X) >= FMath::Abs(LocalVel.Y))
-	{
-		PlayBodyClip(JogBackClip, true);
-		AdvanceClipTime(DeltaTime);
-		return;
-	}
-	PlayBodyClip(JogForwardClip, true);
-	AdvanceClipTime(DeltaTime);
+	bVisorBusy = false;
+	VisorTime = Length(bVisorDown ? EClip::VisorDown : EClip::VisorUp);
 }
 
 void UAstrosolSuitComponent::UpdateVisor(float DeltaTime)
 {
-	if (VisorShadeMesh)
+	if (bVisorQueued && Wrist == EWrist::Down)
 	{
-		VisorShadeMesh->SetHiddenInGame(false);
-		VisorShadeMesh->SetVisibility(true);
+		bVisorQueued = false;
+		StartVisor();
 	}
+	const EClip Which = bVisorDown ? EClip::VisorDown : EClip::VisorUp;
+	if (bVisorBusy)
+	{
+		VisorTime += DeltaTime;
+		if (VisorTime >= Length(Which))
+		{
+			FinishVisor();
+		}
+	}
+	else
+	{
+		// Parked, only the shade keeps the clip's last frame.
+		VisorTime = Length(Which);
+	}
+	Pose.VisorClip = Clip(Which);
+	Pose.VisorTime = VisorTime;
+	const bool bReach = bVisorBusy && !bRidingDropPod && !Character()->IsInDropPod() && VisorTime < Length(Which) - AstrosolSuit::ArmBlend;
+	Pose.VisorWeight = AstrosolSuit::Approach(Pose.VisorWeight, bReach ? 1.0f : 0.0f, DeltaTime, AstrosolSuit::ArmBlend);
+}
 
-	if (!bVisorBusy)
+void UAstrosolSuitComponent::UpdateLeakLoopFromSurvival()
+{
+	const AAstrosolCharacter* OwnerCharacter = Character();
+	const UAstrosolSurvivalComponent* Survival = OwnerCharacter ? OwnerCharacter->GetSurvival() : nullptr;
+	if (UAstrosolSoundBoard* Board = UAstrosolSoundBoard::Get(this))
 	{
-		return;
-	}
-
-	UAnimSequence* Clip = bVisorDown ? VisorDownClip : VisorUpClip;
-	const float Length = ClipLength(Clip);
-	VisorTime += DeltaTime;
-	if (Length <= 0.0f)
-	{
-		LogMissing(TEXT("AstrosolSuit visor length"), TEXT("Visor clip length is missing, so H stays locked"));
-		return;
-	}
-	if (VisorTime >= Length)
-	{
-		bVisorBusy = false;
-		VisorTime = Length;
+		Board->SetGasLeakLoop(Survival && Survival->GetSuitIntegrity() < AstrosolSuit::CrackHeavyBelow);
 	}
 }
 
 void UAstrosolSuitComponent::UpdateIntegrityView()
 {
-	AAstrosolCharacter* OwnerCharacter = Character();
-	const UAstrosolSurvivalComponent* Survival = OwnerCharacter ? OwnerCharacter->GetSurvival() : nullptr;
-	const float Integrity = Survival ? Survival->GetSuitIntegrity() : AstrosolSuit::CrackLightAt;
-
-	const bool bLight = Integrity <= AstrosolSuit::CrackLightAt && Integrity >= AstrosolSuit::CrackHeavyBelow;
-	const bool bHeavy = Integrity < AstrosolSuit::CrackHeavyBelow;
-	if (CrackLightMesh)
-	{
-		CrackLightMesh->SetHiddenInGame(!bLight);
-		CrackLightMesh->SetVisibility(bLight);
-	}
-	if (CrackHeavyMesh)
-	{
-		CrackHeavyMesh->SetHiddenInGame(!bHeavy);
-		CrackHeavyMesh->SetVisibility(bHeavy);
-	}
-
-	if (bHeavy != bLeakActive)
-	{
-		bLeakActive = bHeavy;
-		SetLeakMeshesPlaying(bHeavy);
-	}
-}
-
-void UAstrosolSuitComponent::SetLeakMeshesPlaying(bool bPlaying)
-{
-	for (USkeletalMeshComponent* Leak : LeakMeshes)
-	{
-		if (!Leak)
-		{
-			continue;
-		}
-		Leak->SetHiddenInGame(!bPlaying);
-		Leak->SetVisibility(bPlaying);
-		if (bPlaying && OxygenLeakClip)
-		{
-			Leak->SetLeaderPoseComponent(nullptr);
-			Leak->PlayAnimation(OxygenLeakClip, true);
-		}
-		else if (BodyMesh)
-		{
-			Leak->SetLeaderPoseComponent(BodyMesh);
-		}
-	}
-}
-
-void UAstrosolSuitComponent::UpdateHelmetLag(float DeltaTime)
-{
-	AAstrosolCharacter* OwnerCharacter = Character();
-	if (!OwnerCharacter)
+	using namespace AstrosolSuit;
+	const UAstrosolSurvivalComponent* Survival = Character()->GetSurvival();
+	const float Integrity = Survival ? Survival->GetSuitIntegrity() : CrackLightAt;
+	const int32 Level = Integrity < CrackHeavyBelow ? 2 : (Integrity <= CrackLightAt ? 1 : 0);
+	if (Level == CrackLevel)
 	{
 		return;
 	}
-
-	const float LiveYaw = OwnerCharacter->GetActorRotation().Yaw;
-	float LivePitch = HelmetPitch;
-	AstrosolSuit::ReadHelmetLivePitch(OwnerCharacter, LivePitch);
-
-	if (!bHelmetLagReady)
-	{
-		SnapHelmetLag();
-		return;
-	}
-
-	if (DeltaTime > 0.0f)
-	{
-		const float Weight = 1.0f - FMath::Exp(-DeltaTime / AstrosolSuit::HelmetLagSec);
-		HelmetYaw += FMath::FindDeltaAngleDegrees(HelmetYaw, LiveYaw) * Weight;
-		HelmetPitch = FMath::Lerp(HelmetPitch, LivePitch, Weight);
-	}
-
-	const float YawOff = FMath::FindDeltaAngleDegrees(LiveYaw, HelmetYaw);
-	HelmetYaw = LiveYaw + FMath::Clamp(YawOff, -AstrosolSuit::HelmetLagMaxDeg, AstrosolSuit::HelmetLagMaxDeg);
-	HelmetPitch = FMath::Clamp(HelmetPitch, LivePitch - AstrosolSuit::HelmetLagMaxDeg, LivePitch + AstrosolSuit::HelmetLagMaxDeg);
+	CrackLevel = Level;
+	SetShown(CrackLightMesh, Level == 1);
+	SetShown(CrackHeavyMesh, Level == 2);
+	SetShown(LeakMesh, Level == 2);
 }
 
-USkeletalMeshComponent* UAstrosolSuitComponent::FindWornMesh(const TCHAR* ComponentName) const
+float UAstrosolSuitComponent::LivePitch() const
 {
-	for (USkeletalMeshComponent* Mesh : WornMeshes)
-	{
-		if (Mesh && Mesh->GetName() == ComponentName)
-		{
-			return Mesh;
-		}
-	}
-	return nullptr;
+	const AAstrosolCharacter* OwnerCharacter = Character();
+	return OwnerCharacter && OwnerCharacter->GetController()
+		? static_cast<float>(FMath::ClampAngle(OwnerCharacter->GetControlRotation().Pitch, -85.0, 85.0))
+		: 0.0f;
 }
 
-FRotator UAstrosolSuitComponent::SocketToUnrealCameraRotation(const FTransform& SocketXform)
+void UAstrosolSuitComponent::SnapHelmetLag()
 {
-	// CameraSocket rest looks along Unreal camera +X. Build the camera rotator
-	// from that socket +X and +Z so a converted Godot -Z socket still looks out.
-	const FVector Forward = SocketXform.GetUnitAxis(EAxis::X);
-	const FVector Up = SocketXform.GetUnitAxis(EAxis::Z);
-	if (Forward.IsNearlyZero() || Up.IsNearlyZero())
+	if (const AActor* Owner = GetOwner())
 	{
-		return SocketXform.Rotator();
+		HelmetYaw = Owner->GetActorRotation().Yaw;
+		HelmetPitch = LivePitch();
 	}
-	return FRotationMatrix::MakeFromXZ(Forward, Up).Rotator();
 }
 
-void UAstrosolSuitComponent::LogFirstCameraFollow(const FTransform& SocketXform, const UCameraComponent* Camera)
+void UAstrosolSuitComponent::UpdateLook(float DeltaTime)
 {
-	if (bLoggedFirstCameraFollow)
+	using namespace AstrosolSuit;
+	const float Yaw = Character()->GetActorRotation().Yaw;
+	const float Pitch = LivePitch();
+	const float Weight = 1.0f - FMath::Exp(-DeltaTime / HelmetLagSec);
+	const float Lag = FMath::Clamp(FMath::FindDeltaAngleDegrees(Yaw, HelmetYaw) * (1.0f - Weight), -HelmetLagMaxDeg, HelmetLagMaxDeg);
+	HelmetYaw = Yaw + Lag;
+	HelmetPitch = FMath::Clamp(FMath::Lerp(HelmetPitch, Pitch, Weight), Pitch - HelmetLagMaxDeg, Pitch + HelmetLagMaxDeg);
+	if (!bFalling)
+	{
+		Pose.LookPitch = Pitch;
+		Pose.HelmetPitch = HelmetPitch;
+		Pose.HelmetYaw = Lag;
+	}
+}
+
+void UAstrosolSuitComponent::ApplyPose()
+{
+	UAstrosolSuitAnimInstance* Instance = Anim();
+	if (!Instance)
 	{
 		return;
 	}
-	bLoggedFirstCameraFollow = true;
-
-	const FVector Scale = BodyMesh ? BodyMesh->GetComponentScale() : FVector::ZeroVector;
-	const FVector Facing = BodyMesh ? BodyMesh->GetForwardVector() : FVector::ZeroVector;
-	const FVector SocketLoc = SocketXform.GetLocation();
-	const FVector CameraLoc = Camera ? Camera->GetComponentLocation() : FVector::ZeroVector;
-	const FRotator CameraRot = Camera ? Camera->GetComponentRotation() : FRotator::ZeroRotator;
-	const FVector LookFwd = Camera ? Camera->GetForwardVector() : FVector::ZeroVector;
-	AstrosolLogFailure(
-		TEXT("AstrosolSuit visor camera first follow"),
-		TEXT("UAstrosolSuitComponent::FollowCamera"),
-		FString::Printf(
-			TEXT("scale=(%.2f,%.2f,%.2f) facing=(%.2f,%.2f,%.2f) socket=(%.1f,%.1f,%.1f) camera=(%.1f,%.1f,%.1f) rot=(P=%.1f,Y=%.1f,R=%.1f) look=(%.2f,%.2f,%.2f)"),
-			Scale.X, Scale.Y, Scale.Z,
-			Facing.X, Facing.Y, Facing.Z,
-			SocketLoc.X, SocketLoc.Y, SocketLoc.Z,
-			CameraLoc.X, CameraLoc.Y, CameraLoc.Z,
-			CameraRot.Pitch, CameraRot.Yaw, CameraRot.Roll,
-			LookFwd.X, LookFwd.Y, LookFwd.Z));
-
-	if (BodyMesh && FVector::DotProduct(LookFwd, Facing) < 0.5f)
+	Instance->State = Pose;
+	// Mesh animation normally runs before this tick, so pose again for this frame.
+	BodyMesh->TickAnimation(0.0f, false);
+	BodyMesh->RefreshBoneTransforms();
+	for (USkeletalMeshComponent* Follower : Followers)
 	{
-		LogMissing(
-			TEXT("AstrosolSuit visor camera look"),
-			FString::Printf(
-				TEXT("Camera look (%.2f,%.2f,%.2f) is not facing the suit visor (%.2f,%.2f,%.2f)"),
-				LookFwd.X, LookFwd.Y, LookFwd.Z,
-				Facing.X, Facing.Y, Facing.Z));
-	}
-
-	USkeletalMeshComponent* SuitBody = FindWornMesh(TEXT("SuitBody"));
-	if (!SuitBody || !SuitBody->bHiddenInGame || SuitBody->IsVisible())
-	{
-		LogMissing(TEXT("AstrosolSuit SuitBody hide"), TEXT("SuitBody is missing or still drawn, so the camera can see the inside of the torso"));
-	}
-
-	USkeletalMeshComponent* CrackLight = FindWornMesh(TEXT("CrackLight"));
-	if (CrackLight && CrackLight->IsVisible())
-	{
-		UMaterialInterface* CrackMat = CrackLight->GetMaterial(0);
-		const UMaterial* CrackBase = CrackMat ? CrackMat->GetMaterial() : nullptr;
-		if (!CrackBase || CrackBase->GetBlendMode() == BLEND_Opaque)
+		if (Follower)
 		{
-			LogMissing(
-				TEXT("AstrosolSuit CrackLight opaque"),
-				TEXT("CrackLight is showing with an opaque material, so the visor stays blocked from inside"));
-		}
-	}
-
-	USkeletalMeshComponent* HelmetFloor = FindWornMesh(TEXT("HelmetFloor"));
-	USkeletalMeshComponent* VisorGlass = FindWornMesh(TEXT("VisorGlass"));
-	if (!HelmetFloor || HelmetFloor->bHiddenInGame)
-	{
-		LogMissing(TEXT("AstrosolSuit HelmetFloor view"), TEXT("HelmetFloor is missing or hidden, so the neck seal cannot be seen from inside"));
-	}
-	if (!VisorGlass || VisorGlass->bHiddenInGame)
-	{
-		LogMissing(TEXT("AstrosolSuit VisorGlass view"), TEXT("VisorGlass is missing or hidden, so the visor cannot be seen from inside"));
-	}
-
-	if (USkeletalMeshComponent* HelmetRing = FindWornMesh(TEXT("HelmetRing")))
-	{
-		if (USkeletalMesh* RingAsset = HelmetRing->GetSkeletalMeshAsset())
-		{
-			const FBoxSphereBounds RingBounds = RingAsset->GetBounds();
-			const FBox RingBox = FBox(RingBounds.Origin - RingBounds.BoxExtent, RingBounds.Origin + RingBounds.BoxExtent).ExpandBy(8.0f);
-			const FVector LocalSocket = BodyMesh
-				? BodyMesh->GetComponentTransform().InverseTransformPosition(SocketLoc)
-				: SocketLoc;
-			if (!RingBox.IsInsideOrOn(LocalSocket))
-			{
-				LogMissing(
-					TEXT("AstrosolSuit CameraSocket helmet"),
-					FString::Printf(
-						TEXT("CameraSocket local (%.1f,%.1f,%.1f) sits outside HelmetRing bounds"),
-						LocalSocket.X, LocalSocket.Y, LocalSocket.Z));
-			}
+			Follower->UpdateFollowerComponent();
 		}
 	}
 }
 
 void UAstrosolSuitComponent::FollowCamera()
 {
-	AAstrosolCharacter* OwnerCharacter = Character();
+	const AAstrosolCharacter* OwnerCharacter = Character();
 	UCameraComponent* Camera = OwnerCharacter ? OwnerCharacter->GetFirstPersonCamera() : nullptr;
 	if (!Camera)
 	{
 		return;
 	}
+	FRotator Look = OwnerCharacter->GetControlRotation();
+	Look.Pitch = LivePitch();
+	Look.Roll = 0.0f;
 
-	FRotator LiveLook = OwnerCharacter->GetControlRotation();
-	LiveLook.Pitch = FMath::ClampAngle(LiveLook.Pitch, -85.0f, 85.0f);
-	LiveLook.Roll = 0.0f;
-
-	FTransform SocketXform;
-	if (!GetSocketTransform(AstrosolSuit::CameraSocket, SocketXform))
+	FTransform Socket;
+	if (!GetSocketTransform(AstrosolSuit::CameraSocket, Socket))
 	{
-		if (!bLoggedMissingFollowSocket)
-		{
-			bLoggedMissingFollowSocket = true;
-			LogMissing(TEXT("AstrosolSuit CameraSocket follow"), TEXT("CameraSocket is missing, so the visor camera stays on the pawn eye instead of world space"));
-		}
-		Camera->SetWorldLocation(OwnerCharacter->GetActorLocation() + FVector(0.0f, 0.0f, 64.0f));
-		Camera->SetWorldRotation(LiveLook);
+		Camera->SetWorldLocationAndRotation(OwnerCharacter->GetActorLocation() + FVector(0.0, 0.0, 64.0), Look);
 		return;
 	}
-
-	const FVector Eye = SocketXform.GetLocation();
-	if (IsFallDamagePlaying())
+	FQuat Rotation = Look.Quaternion();
+	if (bFalling)
 	{
-		FRotator SocketLook = SocketToUnrealCameraRotation(SocketXform);
-		SocketLook.Roll = 0.0f;
-		Camera->SetWorldLocation(Eye);
-		Camera->SetWorldRotation(SocketLook);
-		LogFirstCameraFollow(SocketXform, Camera);
-		return;
+		// Keep the clip's roll. The clips stay inside 80 degrees of pitch.
+		Rotation = FQuat::Slerp(Socket.GetRotation(), Rotation, Pose.LookWeight).GetNormalized();
 	}
-
-	Camera->SetWorldLocation(Eye);
-	Camera->SetWorldRotation(LiveLook);
-	LogFirstCameraFollow(SocketXform, Camera);
+	else if (bRidingDropPod)
+	{
+		Rotation = Rotation * RideShake.Quaternion();
+	}
+	Camera->SetWorldLocationAndRotation(Socket.GetLocation(), Rotation);
 }
 
-void UAstrosolSuitComponent::MountHelmetLamp()
+void UAstrosolSuitComponent::UpdateVisorSunGlint()
 {
-	AAstrosolCharacter* OwnerCharacter = Character();
-	if (!OwnerCharacter)
+	if (!VisorGlassMaterial)
 	{
 		return;
 	}
-	if (UAstrosolFlashlightComponent* Flashlight = OwnerCharacter->GetFlashlight())
+	if (!Sky.IsValid())
 	{
-		Flashlight->AttachToHelmet();
-	}
-}
-
-void UAstrosolSuitComponent::ApplyAnimState()
-{
-	if (!BodyMesh)
-	{
-		return;
-	}
-
-	UAstrosolSuitAnimInstance* Anim = Cast<UAstrosolSuitAnimInstance>(BodyMesh->GetAnimInstance());
-	if (!Anim)
-	{
-		BodyMesh->SetAnimInstanceClass(UAstrosolSuitAnimInstance::StaticClass());
-		Anim = Cast<UAstrosolSuitAnimInstance>(BodyMesh->GetAnimInstance());
-	}
-	if (!Anim)
-	{
-		LogMissing(TEXT("AstrosolSuit anim"), TEXT("Suit anim instance is missing, so the worn suit cannot play clips"));
-		return;
-	}
-
-	AAstrosolCharacter* OwnerCharacter = Character();
-	const UAstrosolInventoryComponent* Inventory = OwnerCharacter ? OwnerCharacter->GetInventory() : nullptr;
-	const bool bHold = Inventory && Inventory->HasConverterEquipped() && !bVisorBusy;
-	const float LiveYaw = OwnerCharacter ? OwnerCharacter->GetActorRotation().Yaw : HelmetYaw;
-	const float YawLag = FMath::FindDeltaAngleDegrees(LiveYaw, HelmetYaw);
-
-	Anim->SetBodyClip(CurrentBodyClip, BodyTime, bCurrentBodyLoop);
-	Anim->SetHoldTool(bHold, HoldToolClip);
-
-	UAnimSequence* VisorClip = nullptr;
-	float OverlayTime = 0.0f;
-	bool bOverlay = false;
-	if (bVisorBusy)
-	{
-		VisorClip = bVisorDown ? VisorDownClip : VisorUpClip;
-		OverlayTime = VisorTime;
-		bOverlay = VisorClip != nullptr;
-	}
-	else if (bVisorDown)
-	{
-		VisorClip = VisorDownClip;
-		OverlayTime = ClipLength(VisorDownClip);
-		bOverlay = VisorClip != nullptr;
-	}
-	else
-	{
-		VisorClip = VisorUpClip;
-		OverlayTime = ClipLength(VisorUpClip);
-		bOverlay = VisorClip != nullptr;
-	}
-	Anim->SetVisorOverlay(VisorClip, OverlayTime, bOverlay, bVisorBusy);
-	Anim->SetHelmetLook(YawLag, HelmetPitch, IsFallDamagePlaying());
-	// First pose this frame stays on hold_tool. Mining publishes the crosshair
-	// after this pose, then ApplyConverterArmAim turns the right arm.
-	Anim->ResetConverterArmAim();
-}
-
-void UAstrosolSuitComponent::RefreshSuitPose()
-{
-	if (!BodyMesh)
-	{
-		return;
-	}
-
-	// Suit pose is applied in PostPhysics. Mesh animation normally evaluates in
-	// PrePhysics, so this refresh makes the live sockets match this frame.
-	BodyMesh->TickAnimation(0.0f, false);
-	BodyMesh->RefreshBoneTransforms();
-}
-
-void UAstrosolSuitComponent::ApplyConverterArmAim(
-	float DeltaTime,
-	const FVector& AimPoint,
-	const FVector& MuzzleLocal,
-	bool bAimValid)
-{
-	if (!BodyMesh)
-	{
-		return;
-	}
-
-	UAstrosolSuitAnimInstance* Anim = Cast<UAstrosolSuitAnimInstance>(BodyMesh->GetAnimInstance());
-	if (!Anim)
-	{
-		LogMissing(TEXT("AstrosolSuit converter aim anim"), TEXT("Suit anim instance is missing, so the right arm cannot aim at the crosshair"));
-		return;
-	}
-
-	AAstrosolCharacter* OwnerCharacter = Character();
-	const UAstrosolInventoryComponent* Inventory = OwnerCharacter ? OwnerCharacter->GetInventory() : nullptr;
-	const bool bHold = Inventory && Inventory->HasConverterEquipped();
-	const bool bAim = bAimValid && bHold && !bVisorBusy && bReady;
-	if (bAim)
-	{
-		Anim->SetConverterArmAim(true, AimPoint, MuzzleLocal, DeltaTime);
-	}
-	else
-	{
-		Anim->ResetConverterArmAim();
-	}
-
-	// hold_tool is already on the skeleton from this frame's first pose. Aim
-	// after that, then refresh so ToolSocket_R and the live muzzle match.
-	RefreshSuitPose();
-	for (USkeletalMeshComponent* Mesh : WornMeshes)
-	{
-		if (Mesh && Mesh->LeaderPoseComponent.Get() == BodyMesh)
+		for (TActorIterator<AAstrosolSkyRig> It(GetWorld()); It; ++It)
 		{
-			Mesh->UpdateFollowerComponent();
+			Sky = *It;
+			break;
 		}
 	}
-	for (USkeletalMeshComponent* Leak : LeakMeshes)
+	const AAstrosolSkyRig* Rig = Sky.Get();
+	const FVector Sun = Rig ? Rig->GetSunDirection().GetSafeNormal() : FVector::ZeroVector;
+	if (Sun.IsNearlyZero())
 	{
-		if (Leak && Leak->LeaderPoseComponent.Get() == BodyMesh)
+		VisorGlassMaterial->SetScalarParameterValue(TEXT("GlintAmount"), 0.0f);
+		if (!bLoggedMissingSky)
 		{
-			Leak->UpdateFollowerComponent();
+			bLoggedMissingSky = true;
+			AstrosolLogFailure(TEXT("AstrosolSuit visor glint"), TEXT("UAstrosolSuitComponent::UpdateVisorSunGlint"), TEXT("The sky rig or sun direction is missing, so the visor sun glint stays off"));
 		}
-	}
-}
-
-void UAstrosolSuitComponent::DumpStandingHoldIfNeeded()
-{
-	if (bLoggedStandingHoldDump || !BodyMesh)
-	{
 		return;
 	}
-
-	AAstrosolCharacter* OwnerCharacter = Character();
-	const UAstrosolInventoryComponent* Inventory = OwnerCharacter ? OwnerCharacter->GetInventory() : nullptr;
-	if (!OwnerCharacter || !Inventory || !Inventory->HasConverterEquipped())
-	{
-		return;
-	}
-
-	const UCharacterMovementComponent* Move = OwnerCharacter->GetCharacterMovement();
-	if (!Move || !Move->IsMovingOnGround())
-	{
-		return;
-	}
-
-	const FVector LocalVel = OwnerCharacter->GetActorTransform().InverseTransformVectorNoScale(OwnerCharacter->GetVelocity());
-	const float Horizontal = FVector(LocalVel.X, LocalVel.Y, 0.0f).Size();
-	if (Horizontal > AstrosolSuit::MoveEps)
-	{
-		return;
-	}
-
-	bLoggedStandingHoldDump = true;
-
-	const FTransform HandXform = BodyMesh->GetBoneTransform(TEXT("Hand_R"), RTS_World);
-	const FVector HandLoc = HandXform.GetLocation();
-	const FVector HandFwd = HandXform.GetUnitAxis(EAxis::X);
-	FTransform SocketXform = FTransform::Identity;
-	const bool bHaveSocket = GetSocketTransform(AstrosolSuit::ToolSocket, SocketXform);
-	USkeletalMeshComponent* SuitArmR = FindWornMesh(TEXT("SuitArmR"));
-	const USkeletalMeshComponent* Leader = SuitArmR ? Cast<USkeletalMeshComponent>(SuitArmR->LeaderPoseComponent.Get()) : nullptr;
-	const FTransform ArmHandXform = SuitArmR ? SuitArmR->GetBoneTransform(TEXT("Hand_R"), RTS_World) : FTransform::Identity;
-	const bool bArmMatches = SuitArmR
-		&& Leader == BodyMesh
-		&& ArmHandXform.GetLocation().Equals(HandLoc, 0.5f);
-
-	const FString ClipName = CurrentBodyClip ? CurrentBodyClip->GetName() : TEXT("none");
-	AstrosolLogFailure(
-		TEXT("AstrosolSuit standing hold dump"),
-		TEXT("UAstrosolSuitComponent::DumpStandingHoldIfNeeded"),
-		FString::Printf(
-			TEXT("clip=%s holdClip=%s Hand_R loc=(%.1f,%.1f,%.1f) fwd=(%.2f,%.2f,%.2f) ToolSocket_R have=%d loc=(%.1f,%.1f,%.1f) x=(%.2f,%.2f,%.2f) y=(%.2f,%.2f,%.2f) z=(%.2f,%.2f,%.2f) SuitArmR leader=%s visibleArmMatches=%d"),
-			*ClipName,
-			HoldToolClip ? *HoldToolClip->GetName() : TEXT("missing"),
-			HandLoc.X, HandLoc.Y, HandLoc.Z,
-			HandFwd.X, HandFwd.Y, HandFwd.Z,
-			bHaveSocket ? 1 : 0,
-			SocketXform.GetLocation().X, SocketXform.GetLocation().Y, SocketXform.GetLocation().Z,
-			SocketXform.GetUnitAxis(EAxis::X).X, SocketXform.GetUnitAxis(EAxis::X).Y, SocketXform.GetUnitAxis(EAxis::X).Z,
-			SocketXform.GetUnitAxis(EAxis::Y).X, SocketXform.GetUnitAxis(EAxis::Y).Y, SocketXform.GetUnitAxis(EAxis::Y).Z,
-			SocketXform.GetUnitAxis(EAxis::Z).X, SocketXform.GetUnitAxis(EAxis::Z).Y, SocketXform.GetUnitAxis(EAxis::Z).Z,
-			Leader ? *Leader->GetName() : TEXT("none"),
-			bArmMatches ? 1 : 0));
-
-	if (!HoldToolClip || CurrentBodyClip != HoldToolClip)
-	{
-		if (!bLoggedHoldPlaybackFail)
-		{
-			bLoggedHoldPlaybackFail = true;
-			LogMissing(
-				TEXT("AstrosolSuit hold playback"),
-				FString::Printf(
-					TEXT("Standing converter hold is playing %s instead of hold_tool"),
-					*ClipName));
-		}
-	}
-	if (!bHaveSocket)
-	{
-		LogMissing(TEXT("AstrosolSuit hold socket"), TEXT("ToolSocket_R is missing during standing converter hold"));
-	}
-	if (!SuitArmR || Leader != BodyMesh || !bArmMatches)
-	{
-		if (!bLoggedHoldArmMismatch)
-		{
-			bLoggedHoldArmMismatch = true;
-			LogMissing(
-				TEXT("AstrosolSuit hold arm"),
-				FString::Printf(
-					TEXT("Visible SuitArmR does not match SuitBody during standing hold (leader=%s match=%d)"),
-					Leader ? *Leader->GetName() : TEXT("none"),
-					bArmMatches ? 1 : 0));
-		}
-	}
+	const UCameraComponent* Camera = Character()->GetFirstPersonCamera();
+	const bool bFacing = Camera && FVector::DotProduct(Camera->GetForwardVector(), Sun) > 0.0;
+	const float Glint = bFacing ? Rig->GetSunLampFraction() * Rig->GetSunCoverFactor() * Rig->GetSunVisibleFraction() : 0.0f;
+	VisorGlassMaterial->SetVectorParameterValue(TEXT("SunDirection"), FLinearColor(Sun.X, Sun.Y, Sun.Z, 0.0f));
+	VisorGlassMaterial->SetScalarParameterValue(TEXT("GlintAmount"), Glint);
 }
 
 void UAstrosolSuitComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -1270,15 +1046,13 @@ void UAstrosolSuitComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	{
 		return;
 	}
-
-	AdoptHardLandLook();
-	UpdateLocomotion(DeltaTime);
+	UpdateBody(DeltaTime);
+	UpdateLook(DeltaTime);
+	UpdateWrist(DeltaTime);
 	UpdateVisor(DeltaTime);
+	UpdateHold(DeltaTime);
 	UpdateIntegrityView();
-	UpdateHelmetLag(DeltaTime);
-	ApplyAnimState();
-	RefreshSuitPose();
-	DumpStandingHoldIfNeeded();
+	ApplyPose();
 	FollowCamera();
-	MountHelmetLamp();
+	UpdateVisorSunGlint();
 }

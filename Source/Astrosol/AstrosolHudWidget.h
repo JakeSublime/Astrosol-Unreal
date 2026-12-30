@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "AstrosolItemTypes.h"
+#include "AstrosolWristDisplay.h"
 #include "AstrosolHudWidget.generated.h"
 
 class AAstrosolCharacter;
@@ -9,7 +11,6 @@ class UBorder;
 class UImage;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
-class UProgressBar;
 class UTextBlock;
 class UTexture2D;
 class UWidget;
@@ -22,14 +23,21 @@ class ASTROSOL_API UAstrosolHudWidget : public UUserWidget
 public:
 	void SetOwnerCharacter(AAstrosolCharacter* InCharacter);
 	void RefreshHud();
-	void ApplySunGlare(const FVector2D& SunUV, float Strength, float Aspect);
+	void ApplySunGlare(const FVector2D& SunUV, float Strength, float Aspect, float Look, float Size, float Peak, float RayLength, float Shade);
 	void HideSunGlare();
+	void SetBuriedBoulderHint(bool bShow, float Uncovered, float UncoveredNeeded);
+	/** Interaction prompt below the crosshair. Empty text hides it. */
+	void SetInteractPrompt(const FString& Text);
+	/** Jump jet gauge under the crosshair. Stamina is 0 to 1 and Hydrogen is 0 to 100. */
+	void SetJumpJetGauge(bool bShow, float Stamina, bool bLockedOut, float Hydrogen);
+	int32 HotbarIndexAtScreenPosition(const FVector2D& ScreenPosition) const;
+	/** The stack on the cursor. It draws here so it stays above the hotbar. */
+	void SetHeldStack(EAstrosolItemId Id, int32 Count, float Size, float Opacity);
+	void MoveHeldStack(const FVector2D& ScreenPosition);
 
 protected:
 	virtual void NativeConstruct() override;
-	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
-	virtual bool NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
-	virtual bool NativeOnDragOver(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
+	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override;
 
 private:
 	UPROPERTY()
@@ -37,9 +45,6 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> FpsText;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> ClockText;
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> VersionText;
@@ -59,31 +64,16 @@ private:
 	TObjectPtr<UWidget> CrosshairRoot;
 
 	UPROPERTY()
-	TArray<TObjectPtr<UProgressBar>> StatBars;
+	TObjectPtr<UTextBlock> BuriedBoulderText;
 
 	UPROPERTY()
-	TArray<TObjectPtr<UTextBlock>> StatValues;
+	TObjectPtr<UTextBlock> InteractPromptText;
 
 	UPROPERTY()
-	TArray<TObjectPtr<UTextBlock>> StatArrows;
+	TObjectPtr<UImage> WarningIcon;
 
 	UPROPERTY()
-	TObjectPtr<UTextBlock> ExposureText;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> CoreText;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> AltText;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> ExposureArrow;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> CoreArrow;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> AltArrow;
+	TObjectPtr<UTexture2D> WarningTexture;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UBorder>> HotbarBorders;
@@ -97,13 +87,26 @@ private:
 	UPROPERTY()
 	TArray<TObjectPtr<UTextBlock>> HotbarCounts;
 
+	UPROPERTY()
+	TObjectPtr<UWidget> HeldRoot;
+
+	UPROPERTY()
+	TObjectPtr<UImage> HeldIcon;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> HeldCount;
+
 	bool bBuilt = false;
-	bool bHavePrevious = false;
-	float PreviousStats[10] = {};
+	FAstrosolVitalLimits Limits;
+	EAstrosolAlert ShownAlert = EAstrosolAlert::None;
+
+	bool bJumpJetGaugeShown = false;
+	float JumpJetStamina = 1.0f;
+	bool bJumpJetLockedOut = false;
+	float JumpJetHydrogen = 100.0f;
 
 	void BuildHud();
 	UTextBlock* MakeLabel(const FString& Text, const FLinearColor& Color, int32 Size);
-	void SetArrow(UTextBlock* Arrow, float Current, float Previous, float Deadband);
-	int32 HotbarIndexAtScreenPosition(const FVector2D& ScreenPosition) const;
-	void RefreshHotbarAssignUi();
+	void PlaceInteractPrompt();
+	bool CrosshairIsHidden() const;
 };

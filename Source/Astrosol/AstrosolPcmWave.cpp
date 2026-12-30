@@ -35,6 +35,61 @@ void UAstrosolPcmWave::InitPcm(const TArray<uint8>& InPcm, int32 InNumChannels, 
 	}
 }
 
+void UAstrosolPcmWave::AddLoopGap(float GapShare)
+{
+	const int32 Channels = FMath::Max(NumChannels, 1);
+	const int32 BytesPerFrame = Channels * static_cast<int32>(sizeof(int16));
+	const int32 NumFrames = Pcm.Num() / BytesPerFrame;
+	const int16* Samples = reinterpret_cast<const int16*>(Pcm.GetData());
+
+	int32 Peak = 0;
+	for (int32 Index = 0; Index < NumFrames * Channels; ++Index)
+	{
+		Peak = FMath::Max(Peak, FMath::Abs(static_cast<int32>(Samples[Index])));
+	}
+	if (Peak == 0)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard pcm wave"),
+			TEXT("UAstrosolPcmWave::AddLoopGap"),
+			TEXT("The clip is silent, so no gap was added"));
+		return;
+	}
+
+	// Anything 40 dB under the peak counts as silence.
+	const int32 Floor = FMath::Max(Peak / 100, 1);
+	auto IsAudible = [&](int32 Frame)
+	{
+		for (int32 Channel = 0; Channel < Channels; ++Channel)
+		{
+			if (FMath::Abs(static_cast<int32>(Samples[Frame * Channels + Channel])) >= Floor)
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	int32 First = 0;
+	while (First < NumFrames - 1 && !IsAudible(First))
+	{
+		++First;
+	}
+	int32 Last = NumFrames - 1;
+	while (Last > First && !IsAudible(Last))
+	{
+		--Last;
+	}
+
+	const int32 SoundFrames = Last - First + 1;
+	const int32 GapFrames = FMath::Max(FMath::RoundToInt(SoundFrames * FMath::Max(GapShare, 0.0f)), 0);
+	TArray<uint8> Gapped;
+	Gapped.SetNumZeroed((SoundFrames + GapFrames) * BytesPerFrame);
+	FMemory::Memcpy(Gapped.GetData(), Pcm.GetData() + First * BytesPerFrame, SoundFrames * BytesPerFrame);
+	Pcm = MoveTemp(Gapped);
+	CursorBytes.Set(0);
+	SetNumFrames(static_cast<uint32>(SoundFrames + GapFrames));
+}
+
 void UAstrosolPcmWave::RestartPlayback()
 {
 	CursorBytes.Set(0);

@@ -17,6 +17,7 @@ Build/
 
 # Local plugins and downloaded source files. Rebuild notes live in DEPENDENCIES.md.
 addons/
+Plugins/
 
 # Builds
 builds/

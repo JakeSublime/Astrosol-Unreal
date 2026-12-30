@@ -16,12 +16,13 @@ enum class EAstrosolSlotKind : uint8
 {
 	Backpack,
 	Equipment,
-	Hotbar
+	Hotbar,
+	Container
 };
 
 /**
- * One inventory, equipment, or hotbar cell. Left drag moves a stack.
- * Right-click on a usable backpack stack opens the action menu.
+ * One inventory, container, or equipment cell. It reports hover to its owner,
+ * and the owner handles clicks so one place decides what happens to stacks.
  */
 UCLASS()
 class ASTROSOL_API UAstrosolItemSlotWidget : public UUserWidget
@@ -35,16 +36,9 @@ public:
 	EAstrosolSlotKind GetSlotKind() const { return SlotKind; }
 	int32 GetSlotIndex() const { return SlotIndex; }
 	EAstrosolItemId GetItemId() const { return ItemId; }
-	void SetDragIconHidden(bool bHidden);
 
 protected:
 	virtual void NativeConstruct() override;
-	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
-	virtual FReply NativeOnMouseButtonUp(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
-	virtual void NativeOnDragDetected(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent, UDragDropOperation*& OutOperation) override;
-	virtual bool NativeOnDrop(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
-	virtual bool NativeOnDragOver(const FGeometry& InGeometry, const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
-	virtual void NativeOnDragCancelled(const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation) override;
 	virtual void NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 	virtual void NativeOnMouseLeave(const FPointerEvent& InMouseEvent) override;
 
@@ -67,8 +61,6 @@ private:
 	float CellSize = 88.0f;
 	float IconSize = 72.0f;
 	bool bBuilt = false;
-	bool bDragIconHidden = false;
-	bool bClickPending = false;
 
 	void BuildSlot();
 };

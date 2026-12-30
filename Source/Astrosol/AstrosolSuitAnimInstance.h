@@ -6,12 +6,58 @@
 #include "AstrosolSuitAnimInstance.generated.h"
 
 class UAnimSequence;
+class UBlendSpace;
 
-/**
- * Plays one suit clip, overlays hold and visor bones, nods the lagged helmet,
- * then aims Shoulder_R and UpperArm_R at the crosshair. The suit component owns
- * clip choice, visor time, helmet lag, and the live converter aim point.
- */
+/** One body pose: a clip, or the locomotion blend space when Clip is null. */
+struct FAstrosolSuitBodyPose
+{
+	const UAnimSequence* Clip = nullptr;
+	float Time = 0.0f;
+};
+
+/** Everything the suit component decides for one pose. */
+struct FAstrosolSuitPoseState
+{
+	const UBlendSpace* Locomotion = nullptr;
+	const UBlendSpace* WristLocomotion = nullptr;
+	/** X is right speed and Y is forward speed, in blend space units. */
+	FVector2D Move = FVector2D::ZeroVector;
+	/** Position in the stride, 0 to 1. Shared by every jog clip. */
+	float StridePhase = 0.0f;
+	float IdleTime = 0.0f;
+	float WristHoldTime = 0.0f;
+
+	FAstrosolSuitBodyPose Body;
+	FAstrosolSuitBodyPose PreviousBody;
+	/** 1 shows only Body. */
+	float BodyBlend = 1.0f;
+
+	const UAnimSequence* HoldClip = nullptr;
+	float HoldWeight = 0.0f;
+	/** Aim target in mesh space. */
+	FVector AimTarget = FVector::ZeroVector;
+	/** Where the converter's beam starts, in the space of ToolSocket_R. */
+	FVector AimMuzzle = FVector(14.1, 0.0, 5.8);
+	float AimWeight = 0.0f;
+
+	const UAnimSequence* WristClip = nullptr;
+	float WristTime = 0.0f;
+	float WristWeight = 0.0f;
+	/** 1 takes the left arm from the wrist blend space while on the ground. */
+	float WristMoveWeight = 0.0f;
+
+	const UAnimSequence* VisorClip = nullptr;
+	float VisorTime = 0.0f;
+	float VisorWeight = 0.0f;
+
+	/** Look relative to the body, in degrees. */
+	float LookPitch = 0.0f;
+	float HelmetPitch = 0.0f;
+	float HelmetYaw = 0.0f;
+	/** 1 turns the helmet with look. 0 leaves it on the clip. */
+	float LookWeight = 1.0f;
+};
+
 USTRUCT()
 struct FAstrosolSuitAnimProxy : public FAnimInstanceProxy
 {
@@ -26,81 +72,25 @@ struct FAstrosolSuitAnimProxy : public FAnimInstanceProxy
 	virtual void PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds) override;
 	virtual bool Evaluate(FPoseContext& Output) override;
 
-	UAnimSequence* BodySequence = nullptr;
-	UAnimSequence* HoldSequence = nullptr;
-	UAnimSequence* VisorSequence = nullptr;
-	float BodyTime = 0.0f;
-	float VisorTime = 0.0f;
-	bool bHoldTool = false;
-	bool bVisorOverlay = false;
-	bool bVisorBusy = false;
-	bool bFallDamagePlaying = false;
-	float HelmetYawLagDeg = 0.0f;
-	float HelmetPitchDeg = 0.0f;
-	bool bConverterArmAim = false;
-	bool bResetConverterAim = false;
-	FVector ConverterAimPoint = FVector::ZeroVector;
-	FVector ConverterMuzzleLocal = FVector::ZeroVector;
-	float ConverterAimDelta = 0.0f;
-	FTransform MeshWorld = FTransform::Identity;
-	FVector AimYawUp = FVector::UpVector;
-	FVector AimBodyForward = FVector::ForwardVector;
-	FVector AimLookForward = FVector::ForwardVector;
-	FName ToolSocketBone = NAME_None;
-	FTransform ToolSocketLocal = FTransform::Identity;
-	bool bHaveToolSocket = false;
-	float ShoulderAimYaw = 0.0f;
-	float ShoulderAimPitch = 0.0f;
-	float UpperAimYaw = 0.0f;
-	float UpperAimPitch = 0.0f;
-	bool bConverterAimLive = false;
-	bool bLoggedMissingNeck = false;
-	bool bLoggedMissingHead = false;
-	bool bLoggedMissingHoldRest = false;
-	bool bLoggedDegeneratePitchAxis = false;
-	bool bLoggedMissingAimBones = false;
-	bool bLoggedMissingAimSocket = false;
-	bool bLoggedAimForward = false;
-	bool bLoggedAimAxis = false;
-	bool bLoggedAimYawHoriz = false;
-	bool bLoggedAimYawFlip = false;
-	bool bLoggedAimYawJump = false;
-	bool bLoggedAimRightSide = false;
-	bool bLoggedAimPitchAxis = false;
-	bool bLoggedAimHoldUp = false;
-	bool bLoggedAimBoneBasis = false;
+private:
+	FAstrosolSuitPoseState State;
+	FName ToolBone = NAME_None;
+	FTransform ToolLocal = FTransform::Identity;
+	bool bLoggedMissingBones = false;
+	bool bLoggedEmptyBlend = false;
+
+	void SampleBody(const FAstrosolSuitBodyPose& Body, FPoseContext& Output);
+	void SampleBlendSpace(const UBlendSpace* Space, float CenterTime, FPoseContext& Output);
 };
 
+/** Builds the suit pose from the state the suit component sets each frame. */
 UCLASS()
 class ASTROSOL_API UAstrosolSuitAnimInstance : public UAnimInstance
 {
 	GENERATED_BODY()
 
 public:
-	void SetBodyClip(UAnimSequence* Sequence, float Time, bool bLooping);
-	void SetHoldTool(bool bHold, UAnimSequence* HoldSequence);
-	void SetVisorOverlay(UAnimSequence* Sequence, float Time, bool bActive, bool bBusy);
-	void SetHelmetLook(float YawLagDeg, float PitchDeg, bool bFallDamagePlaying);
-	void SetConverterArmAim(bool bAim, const FVector& AimPoint, const FVector& MuzzleLocal, float DeltaTime);
-	void ResetConverterArmAim();
-
-	UAnimSequence* BodySequence = nullptr;
-	UAnimSequence* HoldSequence = nullptr;
-	UAnimSequence* VisorSequence = nullptr;
-	float BodyTime = 0.0f;
-	float VisorTime = 0.0f;
-	bool bBodyLooping = true;
-	bool bHoldTool = false;
-	bool bVisorOverlay = false;
-	bool bVisorBusy = false;
-	bool bFallDamagePlaying = false;
-	float HelmetYawLagDeg = 0.0f;
-	float HelmetPitchDeg = 0.0f;
-	bool bConverterArmAim = false;
-	bool bResetConverterAim = false;
-	FVector ConverterAimPoint = FVector::ZeroVector;
-	FVector ConverterMuzzleLocal = FVector::ZeroVector;
-	float ConverterAimDelta = 0.0f;
+	FAstrosolSuitPoseState State;
 
 protected:
 	virtual void NativeInitializeAnimation() override;

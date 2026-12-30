@@ -35,4 +35,20 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
 	float SuitRadiationResistance = 0.0f;
+
+	/** Seconds of jump jet burn in a full stamina bar. 0 means the suit has no jet. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	float JetBurnSeconds = 0.0f;
+
+	/** Upward push of the jump jet in m/s2, before gravity takes its share. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	float JetThrust = 0.0f;
+
+	/** Fastest climb the jump jet pushes to, in m/s. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	float JetMaxClimbSpeed = 0.0f;
+
+	/** Seconds of burn the hydrogen tank holds. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	float HydrogenTankSeconds = 0.0f;
 };

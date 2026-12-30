@@ -42,8 +42,5 @@
 			"Name": "PythonScriptPlugin",
 			"Enabled": true
 		}
-	],
-	"AdditionalPluginDirectories": [
-		"addons"
 	]
 }

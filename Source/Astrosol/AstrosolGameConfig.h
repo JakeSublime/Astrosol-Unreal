@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "InputCoreTypes.h"
 
-/** Reads Config/*.cfg for play numbers, world seed, and remappable binds. */
+/** Reads Config/*.cfg for play numbers, world seed, ores, and remappable binds. */
 namespace AstrosolGameConfig
 {
 	/** Load every Config/*.cfg file and roll a seed when world_seed is 0. Call once at game load. */

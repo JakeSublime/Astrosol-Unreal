@@ -80,6 +80,7 @@ namespace AstrosolDevFlags
 		case EAstrosolDevStat::Oxygen: return TEXT("oxygen");
 		case EAstrosolDevStat::SuitEnergy: return TEXT("suit_energy");
 		case EAstrosolDevStat::SuitIntegrity: return TEXT("suit_integrity");
+		case EAstrosolDevStat::Hydrogen: return TEXT("hydrogen");
 		case EAstrosolDevStat::Temperature: return TEXT("temperature");
 		case EAstrosolDevStat::Radiation: return TEXT("radiation");
 		default: return TEXT("");
@@ -96,6 +97,7 @@ namespace AstrosolDevFlags
 		case EAstrosolDevStat::Oxygen: return TEXT("Oxygen");
 		case EAstrosolDevStat::SuitEnergy: return TEXT("Suit energy");
 		case EAstrosolDevStat::SuitIntegrity: return TEXT("Suit integrity");
+		case EAstrosolDevStat::Hydrogen: return TEXT("Hydrogen");
 		case EAstrosolDevStat::Temperature: return TEXT("Temperature");
 		case EAstrosolDevStat::Radiation: return TEXT("Radiation");
 		default: return TEXT("");

@@ -148,6 +148,10 @@ namespace AstrosolContentRegistryPrivate
 		Piece->ConverterMultiplier = static_cast<float>(JsonNumber(Object, TEXT("converter_multiplier"), 1.0));
 		Piece->SuitInsulation = static_cast<float>(JsonNumber(Object, TEXT("suit_thermal_insulation")));
 		Piece->SuitRadiationResistance = static_cast<float>(JsonNumber(Object, TEXT("suit_radiation_resistance")));
+		Piece->JetBurnSeconds = static_cast<float>(JsonNumber(Object, TEXT("jet_burn_seconds")));
+		Piece->JetThrust = static_cast<float>(JsonNumber(Object, TEXT("jet_thrust")));
+		Piece->JetMaxClimbSpeed = static_cast<float>(JsonNumber(Object, TEXT("jet_max_climb_speed")));
+		Piece->HydrogenTankSeconds = static_cast<float>(JsonNumber(Object, TEXT("hydrogen_tank_seconds")));
 		return Piece;
 	}
 
@@ -443,7 +447,7 @@ void UAstrosolContentRegistry::LoadAll()
 
 void UAstrosolContentRegistry::CacheUiStrings()
 {
-	const int32 Count = static_cast<int32>(EAstrosolItemId::Electrolyte) + 1;
+	const int32 Count = static_cast<int32>(EAstrosolItemId::Rock) + 1;
 	DisplayNames.SetNum(Count);
 	Blurbs.SetNum(Count);
 	Pictures.SetNum(Count);
@@ -564,6 +568,29 @@ FName UAstrosolContentRegistry::KeyForItemId(EAstrosolItemId Id) const
 	case EAstrosolItemId::IronIngot: return FName(TEXT("astrosol:iron_ingot"));
 	case EAstrosolItemId::AluminumIngot: return FName(TEXT("astrosol:aluminum_ingot"));
 	case EAstrosolItemId::Electrolyte: return FName(TEXT("astrosol:electrolyte"));
+	case EAstrosolItemId::Gabbro: return FName(TEXT("astrosol:gabbro"));
+	case EAstrosolItemId::Peridotite: return FName(TEXT("astrosol:peridotite"));
+	case EAstrosolItemId::Bedrock: return FName(TEXT("astrosol:bedrock"));
+	case EAstrosolItemId::Ilmenite: return FName(TEXT("astrosol:ilmenite"));
+	case EAstrosolItemId::Breccia: return FName(TEXT("astrosol:breccia"));
+	case EAstrosolItemId::DarkBasalt: return FName(TEXT("astrosol:dark_basalt"));
+	case EAstrosolItemId::Norite: return FName(TEXT("astrosol:norite"));
+	case EAstrosolItemId::Pyroxenite: return FName(TEXT("astrosol:pyroxenite"));
+	case EAstrosolItemId::HotPeridotite: return FName(TEXT("astrosol:hot_peridotite"));
+	case EAstrosolItemId::Cristobalite: return FName(TEXT("astrosol:cristobalite"));
+	case EAstrosolItemId::NativeIron: return FName(TEXT("astrosol:native_iron"));
+	case EAstrosolItemId::NativeCopper: return FName(TEXT("astrosol:native_copper"));
+	case EAstrosolItemId::Anorthite: return FName(TEXT("astrosol:anorthite"));
+	case EAstrosolItemId::Troilite: return FName(TEXT("astrosol:troilite"));
+	case EAstrosolItemId::Taenite: return FName(TEXT("astrosol:taenite"));
+	case EAstrosolItemId::Chromite: return FName(TEXT("astrosol:chromite"));
+	case EAstrosolItemId::Thorite: return FName(TEXT("astrosol:thorite"));
+	case EAstrosolItemId::Merrillite: return FName(TEXT("astrosol:merrillite"));
+	case EAstrosolItemId::Olivine: return FName(TEXT("astrosol:olivine"));
+	case EAstrosolItemId::Diamond: return FName(TEXT("astrosol:diamond"));
+	case EAstrosolItemId::Zircon: return FName(TEXT("astrosol:zircon"));
+	case EAstrosolItemId::Wolframite: return FName(TEXT("astrosol:wolframite"));
+	case EAstrosolItemId::Rock: return FName(TEXT("astrosol:rock"));
 	default: return NAME_None;
 	}
 }
@@ -592,6 +619,29 @@ EAstrosolItemId UAstrosolContentRegistry::ItemIdForKey(FName PieceKey) const
 	if (KeyString == TEXT("astrosol:iron_ingot")) return EAstrosolItemId::IronIngot;
 	if (KeyString == TEXT("astrosol:aluminum_ingot")) return EAstrosolItemId::AluminumIngot;
 	if (KeyString == TEXT("astrosol:electrolyte")) return EAstrosolItemId::Electrolyte;
+	if (KeyString == TEXT("astrosol:gabbro")) return EAstrosolItemId::Gabbro;
+	if (KeyString == TEXT("astrosol:peridotite")) return EAstrosolItemId::Peridotite;
+	if (KeyString == TEXT("astrosol:bedrock")) return EAstrosolItemId::Bedrock;
+	if (KeyString == TEXT("astrosol:ilmenite")) return EAstrosolItemId::Ilmenite;
+	if (KeyString == TEXT("astrosol:breccia")) return EAstrosolItemId::Breccia;
+	if (KeyString == TEXT("astrosol:dark_basalt")) return EAstrosolItemId::DarkBasalt;
+	if (KeyString == TEXT("astrosol:norite")) return EAstrosolItemId::Norite;
+	if (KeyString == TEXT("astrosol:pyroxenite")) return EAstrosolItemId::Pyroxenite;
+	if (KeyString == TEXT("astrosol:hot_peridotite")) return EAstrosolItemId::HotPeridotite;
+	if (KeyString == TEXT("astrosol:cristobalite")) return EAstrosolItemId::Cristobalite;
+	if (KeyString == TEXT("astrosol:native_iron")) return EAstrosolItemId::NativeIron;
+	if (KeyString == TEXT("astrosol:native_copper")) return EAstrosolItemId::NativeCopper;
+	if (KeyString == TEXT("astrosol:anorthite")) return EAstrosolItemId::Anorthite;
+	if (KeyString == TEXT("astrosol:troilite")) return EAstrosolItemId::Troilite;
+	if (KeyString == TEXT("astrosol:taenite")) return EAstrosolItemId::Taenite;
+	if (KeyString == TEXT("astrosol:chromite")) return EAstrosolItemId::Chromite;
+	if (KeyString == TEXT("astrosol:thorite")) return EAstrosolItemId::Thorite;
+	if (KeyString == TEXT("astrosol:merrillite")) return EAstrosolItemId::Merrillite;
+	if (KeyString == TEXT("astrosol:olivine")) return EAstrosolItemId::Olivine;
+	if (KeyString == TEXT("astrosol:diamond")) return EAstrosolItemId::Diamond;
+	if (KeyString == TEXT("astrosol:zircon")) return EAstrosolItemId::Zircon;
+	if (KeyString == TEXT("astrosol:wolframite")) return EAstrosolItemId::Wolframite;
+	if (KeyString == TEXT("astrosol:rock")) return EAstrosolItemId::Rock;
 	return EAstrosolItemId::None;
 }
 

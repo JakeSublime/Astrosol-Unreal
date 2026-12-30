@@ -19,15 +19,19 @@ namespace AstrosolFlashlight
 	// Unreal camera space is centimeters: X forward, Y right, Z up.
 	const FVector LampOffsetCm(8.0f, 28.0f, 22.0f);
 	const FLinearColor LampColor(0.95f, 0.97f, 1.0f, 1.0f);
-	// Play energy stays 1.84. Unreal unitless spots default to 5000, so the lamp
-	// uses that scale. Passing 1.84 through as Unreal intensity left the ground dark.
-	constexpr float LampEnergy = 1.84f;
-	constexpr float LampUnrealDefaultIntensity = 5000.0f;
-	constexpr float LampIntensity = LampEnergy * LampUnrealDefaultIntensity;
+	// The lamp uses the same gentle falloff as the old Godot lamp. With inverse-square
+	// falloff, a beam strong enough at 50 m would burn out every wall up close.
+	// Without it, intensity is in the same lux as the sun, which shines at about 48.
+	constexpr float LampEnergy = 2.5f;
+	constexpr float LampLuxPerEnergy = 10.0f;
 	constexpr float LampConeDeg = 42.0f;
-	constexpr float LampHardReachCm = 4000.0f;
+	constexpr float LampInnerConeShare = 0.6f;
+	constexpr float LampRangeM = 50.0f;
+	constexpr float LampCutoffM = 60.0f;
+	// Share of the beam's strength left at helmet_range.
+	constexpr float LampShareAtRange = 0.3f;
 	constexpr float LampSpecular = 0.25f;
-	const FName CameraSocket(TEXT("CameraSocket"));
+	const FName LampSocket(TEXT("FlashlightSocket"));
 	const FLinearColor InteriorColor(1.0f, 0.12f, 0.10f, 1.0f);
 	constexpr float InteriorIntensity = 120.0f;
 	constexpr float InteriorReachCm = 36.0f;
@@ -103,18 +107,33 @@ void UAstrosolFlashlightComponent::ConfigureLamp()
 	Lamp->SetCastShadows(false);
 	Lamp->SetCastVolumetricShadow(false);
 	const FLinearColor LampColor = AstrosolGameConfig::GetColor(TEXT("helmet_color"), AstrosolFlashlight::LampColor);
-	const float LampEnergy = AstrosolGameConfig::GetFloat(TEXT("helmet_energy"), AstrosolFlashlight::LampEnergy);
-	const float LampConeDeg = AstrosolGameConfig::GetFloat(TEXT("helmet_spot_angle"), AstrosolFlashlight::LampConeDeg);
-	const float LampHardReachCm = AstrosolGameConfig::GetFloat(TEXT("helmet_cutoff"), 40.0f) * 100.0f;
+	const float LampEnergy = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("helmet_energy"), AstrosolFlashlight::LampEnergy), 0.0f);
+	const float LampConeDeg = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("helmet_spot_angle"), AstrosolFlashlight::LampConeDeg), 1.0f, 80.0f);
+	const float CutoffM = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("helmet_cutoff"), AstrosolFlashlight::LampCutoffM), 1.0f);
+	float RangeM = AstrosolGameConfig::GetFloat(TEXT("helmet_range"), AstrosolFlashlight::LampRangeM);
+	if (RangeM <= 0.0f || RangeM >= CutoffM)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolFlashlight range"),
+			TEXT("UAstrosolFlashlightComponent::ConfigureLamp"),
+			FString::Printf(TEXT("helmet_range %.1f must be above 0 and below helmet_cutoff %.1f, so the lamp clamped it"), RangeM, CutoffM));
+		RangeM = FMath::Clamp(RangeM, CutoffM * 0.1f, CutoffM * 0.95f);
+	}
+	// Unreal fades this light by pow(1 - (d / cutoff)^2, exponent). Pick the exponent
+	// that leaves LampShareAtRange of the light at helmet_range.
+	const float RangeShare = FMath::Clamp(RangeM / CutoffM, 0.1f, 0.95f);
+	const float Falloff = FMath::Clamp(
+		FMath::Loge(AstrosolFlashlight::LampShareAtRange) / FMath::Loge(1.0f - RangeShare * RangeShare), 0.25f, 16.0f);
 	Lamp->SetLightColor(LampColor);
 	Lamp->SetIntensityUnits(ELightUnits::Unitless);
-	Lamp->SetIntensity(LampEnergy * AstrosolFlashlight::LampUnrealDefaultIntensity);
-	Lamp->SetInnerConeAngle(LampConeDeg);
+	Lamp->bUseInverseSquaredFalloff = false;
+	Lamp->SetLightFalloffExponent(Falloff);
+	Lamp->SetIntensity(LampEnergy * AstrosolFlashlight::LampLuxPerEnergy);
+	Lamp->SetInnerConeAngle(LampConeDeg * AstrosolFlashlight::LampInnerConeShare);
 	Lamp->SetOuterConeAngle(LampConeDeg);
-	Lamp->SetAttenuationRadius(LampHardReachCm);
+	Lamp->SetAttenuationRadius(CutoffM * 100.0f);
 	Lamp->SetSpecularScale(AstrosolFlashlight::LampSpecular);
 	Lamp->SetUseTemperature(false);
-	Lamp->bUseInverseSquaredFalloff = true;
 	Lamp->IESTexture = nullptr;
 	Lamp->LightFunctionMaterial = nullptr;
 	Lamp->SetLightingChannels(true, false, false);
@@ -225,8 +244,8 @@ void UAstrosolFlashlightComponent::AttachToHelmet()
 
 	AAstrosolCharacter* Character = Cast<AAstrosolCharacter>(GetOwner());
 	UAstrosolSuitComponent* Suit = Character ? Character->GetSuit() : nullptr;
-	USkeletalMeshComponent* SocketMesh = Suit ? Suit->FindSocketMesh(AstrosolFlashlight::CameraSocket) : nullptr;
-	if (!Suit || !Suit->IsReady() || !SocketMesh || !SocketMesh->DoesSocketExist(AstrosolFlashlight::CameraSocket))
+	USkeletalMeshComponent* SocketMesh = Suit ? Suit->FindSocketMesh(AstrosolFlashlight::LampSocket) : nullptr;
+	if (!Suit || !Suit->IsReady() || !SocketMesh || !SocketMesh->DoesSocketExist(AstrosolFlashlight::LampSocket))
 	{
 		if (!bMountedOnHelmet)
 		{
@@ -238,8 +257,8 @@ void UAstrosolFlashlightComponent::AttachToHelmet()
 	Lamp->AttachToComponent(
 		SocketMesh,
 		FAttachmentTransformRules::SnapToTargetNotIncludingScale,
-		AstrosolFlashlight::CameraSocket);
-	Lamp->SetRelativeLocation(AstrosolFlashlight::LampOffsetCm);
+		AstrosolFlashlight::LampSocket);
+	Lamp->SetRelativeLocation(FVector::ZeroVector);
 	Lamp->SetRelativeRotation(FRotator::ZeroRotator);
 	bMountedOnHelmet = true;
 

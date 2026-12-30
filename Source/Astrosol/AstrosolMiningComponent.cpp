@@ -1,10 +1,15 @@
 #include "AstrosolMiningComponent.h"
+#include "AstrosolDropPod.h"
 
 #include "Astrosol.h"
 #include "AstrosolCharacter.h"
+#include "AstrosolConverterBeam.h"
 #include "AstrosolGameConfig.h"
+#include "AstrosolHudWidget.h"
 #include "AstrosolInventoryComponent.h"
 #include "AstrosolMoonGenerator.h"
+#include "AstrosolDustComponent.h"
+#include "AstrosolRockField.h"
 #include "AstrosolSoundBoard.h"
 #include "AstrosolSuitComponent.h"
 #include "AstrosolSurvivalComponent.h"
@@ -17,12 +22,27 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
-#include "Materials/MaterialInstanceDynamic.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformMisc.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 #include "VoxelMaterial.h"
+#include "VoxelRender/IVoxelLODManager.h"
 #include "VoxelTools/Gen/VoxelSphereTools.h"
+#include "VoxelTools/VoxelBlueprintLibrary.h"
 #include "VoxelTools/VoxelDataTools.h"
+#include "VoxelTools/VoxelPaintMaterial.h"
+#include "VoxelTools/VoxelToolHelpers.h"
+#include "VoxelUtilities/VoxelBaseUtilities.h"
+#include "VoxelUtilities/VoxelMaterialUtilities.h"
+#include "VoxelUtilities/VoxelVectorUtilities.h"
+#include "VoxelContainers/VoxelStaticArray.h"
+#include "VoxelData/VoxelData.h"
+#include "VoxelData/VoxelDataLock.h"
+#include "VoxelGenerators/VoxelGeneratorInstance.h"
+#include "VoxelIntBox.h"
+#include "VoxelItemStack.h"
+#include "VoxelValue.h"
 #include "VoxelWorld.h"
 
 namespace AstrosolMining
@@ -52,15 +72,9 @@ namespace AstrosolMining
 		TEXT("/Game/Astrosol/Equipment/MatterConverter/Meshes/SM_Sleeve.SM_Sleeve"),
 		TEXT("/Game/Astrosol/Equipment/MatterConverter/Meshes/SM_TopSpine.SM_TopSpine")
 	};
-	constexpr int32 BeamPulseCount = 6;
-	constexpr float BeamPulseSpeed = 0.42f;
-	constexpr float BeamPulseLengthScale = 0.28f;
-	constexpr float BeamPulseWidthScale = 0.055f;
-	constexpr float BeamGlowRadiusCm = 4.6f / 3.0f;
-	constexpr float BeamCoreRadiusCm = 1.8f / 3.0f;
-	constexpr float EngineCylinderRadiusCm = 50.0f;
-	constexpr float EngineCylinderHeightCm = 100.0f;
-	constexpr float ConverterHeldLengthCm = 32.0f;
+	// Every converter part is modeled in the space of ToolSocket_R, in centimeters:
+	// +X is the muzzle and +Z is up. Used only when SM_Bore is missing.
+	const FVector ConverterFallbackMuzzle(14.1, 0.0, 5.8);
 	float MissCrosshairCm()
 	{
 		return AstrosolGameConfig::GetFloat(TEXT("miss_crosshair_m"), 2.0f) * 100.0f;
@@ -73,46 +87,137 @@ namespace AstrosolMining
 			&& FMath::Abs(static_cast<int32>(Color.G) - static_cast<int32>(Ice.G)) <= 12
 			&& FMath::Abs(static_cast<int32>(Color.B) - static_cast<int32>(Ice.B)) <= 12;
 	}
-	const FLinearColor BeamBlue(0.28f, 0.72f, 1.0f, 1.0f);
 
-	void ApplyLaserLook(UPrimitiveComponent* Mesh)
+	constexpr int32 TerrainMaterialCount = 25;
+	constexpr int32 BedrockMaterialIndex = 2;
+	const TCHAR* TerrainItemKeys[TerrainMaterialCount] = {
+		TEXT("astrosol:regolith"),
+		TEXT("astrosol:ice"),
+		TEXT("astrosol:bedrock"),
+		TEXT("astrosol:breccia"),
+		TEXT("astrosol:basalt"),
+		TEXT("astrosol:dark_basalt"),
+		TEXT("astrosol:gabbro"),
+		TEXT("astrosol:norite"),
+		TEXT("astrosol:pyroxenite"),
+		TEXT("astrosol:peridotite"),
+		TEXT("astrosol:hot_peridotite"),
+		TEXT("astrosol:cristobalite"),
+		TEXT("astrosol:native_iron"),
+		TEXT("astrosol:native_copper"),
+		TEXT("astrosol:anorthite"),
+		TEXT("astrosol:troilite"),
+		TEXT("astrosol:ilmenite"),
+		TEXT("astrosol:taenite"),
+		TEXT("astrosol:chromite"),
+		TEXT("astrosol:thorite"),
+		TEXT("astrosol:merrillite"),
+		TEXT("astrosol:olivine"),
+		TEXT("astrosol:diamond"),
+		TEXT("astrosol:zircon"),
+		TEXT("astrosol:wolframite")
+	};
+
+	FName KeyForMaterialIndex(int32 Index)
 	{
-		if (!Mesh)
+		if (Index < 0 || Index >= TerrainMaterialCount)
 		{
-			return;
+			return NAME_None;
 		}
-		Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Mesh->SetCastShadow(false);
-		Mesh->SetCastContactShadow(false);
-		Mesh->SetCastInsetShadow(false);
-		Mesh->SetCastHiddenShadow(false);
-		Mesh->SetCastFarShadow(false);
-		Mesh->SetAffectDistanceFieldLighting(false);
-		Mesh->SetAffectDynamicIndirectLighting(false);
-		Mesh->SetAffectIndirectLightingWhileHidden(false);
-		Mesh->SetReceivesDecals(false);
-		Mesh->SetVisibleInRayTracing(false);
-		Mesh->SetEmissiveLightSource(false);
-		Mesh->bCastDynamicShadow = false;
-		Mesh->bCastStaticShadow = false;
-		Mesh->bCastVolumetricTranslucentShadow = false;
-		Mesh->bUseAsOccluder = false;
-		Mesh->MarkRenderStateDirty();
+		return FName(TerrainItemKeys[Index]);
 	}
 
-	void TintLaserMaterial(UMaterialInstanceDynamic* Mid, const TCHAR* PartName)
+	int32 MaterialIndexForKey(FName Key)
 	{
-		if (!Mid)
+		if (Key.IsNone())
 		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMining beam material"),
-				TEXT("UAstrosolMiningComponent::EnsureBeam"),
-				FString::Printf(TEXT("Failed to create a dynamic unlit material for %s"), PartName));
+			return INDEX_NONE;
+		}
+		for (int32 Index = 0; Index < TerrainMaterialCount; ++Index)
+		{
+			if (Key == FName(TerrainItemKeys[Index]))
+			{
+				return Index;
+			}
+		}
+		return INDEX_NONE;
+	}
+
+	int32 IndexOnChannel(const FVoxelMaterial& Material, int32 Channel)
+	{
+		switch (Channel)
+		{
+		case 1: return Material.GetMultiIndex_Index1();
+		case 2: return Material.GetMultiIndex_Index2();
+		case 3: return Material.GetMultiIndex_Index3();
+		default: return Material.GetMultiIndex_Index0();
+		}
+	}
+
+	int32 DominantMultiIndex(const FVoxelMaterial& Material)
+	{
+		const TVoxelStaticArray<float, 4> Strengths = FVoxelUtilities::GetMultiIndexStrengths(Material);
+		int32 BestOreChannel = INDEX_NONE;
+		float BestOreStrength = 0.0f;
+		int32 BestChannel = 0;
+		for (int32 Channel = 0; Channel < 4; ++Channel)
+		{
+			if (Strengths[Channel] > Strengths[BestChannel])
+			{
+				BestChannel = Channel;
+			}
+			const int32 Index = IndexOnChannel(Material, Channel);
+			if (Index >= 11 && Index <= 24 && Strengths[Channel] > BestOreStrength)
+			{
+				BestOreChannel = Channel;
+				BestOreStrength = Strengths[Channel];
+			}
+		}
+		if (BestOreChannel != INDEX_NONE && BestOreStrength > 0.05f)
+		{
+			return IndexOnChannel(Material, BestOreChannel);
+		}
+		return IndexOnChannel(Material, BestChannel);
+	}
+
+	const FIntVector MineAxisDirs[6] = {
+		FIntVector(1, 0, 0),
+		FIntVector(-1, 0, 0),
+		FIntVector(0, 1, 0),
+		FIntVector(0, -1, 0),
+		FIntVector(0, 0, 1),
+		FIntVector(0, 0, -1)
+	};
+	const TCHAR* FreezeLodsCVarName = TEXT("voxel.lod.FreezeLODs");
+	constexpr float MineHoleVisibleTargetMs = 40.0f;
+
+	FVoxelIntBox MineEditedBoundsFromModifiedValues(
+		const TArray<FModifiedVoxelValue>& ModifiedValues,
+		const FVoxelIntBox& ToolBounds)
+	{
+		if (ModifiedValues.Num() == 0)
+		{
+			static bool bLoggedEmptyModifiedMineValues = false;
+			if (!bLoggedEmptyModifiedMineValues)
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolMining remesh bounds"),
+					TEXT("AstrosolMining::MineEditedBoundsFromModifiedValues"),
+					TEXT("RemoveSphere recorded no modified voxels, so remesh bounds fell back to the sphere tool box"));
+				bLoggedEmptyModifiedMineValues = true;
+			}
+			return ToolBounds;
+		}
+		return UVoxelToolsBase::GetModifiedVoxelValuesBounds(ModifiedValues);
+	}
+
+	void MergeMineEditedBounds(FVoxelIntBox& EditedBounds, const FVoxelIntBox& AddedBounds)
+	{
+		if (!AddedBounds.IsValid())
+		{
 			return;
 		}
-		Mid->SetVectorParameterValue(TEXT("Color"), BeamBlue);
-		Mid->SetVectorParameterValue(TEXT("BaseColor"), BeamBlue);
-		Mid->SetVectorParameterValue(TEXT("EmissiveColor"), BeamBlue);
+		EditedBounds = EditedBounds.IsValid() ? EditedBounds + AddedBounds : AddedBounds;
 	}
 }
 
@@ -126,6 +231,7 @@ UAstrosolMiningComponent::UAstrosolMiningComponent()
 void UAstrosolMiningComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	bLoggedOpenRefuse = false;
 	if (AAstrosolCharacter* OwnerCharacter = Character())
 	{
 		if (UAstrosolSuitComponent* Suit = OwnerCharacter->GetSuit())
@@ -143,6 +249,14 @@ void UAstrosolMiningComponent::BeginPlay()
 	EnsureConverter();
 	EnsureBeam();
 	CacheVoxelWorld();
+}
+
+void UAstrosolMiningComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	ClearMineHud();
+	PendingMineRemeshHolds = 1;
+	ResumeStreamingAfterMineRemesh();
+	Super::EndPlay(EndPlayReason);
 }
 
 AAstrosolCharacter* UAstrosolMiningComponent::Character() const
@@ -184,21 +298,312 @@ void UAstrosolMiningComponent::UpdateConverterLoopSound()
 
 void UAstrosolMiningComponent::CacheVoxelWorld()
 {
+	if (!VoxelWorld)
+	{
+		UWorld* World = GetWorld();
+		if (!World)
+		{
+			return;
+		}
+
+		for (TActorIterator<AVoxelWorld> It(World); It; ++It)
+		{
+			VoxelWorld = *It;
+			break;
+		}
+	}
+	if (!VoxelWorld)
+	{
+		return;
+	}
+
+	if (VoxelWorld->IsCreated())
+	{
+		ApplyVoxelPlaySettings();
+	}
+}
+
+// PROTECTED FIX: no chunk dithering. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+// Chunk dithering made a mined hole fade in over a second or two. Keep it off.
+// Visible-chunk collisions stay off so collision stays on the short box around the player.
+// Game mode writes the same values before the world is created, so this path normally does
+// not recreate the renderer.
+void UAstrosolMiningComponent::ApplyVoxelPlaySettings()
+{
+	if (bAppliedVoxelPlaySettings || !VoxelWorld || !VoxelWorld->IsCreated())
+	{
+		return;
+	}
+
+	const bool bNeedRenderRecreate = VoxelWorld->bDitherChunks;
+	const bool bNeedCollisionLodUpdate =
+		VoxelWorld->bComputeVisibleChunksCollisions || VoxelWorld->VisibleChunksCollisionsMaxLOD != 0;
+	VoxelWorld->bDitherChunks = false;
+	VoxelWorld->bComputeVisibleChunksCollisions = false;
+	VoxelWorld->VisibleChunksCollisionsMaxLOD = 0;
+	if (bNeedRenderRecreate)
+	{
+		UVoxelBlueprintLibrary::RecreateRender(VoxelWorld);
+	}
+	else if (bNeedCollisionLodUpdate)
+	{
+		UVoxelBlueprintLibrary::ApplyLODSettings(VoxelWorld);
+	}
+	bAppliedVoxelPlaySettings = true;
+}
+
+// PROTECTED FIX: remesh only edited voxels. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+// A wider box rebuilds neighboring 32 m chunks that the edit never touched. Keep these
+// bounds tight around the voxels that actually changed.
+FVoxelIntBox UAstrosolMiningComponent::MineRemeshBounds(const FVoxelIntBox& EditedBounds, const FIntVector& AimedVoxel) const
+{
+	FVoxelIntBox EditBox = EditedBounds.IsValid()
+		? EditedBounds
+		: FVoxelIntBox(AimedVoxel, AimedVoxel + FIntVector(1, 1, 1));
+	EditBox = EditBox + FVoxelIntBox(AimedVoxel, AimedVoxel + FIntVector(1, 1, 1));
+
+	// EditedBounds is the box of voxels RemoveSphere actually modified.
+	// UpdateBounds still extends this box by 2 voxels for normals. That includes a
+	// neighbor 32 m chunk only when the edit sits within 2 voxels of that edge.
+	return EditBox;
+}
+
+// PROTECTED FIX: spike in the middle of a 2x2 dig. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+// Digging a 2x2 across the flat sides of the diamond-shaped holes left a thin spike
+// reaching up to the old ground height. Keep this trim limited to a voxel with mined holes
+// on all four sides, and only lower its tip. Do not widen it: an earlier reshape that
+// covered any voxel between two holes collapsed up to six neighbors at once, which looked
+// like extra voxels being mined. Never open the middle voxel here.
+// Four holes dug diagonally to each other leave one solid voxel in the middle.
+// Its sides are cut close while its tip stays at the old surface, which draws a
+// thin spike. Raising the density of the open voxel past that tip lowers the tip
+// to the same distance as the sides. The middle voxel stays solid and mineable.
+void UAstrosolMiningComponent::TrimSurroundedMineSpikes(FVoxelIntBox& EditedBounds, const FIntVector& AimedVoxel)
+{
+	if (!VoxelWorld || !VoxelWorld->IsCreated())
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining spike trim"),
+			TEXT("UAstrosolMiningComponent::TrimSurroundedMineSpikes"),
+			TEXT("Voxel world is missing, so a spike beside the mined voxel cannot be trimmed"));
+		return;
+	}
+
+	FVoxelData& Data = VoxelWorld->GetData();
+
+	auto ReadDensity = [this, &Data](const FIntVector& Voxel, float& OutDensity) -> bool
+	{
+		OutDensity = 1.0f;
+		if (!Data.IsInWorld(Voxel))
+		{
+			return false;
+		}
+		UVoxelDataTools::GetValue(OutDensity, VoxelWorld, Voxel);
+		return true;
+	};
+	auto IsSolid = [&ReadDensity](const FIntVector& Voxel) -> bool
+	{
+		float Density = 1.0f;
+		return ReadDensity(Voxel, Density) && Density <= 0.0f;
+	};
+	auto IsMined = [&ReadDensity, &Data](const FIntVector& Voxel, float& OutDensity) -> bool
+	{
+		return ReadDensity(Voxel, OutDensity)
+			&& OutDensity > 0.0f
+			&& Data.Generator->GetValue(
+				static_cast<v_flt>(Voxel.X),
+				static_cast<v_flt>(Voxel.Y),
+				static_cast<v_flt>(Voxel.Z),
+				0,
+				FVoxelItemStack::Empty) <= 0.0f;
+	};
+	auto AreParallel = [](const FIntVector& A, const FIntVector& B) -> bool
+	{
+		return A.X * B.X + A.Y * B.Y + A.Z * B.Z != 0;
+	};
+
+	for (const FIntVector& ToMiddle : AstrosolMining::MineAxisDirs)
+	{
+		const FIntVector Middle = AimedVoxel + ToMiddle;
+		float AcrossDensity = 0.0f;
+		if (!IsSolid(Middle) || !IsMined(Middle + ToMiddle, AcrossDensity))
+		{
+			continue;
+		}
+
+		for (const FIntVector& ToTip : AstrosolMining::MineAxisDirs)
+		{
+			if (AreParallel(ToTip, ToMiddle))
+			{
+				continue;
+			}
+			const FIntVector Tip = Middle + ToTip;
+			float TipDensity = 0.0f;
+			if (!ReadDensity(Tip, TipDensity) || TipDensity <= 0.0f || !IsSolid(Middle - ToTip))
+			{
+				continue;
+			}
+
+			bool bSurrounded = true;
+			float SideDensity = TNumericLimits<float>::Max();
+			for (const FIntVector& Side : AstrosolMining::MineAxisDirs)
+			{
+				if (AreParallel(Side, ToTip))
+				{
+					continue;
+				}
+				float Density = 0.0f;
+				if (!IsMined(Middle + Side, Density))
+				{
+					bSurrounded = false;
+					break;
+				}
+				SideDensity = FMath::Min(SideDensity, Density);
+			}
+			if (!bSurrounded
+				|| TipDensity >= SideDensity
+				|| MaterialIndexAt(Middle) == AstrosolMining::BedrockMaterialIndex)
+			{
+				continue;
+			}
+
+			const FVoxelIntBox TipBounds(Tip, Tip + FIntVector(1, 1, 1));
+			FVoxelValue Written;
+			{
+				FVoxelWriteScopeLock Lock(Data, TipBounds, TEXT("AstrosolMining spike trim"));
+				const FVoxelValue Target(SideDensity);
+				Data.SetValue(Tip, Target);
+				Written = Data.GetValue(Tip, 0);
+			}
+			if (Written != FVoxelValue(SideDensity))
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolMining spike trim"),
+					TEXT("UAstrosolMiningComponent::TrimSurroundedMineSpikes"),
+					FString::Printf(
+						TEXT("Open voxel (%d, %d, %d) kept density %.3f after a write of %.3f, so the spike below it may stay"),
+						Tip.X,
+						Tip.Y,
+						Tip.Z,
+						Written.ToFloat(),
+						SideDensity));
+			}
+			AstrosolMining::MergeMineEditedBounds(EditedBounds, TipBounds);
+		}
+	}
+}
+
+// PROTECTED FIX: old ground stays until the remesh lands. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+// The frame must not wait for the remesh; waiting froze play for a second or two on each
+// break. Do not add a temporary hole mesh or a clip circle (MPC_MineHoles). Both were
+// tried several times and showed a black circle or a see-through flash. Do not cancel
+// other voxel jobs or rewrite pool priorities on a break; game mode owns those priorities.
+// If no chunk remeshes, the old floor stays.
+void UAstrosolMiningComponent::RequestMineRemesh(const FVoxelIntBox& EditedBounds, const FIntVector& AimedVoxel)
+{
+	if (!VoxelWorld || !VoxelWorld->IsCreated())
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining remesh"),
+			TEXT("UAstrosolMiningComponent::RequestMineRemesh"),
+			TEXT("Voxel world is missing, so the edited chunks cannot remesh"));
+		return;
+	}
+
+	const FVoxelIntBox RemeshBounds = MineRemeshBounds(EditedBounds, AimedVoxel);
+	if (!RemeshBounds.IsValid())
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining remesh"),
+			TEXT("UAstrosolMiningComponent::RequestMineRemesh"),
+			TEXT("Edited voxel bounds are invalid, so the edited chunks cannot remesh"));
+		return;
+	}
+
+	HoldStreamingForMineRemesh();
+	const double RemeshStartSeconds = FPlatformTime::Seconds();
+	TWeakObjectPtr<UAstrosolMiningComponent> WeakThis(this);
+	const int32 ChunksToUpdate = VoxelWorld->GetLODManager().UpdateBounds_OnAllFinished(
+		RemeshBounds,
+		FSimpleDelegate::CreateLambda([WeakThis, RemeshStartSeconds]()
+		{
+			UAstrosolMiningComponent* Mining = WeakThis.Get();
+			if (!Mining)
+			{
+				return;
+			}
+			const float ElapsedMs = static_cast<float>((FPlatformTime::Seconds() - RemeshStartSeconds) * 1000.0);
+			if (ElapsedMs > AstrosolMining::MineHoleVisibleTargetMs && !Mining->bLoggedLateMineRemesh)
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolMining remesh"),
+					TEXT("UAstrosolMiningComponent::RequestMineRemesh"),
+					FString::Printf(
+						TEXT("Edited visible chunks finished remeshing in %.1f ms, later than the 40 ms hole target; the Voxel renderer applies each finished mesh on its own tick and the frame did not wait"),
+						ElapsedMs));
+				Mining->bLoggedLateMineRemesh = true;
+			}
+			Mining->ResumeStreamingAfterMineRemesh();
+		}));
+	if (ChunksToUpdate <= 0)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining remesh"),
+			TEXT("UAstrosolMiningComponent::RequestMineRemesh"),
+			TEXT("Edited bounds reported no chunks to remesh, so the old floor stays until a later chunk mesh lands"));
+	}
+}
+
+// PROTECTED FIX: edited chunk remeshes first. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+// Queued LOD work is held until the edited chunks are on screen, so a mined hole is not
+// stuck behind distant streaming. Every hold must be released in
+// ResumeStreamingAfterMineRemesh or EndPlay, or terrain streaming stays frozen.
+void UAstrosolMiningComponent::HoldStreamingForMineRemesh()
+{
+	++PendingMineRemeshHolds;
+	if (bLodFrozenForMineRemesh)
+	{
+		return;
+	}
+
+	IConsoleVariable* FreezeLods = IConsoleManager::Get().FindConsoleVariable(AstrosolMining::FreezeLodsCVarName);
+	if (!FreezeLods)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining remesh"),
+			TEXT("UAstrosolMiningComponent::HoldStreamingForMineRemesh"),
+			TEXT("voxel.lod.FreezeLODs was not found, so queued LOD work cannot be held behind the edited-chunk remesh"));
+		return;
+	}
+
+	FreezeLods->Set(1, ECVF_SetByCode);
+	bLodFrozenForMineRemesh = true;
+}
+
+void UAstrosolMiningComponent::ResumeStreamingAfterMineRemesh()
+{
+	PendingMineRemeshHolds = FMath::Max(0, PendingMineRemeshHolds - 1);
+	if (PendingMineRemeshHolds > 0 || !bLodFrozenForMineRemesh)
+	{
+		return;
+	}
+
+	IConsoleVariable* FreezeLods = IConsoleManager::Get().FindConsoleVariable(AstrosolMining::FreezeLodsCVarName);
+	if (!FreezeLods)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining remesh"),
+			TEXT("UAstrosolMiningComponent::ResumeStreamingAfterMineRemesh"),
+			TEXT("voxel.lod.FreezeLODs was not found, so streaming LOD work cannot resume after the edited-chunk remesh"));
+		bLodFrozenForMineRemesh = false;
+		return;
+	}
+
+	FreezeLods->Set(0, ECVF_SetByCode);
+	bLodFrozenForMineRemesh = false;
 	if (VoxelWorld && VoxelWorld->IsCreated())
 	{
-		return;
-	}
-
-	UWorld* World = GetWorld();
-	if (!World)
-	{
-		return;
-	}
-
-	for (TActorIterator<AVoxelWorld> It(World); It; ++It)
-	{
-		VoxelWorld = *It;
-		break;
+		VoxelWorld->GetLODManager().ForceLODsUpdate();
 	}
 }
 
@@ -256,22 +661,6 @@ void UAstrosolMiningComponent::EnsureConverter()
 				continue;
 			}
 			Part->SetStaticMesh(Mesh);
-			if (Mesh->GetName() == TEXT("SM_Grip"))
-			{
-				if (UMaterialInterface* GripMat = LoadObject<UMaterialInterface>(
-						nullptr,
-						TEXT("/Game/Astrosol/Equipment/MatterConverter/Materials/MI_grip.MI_grip")))
-				{
-					Part->SetMaterial(0, GripMat);
-				}
-				else
-				{
-					AstrosolLogFailure(
-						TEXT("AstrosolMining converter grip"),
-						TEXT("UAstrosolMiningComponent::EnsureConverter"),
-						TEXT("MI_grip is missing, so the converter grip keeps the imported material"));
-				}
-			}
 			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Part->SetCastShadow(true);
 			Part->SetCastHiddenShadow(false);
@@ -287,169 +676,6 @@ void UAstrosolMiningComponent::EnsureConverter()
 				TEXT("UAstrosolMiningComponent::EnsureConverter"),
 				TEXT("No converter meshes loaded"));
 		}
-		else
-		{
-			FBox Combined(ForceInit);
-			TArray<USceneComponent*> ChildComponents;
-			ConverterRoot->GetChildrenComponents(false, ChildComponents);
-			for (USceneComponent* Child : ChildComponents)
-			{
-				if (UStaticMeshComponent* Part = Cast<UStaticMeshComponent>(Child))
-				{
-					if (UStaticMesh* Mesh = Part->GetStaticMesh())
-					{
-						const FTransform PartTransform(
-							Part->GetRelativeRotation(),
-							Part->GetRelativeLocation(),
-							Part->GetRelativeScale3D());
-						Combined += Mesh->GetBounds().GetBox().TransformBy(PartTransform);
-					}
-				}
-			}
-
-			if (!Combined.IsValid)
-			{
-				AstrosolLogFailure(
-					TEXT("AstrosolMining converter bounds"),
-					TEXT("UAstrosolMiningComponent::EnsureConverter"),
-					TEXT("Loaded converter meshes have no bounds"));
-			}
-			else
-			{
-				auto PartLocalCenter = [](UStaticMeshComponent* Part) -> FVector
-				{
-					if (!Part || !Part->GetStaticMesh())
-					{
-						return FVector::ZeroVector;
-					}
-					const FTransform PartTransform(
-						Part->GetRelativeRotation(),
-						Part->GetRelativeLocation(),
-						Part->GetRelativeScale3D());
-					return PartTransform.TransformPosition(Part->GetStaticMesh()->GetBounds().Origin);
-				};
-
-				auto FindPart = [&](const TCHAR* MeshName) -> UStaticMeshComponent*
-				{
-					for (USceneComponent* Child : ChildComponents)
-					{
-						UStaticMeshComponent* Part = Cast<UStaticMeshComponent>(Child);
-						if (Part && Part->GetStaticMesh() && Part->GetStaticMesh()->GetName() == MeshName)
-						{
-							return Part;
-						}
-					}
-					return nullptr;
-				};
-
-				const FVector AssemblyCenter = Combined.GetCenter();
-				if (AssemblyCenter.Size() > 8.0f)
-				{
-					for (USceneComponent* Child : ChildComponents)
-					{
-						if (Child && Child != Muzzle)
-						{
-							Child->SetRelativeLocation(Child->GetRelativeLocation() - AssemblyCenter);
-						}
-					}
-				}
-
-				UStaticMeshComponent* PommelPart = FindPart(TEXT("SM_Pommel"));
-				UStaticMeshComponent* NozzlePart = FindPart(TEXT("SM_Nozzle"));
-				UStaticMeshComponent* BodyPart = FindPart(TEXT("SM_Body"));
-				UStaticMeshComponent* ChargePart = FindPart(TEXT("SM_ChargeWindow"));
-				UStaticMeshComponent* SpinePart = FindPart(TEXT("SM_TopSpine"));
-
-				FVector ToolForward = FVector::ForwardVector;
-				if (PommelPart && NozzlePart)
-				{
-					ToolForward = (PartLocalCenter(NozzlePart) - PartLocalCenter(PommelPart)).GetSafeNormal();
-				}
-				if (ToolForward.IsNearlyZero())
-				{
-					const FVector Extent = Combined.GetExtent();
-					if (Extent.Y >= Extent.X && Extent.Y >= Extent.Z)
-					{
-						ToolForward = FVector::RightVector;
-					}
-					else if (Extent.Z >= Extent.X && Extent.Z >= Extent.Y)
-					{
-						ToolForward = FVector::UpVector;
-					}
-					AstrosolLogFailure(
-						TEXT("AstrosolMining converter aim"),
-						TEXT("UAstrosolMiningComponent::EnsureConverter"),
-						TEXT("Nozzle and pommel mesh centers did not give a barrel axis, so the held converter used the longest mesh bounds"));
-				}
-
-				FVector ToolUp = FVector::UpVector;
-				if (ChargePart && BodyPart)
-				{
-					ToolUp = PartLocalCenter(ChargePart) - PartLocalCenter(BodyPart);
-				}
-				else if (SpinePart && BodyPart)
-				{
-					ToolUp = PartLocalCenter(SpinePart) - PartLocalCenter(BodyPart);
-				}
-				ToolUp = (ToolUp - ToolForward * FVector::DotProduct(ToolUp, ToolForward)).GetSafeNormal();
-				if (ToolUp.IsNearlyZero())
-				{
-					ToolUp = FVector::UpVector;
-					if (FMath::Abs(FVector::DotProduct(ToolUp, ToolForward)) > 0.95f)
-					{
-						ToolUp = FVector::RightVector;
-					}
-					ToolUp = (ToolUp - ToolForward * FVector::DotProduct(ToolUp, ToolForward)).GetSafeNormal();
-					AstrosolLogFailure(
-						TEXT("AstrosolMining converter aim"),
-						TEXT("UAstrosolMiningComponent::EnsureConverter"),
-						TEXT("Charge window and body did not give a tool-up axis, so the held converter used a fallback up"));
-				}
-
-				const FQuat Align = FRotationMatrix::MakeFromXZ(ToolForward, ToolUp).ToQuat().Inverse();
-				for (USceneComponent* Child : ChildComponents)
-				{
-					if (!Child || Child == Muzzle)
-					{
-						continue;
-					}
-					Child->SetRelativeLocation(Align.RotateVector(Child->GetRelativeLocation()));
-					Child->SetRelativeRotation((Align * Child->GetRelativeRotation().Quaternion()).Rotator());
-				}
-				ConverterRoot->SetRelativeRotation(FRotator::ZeroRotator);
-
-				if (NozzlePart)
-				{
-					const FVector AimedNozzle = PartLocalCenter(NozzlePart);
-					if (AimedNozzle.X < 1.0f)
-					{
-						AstrosolLogFailure(
-							TEXT("AstrosolMining converter aim"),
-							TEXT("UAstrosolMiningComponent::EnsureConverter"),
-							FString::Printf(
-								TEXT("After alignment the nozzle center is (%.1f, %.1f, %.1f), so the barrel is not along camera forward"),
-								AimedNozzle.X,
-								AimedNozzle.Y,
-								AimedNozzle.Z));
-					}
-				}
-
-				const float Longest = Combined.GetSize().GetMax();
-				if (Longest > 0.01f)
-				{
-					ConverterRoot->SetRelativeScale3D(FVector(AstrosolMining::ConverterHeldLengthCm / Longest));
-				}
-				else
-				{
-					AstrosolLogFailure(
-						TEXT("AstrosolMining converter scale"),
-						TEXT("UAstrosolMiningComponent::EnsureConverter"),
-						TEXT("Converter bounds are too small to scale into the first-person view"));
-				}
-
-				ConverterRoot->SetRelativeLocation(FVector(34.0f, 20.0f, -16.0f));
-			}
-		}
 	}
 
 	if (!Muzzle)
@@ -459,34 +685,34 @@ void UAstrosolMiningComponent::EnsureConverter()
 		{
 			Muzzle->SetupAttachment(ConverterRoot);
 			Muzzle->RegisterComponent();
-			FVector MuzzleLocal(16.0f, 0.0f, 0.0f);
+			FVector MuzzleLocal = AstrosolMining::ConverterFallbackMuzzle;
 			TArray<USceneComponent*> ChildComponents;
 			ConverterRoot->GetChildrenComponents(false, ChildComponents);
-			bool bFoundNozzle = false;
+			bool bFoundBore = false;
 			for (USceneComponent* Child : ChildComponents)
 			{
 				UStaticMeshComponent* Part = Cast<UStaticMeshComponent>(Child);
-				if (Part && Part->GetStaticMesh() && Part->GetStaticMesh()->GetName() == TEXT("SM_Nozzle"))
+				if (Part && Part->GetStaticMesh() && Part->GetStaticMesh()->GetName() == TEXT("SM_Bore"))
 				{
-					const FTransform PartTransform(
-						Part->GetRelativeRotation(),
-						Part->GetRelativeLocation(),
-						Part->GetRelativeScale3D());
-					MuzzleLocal = PartTransform.TransformPosition(Part->GetStaticMesh()->GetBounds().Origin);
-					const FVector NozzleExtent = Part->GetStaticMesh()->GetBounds().BoxExtent;
-					MuzzleLocal.X += FMath::Max(NozzleExtent.GetMax() * 0.35f, 1.0f);
-					bFoundNozzle = true;
+					// The beam leaves from the front face of the glowing bore.
+					const FBoxSphereBounds Bore = Part->GetStaticMesh()->GetBounds();
+					MuzzleLocal = Bore.Origin + FVector(Bore.BoxExtent.X, 0.0, 0.0);
+					bFoundBore = true;
 					break;
 				}
 			}
-			if (!bFoundNozzle)
+			if (!bFoundBore)
 			{
 				AstrosolLogFailure(
 					TEXT("AstrosolMining converter muzzle"),
 					TEXT("UAstrosolMiningComponent::EnsureConverter"),
-					TEXT("Nozzle mesh was missing, so the beam starts from a fallback muzzle offset"));
+					TEXT("SM_Bore was missing, so the beam starts from a fallback muzzle offset"));
 			}
 			Muzzle->SetRelativeLocation(MuzzleLocal);
+			if (UAstrosolSuitComponent* Suit = OwnerCharacter->GetSuit())
+			{
+				Suit->SetConverterMuzzle(MuzzleLocal);
+			}
 		}
 		else
 		{
@@ -523,46 +749,11 @@ void UAstrosolMiningComponent::EnsureBeam()
 		return;
 	}
 
-	UStaticMesh* CylinderMesh = nullptr;
-	if (!BeamGlowCylinder || !BeamCoreCylinder)
+	if (!Beam && !bBeamTried)
 	{
-		CylinderMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-		if (!CylinderMesh)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMining beam cylinder"),
-				TEXT("UAstrosolMiningComponent::EnsureBeam"),
-				TEXT("Engine cylinder mesh is missing"));
-		}
+		bBeamTried = true;
+		Beam = UAstrosolConverterBeam::Create(OwnerCharacter);
 	}
-
-	auto MakeBeamCylinder = [&](TObjectPtr<UStaticMeshComponent>& Cylinder, const TCHAR* Name)
-	{
-		if (Cylinder || !CylinderMesh)
-		{
-			return;
-		}
-		Cylinder = NewObject<UStaticMeshComponent>(OwnerCharacter, Name);
-		if (!Cylinder)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMining beam cylinder"),
-				TEXT("UAstrosolMiningComponent::EnsureBeam"),
-				FString::Printf(TEXT("Failed to create %s"), Name));
-			return;
-		}
-		Cylinder->SetStaticMesh(CylinderMesh);
-		AstrosolMining::ApplyLaserLook(Cylinder);
-		Cylinder->SetupAttachment(OwnerCharacter->GetRootComponent());
-		Cylinder->RegisterComponent();
-		Cylinder->SetUsingAbsoluteLocation(true);
-		Cylinder->SetUsingAbsoluteRotation(true);
-		Cylinder->SetUsingAbsoluteScale(true);
-		Cylinder->SetVisibility(false);
-		Cylinder->SetHiddenInGame(true);
-	};
-	MakeBeamCylinder(BeamGlowCylinder, TEXT("MatterBeamGlow"));
-	MakeBeamCylinder(BeamCoreCylinder, TEXT("MatterBeamCore"));
 
 	if (!FaceMesh)
 	{
@@ -581,44 +772,6 @@ void UAstrosolMiningComponent::EnsureBeam()
 		}
 	}
 
-	if (!BeamMaterial)
-	{
-		BeamMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/LevelColorationUnlitMaterial.LevelColorationUnlitMaterial"));
-		if (!BeamMaterial)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMining beam material"),
-				TEXT("UAstrosolMiningComponent::EnsureBeam"),
-				TEXT("Unlit beam material is missing, so the beam tried the unlit translucent fallback"));
-			BeamMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/M_SimpleUnlitTranslucent.M_SimpleUnlitTranslucent"));
-		}
-		if (!BeamMaterial)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMining beam material"),
-				TEXT("UAstrosolMiningComponent::EnsureBeam"),
-				TEXT("Unlit translucent beam material is missing, so the beam tried the unlit debug mesh fallback"));
-			BeamMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/DebugMeshMaterial.DebugMeshMaterial"));
-		}
-		if (!BeamMaterial)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMining beam material"),
-				TEXT("UAstrosolMiningComponent::EnsureBeam"),
-				TEXT("No unlit beam material loaded, so the laser cannot drop lighting and shading"));
-		}
-	}
-	if (!PulseMaterial)
-	{
-		PulseMaterial = BeamMaterial;
-		if (!PulseMaterial)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMining pulse material"),
-				TEXT("UAstrosolMiningComponent::EnsureBeam"),
-				TEXT("Unlit pulse material is missing"));
-		}
-	}
 	if (!FaceMaterial)
 	{
 		FaceMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial.VertexColorMaterial"));
@@ -634,60 +787,6 @@ void UAstrosolMiningComponent::EnsureBeam()
 	{
 		FaceMesh->SetMaterial(0, FaceMaterial);
 	}
-	if (BeamGlowCylinder && BeamMaterial && !BeamGlowMid)
-	{
-		BeamGlowCylinder->SetMaterial(0, BeamMaterial);
-		BeamGlowMid = BeamGlowCylinder->CreateAndSetMaterialInstanceDynamic(0);
-		AstrosolMining::TintLaserMaterial(BeamGlowMid, TEXT("MatterBeamGlow"));
-	}
-	if (BeamCoreCylinder && BeamMaterial && !BeamCoreMid)
-	{
-		BeamCoreCylinder->SetMaterial(0, BeamMaterial);
-		BeamCoreMid = BeamCoreCylinder->CreateAndSetMaterialInstanceDynamic(0);
-		AstrosolMining::TintLaserMaterial(BeamCoreMid, TEXT("MatterBeamCore"));
-	}
-
-	if (BeamPulses.Num() == 0)
-	{
-		UStaticMesh* Sphere = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-		if (!Sphere)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMining beam pulse"),
-				TEXT("UAstrosolMiningComponent::EnsureBeam"),
-				TEXT("Engine sphere mesh is missing"));
-			return;
-		}
-		for (int32 Index = 0; Index < AstrosolMining::BeamPulseCount; ++Index)
-		{
-			UStaticMeshComponent* Pulse = NewObject<UStaticMeshComponent>(OwnerCharacter);
-			if (!Pulse)
-			{
-				AstrosolLogFailure(
-					TEXT("AstrosolMining beam pulse"),
-					TEXT("UAstrosolMiningComponent::EnsureBeam"),
-					TEXT("Failed to create a beam pulse"));
-				continue;
-			}
-			Pulse->SetStaticMesh(Sphere);
-			AstrosolMining::ApplyLaserLook(Pulse);
-			Pulse->SetupAttachment(OwnerCharacter->GetRootComponent());
-			Pulse->RegisterComponent();
-			Pulse->SetUsingAbsoluteLocation(true);
-			Pulse->SetUsingAbsoluteRotation(true);
-			Pulse->SetUsingAbsoluteScale(true);
-			Pulse->SetVisibility(false);
-			Pulse->SetHiddenInGame(true);
-			if (PulseMaterial)
-			{
-				Pulse->SetMaterial(0, PulseMaterial);
-			}
-			AstrosolMining::TintLaserMaterial(
-				Pulse->CreateAndSetMaterialInstanceDynamic(0),
-				TEXT("MatterBeamPulse"));
-			BeamPulses.Add(Pulse);
-		}
-	}
 }
 
 bool UAstrosolMiningComponent::ConverterCanEdit() const
@@ -695,7 +794,11 @@ bool UAstrosolMiningComponent::ConverterCanEdit() const
 	const AAstrosolCharacter* OwnerCharacter = Character();
 	const UAstrosolInventoryComponent* Inventory = OwnerCharacter ? OwnerCharacter->GetInventory() : nullptr;
 	const UAstrosolSuitComponent* Suit = OwnerCharacter ? OwnerCharacter->GetSuit() : nullptr;
-	if (Suit && Suit->IsVisorBusy())
+	if (Suit && !Suit->CanHoldConverter())
+	{
+		return false;
+	}
+	if (OwnerCharacter && OwnerCharacter->IsInDropPod())
 	{
 		return false;
 	}
@@ -709,20 +812,202 @@ bool UAstrosolMiningComponent::SelectedConsumableBlocksMining() const
 	return Inventory && AstrosolItems::IsConsumable(Inventory->GetSelectedHotbarItem());
 }
 
-EAstrosolItemId UAstrosolMiningComponent::CurrentMineMaterial() const
+int32 UAstrosolMiningComponent::MaterialIndexAt(const FIntVector& Voxel) const
 {
-	if (!VoxelWorld || !VoxelWorld->IsCreated() || !bHasAim)
+	if (!VoxelWorld || !VoxelWorld->IsCreated())
 	{
-		return EAstrosolItemId::Regolith;
+		return 0;
 	}
 
 	FVoxelMaterial Material;
-	UVoxelDataTools::GetMaterial(Material, VoxelWorld, AimVoxel);
+	UVoxelDataTools::GetMaterial(Material, VoxelWorld, Voxel);
+	const EVoxelMaterialConfig Config = VoxelWorld->MaterialConfig;
+	if (Config == EVoxelMaterialConfig::MultiIndex)
+	{
+		return AstrosolMining::DominantMultiIndex(Material);
+	}
+	if (Config == EVoxelMaterialConfig::SingleIndex)
+	{
+		return Material.GetSingleIndex();
+	}
+
 	if (AstrosolMining::ColorLooksLikeIce(Material.GetColor()))
 	{
-		return EAstrosolItemId::Ice;
+		return 1;
 	}
-	return EAstrosolItemId::Regolith;
+	if (Voxel.Z <= 0)
+	{
+		return AstrosolMining::BedrockMaterialIndex;
+	}
+	return 0;
+}
+
+int32 UAstrosolMiningComponent::CurrentMineMaterialIndex() const
+{
+	if (!VoxelWorld || !VoxelWorld->IsCreated() || !bHasAim || bAimingRock)
+	{
+		return 0;
+	}
+	return MaterialIndexAt(AimVoxel);
+}
+
+bool UAstrosolMiningComponent::AimedVoxelIsBedrock() const
+{
+	return bHasAim && !bAimingRock && CurrentMineMaterialIndex() == AstrosolMining::BedrockMaterialIndex;
+}
+
+bool UAstrosolMiningComponent::AimedVoxelIsOpen(const FIntVector& Voxel, float& OutDensity) const
+{
+	OutDensity = 1.0f;
+	if (!VoxelWorld || !VoxelWorld->IsCreated())
+	{
+		return false;
+	}
+	UVoxelDataTools::GetValue(OutDensity, VoxelWorld, Voxel);
+	return OutDensity > 0.0f;
+}
+
+bool UAstrosolMiningComponent::AimedVoxelIsSolid(const FIntVector& Voxel) const
+{
+	float Density = 1.0f;
+	if (!VoxelWorld || !VoxelWorld->IsCreated())
+	{
+		return false;
+	}
+	UVoxelDataTools::GetValue(Density, VoxelWorld, Voxel);
+	return Density <= 0.0f;
+}
+
+// PROTECTED FIX: aim picks a solid voxel. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+// An earlier version stepped half a voxel into the surface, which could pick an open
+// neighbor and refuse the break. Keep choosing the nearest solid voxel around the hit.
+bool UAstrosolMiningComponent::ResolveAimedSolidVoxel(const FVector& HitPoint, const FVector& LookDir, FIntVector& OutVoxel) const
+{
+	if (!VoxelWorld || !VoxelWorld->IsCreated())
+	{
+		return false;
+	}
+
+	const FVoxelVector LocalHit = VoxelWorld->GlobalToLocalFloat(HitPoint);
+	const TVoxelStaticArray<FIntVector, 8> Neighbors = FVoxelUtilities::GetNeighbors(LocalHit);
+	bool bFound = false;
+	float BestDistSq = TNumericLimits<float>::Max();
+	FIntVector BestVoxel = FIntVector::ZeroValue;
+	TSet<FIntVector> Seen;
+	for (int32 Index = 0; Index < 8; ++Index)
+	{
+		const FIntVector Voxel = Neighbors[Index];
+		if (Seen.Contains(Voxel))
+		{
+			continue;
+		}
+		Seen.Add(Voxel);
+		if (!AimedVoxelIsSolid(Voxel))
+		{
+			continue;
+		}
+		const float DistSq = (FVector(Voxel) - LocalHit.ToFloat()).SizeSquared();
+		if (!bFound || DistSq < BestDistSq)
+		{
+			bFound = true;
+			BestDistSq = DistSq;
+			BestVoxel = Voxel;
+		}
+	}
+	if (bFound)
+	{
+		OutVoxel = BestVoxel;
+		return true;
+	}
+
+	const float VoxelSize = FMath::Max(VoxelWorld->VoxelSize, 1.0f);
+	const FVector Dir = LookDir.GetSafeNormal();
+	if (Dir.IsNearlyZero())
+	{
+		return false;
+	}
+	const float StepCm = FMath::Max(2.0f, VoxelSize / 16.0f);
+	for (int32 Step = 1; Step <= 24; ++Step)
+	{
+		const FIntVector Voxel = VoxelWorld->GlobalToLocal(
+			HitPoint + Dir * (static_cast<float>(Step) * StepCm),
+			EVoxelWorldCoordinatesRounding::RoundToNearest);
+		if (AimedVoxelIsSolid(Voxel))
+		{
+			OutVoxel = Voxel;
+			return true;
+		}
+	}
+	return false;
+}
+
+// PROTECTED FIX: dig is centered on the aimed voxel. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+// The 80 cm sphere opens exactly one voxel only while it is centered on that voxel.
+// Centering it on the hit point can open several voxels or none.
+FVector UAstrosolMiningComponent::MineEditCenter() const
+{
+	if (VoxelWorld && VoxelWorld->IsCreated())
+	{
+		return VoxelWorld->LocalToGlobal(AimVoxel);
+	}
+	return AimPoint;
+}
+
+bool UAstrosolMiningComponent::EditSphereTouchesBedrock(const FVector& WorldCenter) const
+{
+	if (!VoxelWorld || !VoxelWorld->IsCreated())
+	{
+		return false;
+	}
+
+	const float VoxelSize = FMath::Max(VoxelWorld->VoxelSize, 1.0f);
+	const int32 RadiusVoxels = FMath::Max(1, FMath::CeilToInt(AstrosolItems::MineEditRadiusCm / VoxelSize));
+	const FIntVector Center = VoxelWorld->GlobalToLocal(WorldCenter, EVoxelWorldCoordinatesRounding::RoundToNearest);
+	for (int32 Z = Center.Z - RadiusVoxels; Z <= Center.Z + RadiusVoxels; ++Z)
+	{
+		for (int32 Y = Center.Y - RadiusVoxels; Y <= Center.Y + RadiusVoxels; ++Y)
+		{
+			for (int32 X = Center.X - RadiusVoxels; X <= Center.X + RadiusVoxels; ++X)
+			{
+				const FIntVector Voxel(X, Y, Z);
+				if (FVector(static_cast<float>(X - Center.X), static_cast<float>(Y - Center.Y), static_cast<float>(Z - Center.Z)).Size() > static_cast<float>(RadiusVoxels) + 0.01f)
+				{
+					continue;
+				}
+				float Value = 1.0f;
+				UVoxelDataTools::GetValue(Value, VoxelWorld, Voxel);
+				if (Value >= 0.0f)
+				{
+					continue;
+				}
+				if (MaterialIndexAt(Voxel) == AstrosolMining::BedrockMaterialIndex)
+				{
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
+EAstrosolItemId UAstrosolMiningComponent::CurrentMineMaterial() const
+{
+	if (bAimingRock)
+	{
+		return AimedRock.bBoulder ? EAstrosolItemId::None : EAstrosolItemId::Rock;
+	}
+	if (!VoxelWorld || !VoxelWorld->IsCreated() || !bHasAim)
+	{
+		return EAstrosolItemId::None;
+	}
+
+	const int32 Index = CurrentMineMaterialIndex();
+	const FName Key = AstrosolMining::KeyForMaterialIndex(Index);
+	if (Key.IsNone())
+	{
+		return EAstrosolItemId::None;
+	}
+	return AstrosolItems::ItemIdFromKey(Key);
 }
 
 void UAstrosolMiningComponent::UpdateConverterVisibility()
@@ -781,21 +1066,27 @@ void UAstrosolMiningComponent::AimHeldArmAtCrosshair(float DeltaTime)
 	}
 
 	KeepConverterOnSocketIdentity();
-	const FVector MuzzleLocal = Muzzle ? Muzzle->GetRelativeLocation() : FVector::ZeroVector;
-	const bool bAimValid = bConverterVisible && ConverterCanEdit();
-	Suit->ApplyConverterArmAim(DeltaTime, CrosshairPoint(), MuzzleLocal, bAimValid);
-	KeepConverterOnSocketIdentity();
+	Suit->ApplyConverterArmAim(DeltaTime, CrosshairPoint(), bConverterVisible && ConverterCanEdit());
 }
 
 void UAstrosolMiningComponent::UpdateAim()
 {
+	const bool bWasAimingRock = bAimingRock;
+	const int32 PreviousRockId = AimedRock.Id;
+	const bool bHadAim = bHasAim;
 	bHasAim = false;
+	bAimingRock = false;
+	AimedRock = FAstrosolRockInfo();
 	AimMaterial = EAstrosolItemId::None;
 	AAstrosolCharacter* OwnerCharacter = Character();
 	UCameraComponent* Camera = OwnerCharacter ? OwnerCharacter->GetFirstPersonCamera() : nullptr;
 	UWorld* World = GetWorld();
 	if (!OwnerCharacter || !Camera || !World)
 	{
+		if (bWasAimingRock || bHadAim)
+		{
+			MineProgress = 0.0f;
+		}
 		return;
 	}
 
@@ -808,6 +1099,54 @@ void UAstrosolMiningComponent::UpdateAim()
 		|| World->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, Params);
 	if (!bHit)
 	{
+		bLoggedBedrockRefuse = false;
+		bLoggedBuriedRockRefuse = false;
+		if (bWasAimingRock)
+		{
+			MineProgress = 0.0f;
+		}
+		return;
+	}
+
+	if (UAstrosolRockField* RockField = UAstrosolRockField::Get(World))
+	{
+		FAstrosolRockInfo RockInfo;
+		if (RockField->FindRock(Hit, RockInfo))
+		{
+			bHasAim = true;
+			bAimingRock = true;
+			AimedRock = RockInfo;
+			AimPoint = Hit.ImpactPoint;
+			AimNormal = Hit.ImpactNormal.GetSafeNormal();
+			AimVoxel = FIntVector::ZeroValue;
+			AimMaterial = RockInfo.bBoulder ? EAstrosolItemId::None : EAstrosolItemId::Rock;
+			if (!bWasAimingRock || PreviousRockId != RockInfo.Id)
+			{
+				MineProgress = 0.0f;
+			}
+			bLoggedBedrockRefuse = false;
+			bLoggedOpenRefuse = false;
+			if (RockInfo.CanMine())
+			{
+				bLoggedBuriedRockRefuse = false;
+			}
+			return;
+		}
+	}
+
+	if (bWasAimingRock)
+	{
+		MineProgress = 0.0f;
+		bLoggedBuriedRockRefuse = false;
+	}
+
+	if (Cast<AAstrosolDropPod>(Hit.GetActor()))
+	{
+		// The drop pod and its hatch cannot be mined or built against.
+		if (bHadAim)
+		{
+			MineProgress = 0.0f;
+		}
 		return;
 	}
 
@@ -816,16 +1155,75 @@ void UAstrosolMiningComponent::UpdateAim()
 	AimNormal = Hit.ImpactNormal.GetSafeNormal();
 	if (VoxelWorld && VoxelWorld->IsCreated())
 	{
-		AimVoxel = VoxelWorld->GlobalToLocal(Hit.ImpactPoint - AimNormal * 2.0f, EVoxelWorldCoordinatesRounding::RoundToNearest);
+		if (!ResolveAimedSolidVoxel(Hit.ImpactPoint, Camera->GetForwardVector(), AimVoxel))
+		{
+			bHasAim = false;
+			if (!bLoggedAimMiss)
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolMining aim"),
+					TEXT("UAstrosolMiningComponent::UpdateAim"),
+					TEXT("Crosshair hit terrain, but no solid voxel sat under that hit"));
+				bLoggedAimMiss = true;
+			}
+			return;
+		}
+		bLoggedAimMiss = false;
 	}
 	AimMaterial = CurrentMineMaterial();
+	if (!AimedVoxelIsBedrock())
+	{
+		bLoggedBedrockRefuse = false;
+	}
+	float AimedDensity = 1.0f;
+	if (!AimedVoxelIsOpen(AimVoxel, AimedDensity))
+	{
+		bLoggedOpenRefuse = false;
+	}
 }
 
 void UAstrosolMiningComponent::AdvanceMine(float DeltaTime)
 {
+	// Progress belongs to one block or one rock. Moving to another starts over.
+	const int32 RockId = bAimingRock ? AimedRock.Id : INDEX_NONE;
+	if (bMinedRock != bAimingRock || MinedRockId != RockId || (!bAimingRock && MinedVoxel != AimVoxel))
+	{
+		MineProgress = 0.0f;
+		bMinedRock = bAimingRock;
+		MinedRockId = RockId;
+		MinedVoxel = AimVoxel;
+	}
+
+	if (bAimingRock)
+	{
+		AdvanceRockMine(DeltaTime);
+		return;
+	}
+
 	if (!bHasAim || !ConverterCanEdit() || SelectedConsumableBlocksMining())
 	{
 		MineProgress = 0.0f;
+		return;
+	}
+
+	float AimedDensity = 1.0f;
+	if (AimedVoxelIsOpen(AimVoxel, AimedDensity))
+	{
+		MineProgress = 0.0f;
+		return;
+	}
+
+	if (AimedVoxelIsBedrock())
+	{
+		MineProgress = 0.0f;
+		if (!bLoggedBedrockRefuse)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining bedrock"),
+				TEXT("UAstrosolMiningComponent::AdvanceMine"),
+				TEXT("Bedrock cannot be mined, so the break was refused"));
+			bLoggedBedrockRefuse = true;
+		}
 		return;
 	}
 
@@ -839,7 +1237,57 @@ void UAstrosolMiningComponent::AdvanceMine(float DeltaTime)
 	MineProgress += DeltaTime;
 	if (MineProgress >= Need)
 	{
+		const FVector EditedAt = MineEditCenter();
 		if (FinishMine())
+		{
+			MineProgress = 0.0f;
+			NotifyTerrainEditedAt(EditedAt);
+		}
+		else
+		{
+			MineProgress = Need;
+		}
+	}
+}
+
+void UAstrosolMiningComponent::AdvanceRockMine(float DeltaTime)
+{
+	if (!bHasAim || !bAimingRock || !ConverterCanEdit() || SelectedConsumableBlocksMining())
+	{
+		MineProgress = 0.0f;
+		return;
+	}
+
+	if (!AimedRock.CanMine())
+	{
+		MineProgress = 0.0f;
+		if (!bLoggedBuriedRockRefuse)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining buried rock"),
+				TEXT("UAstrosolMiningComponent::AdvanceRockMine"),
+				FString::Printf(
+					TEXT("Boulder %d is %.0f%% uncovered and needs %.0f%%, so the break was refused"),
+					AimedRock.Id,
+					AimedRock.Uncovered * 100.0f,
+					AimedRock.UncoveredNeeded * 100.0f));
+			bLoggedBuriedRockRefuse = true;
+		}
+		return;
+	}
+	bLoggedBuriedRockRefuse = false;
+
+	const float Need = AimedRock.MineSeconds * AstrosolItems::ConverterMultiplier();
+	if (Need <= 0.0f)
+	{
+		MineProgress = 0.0f;
+		return;
+	}
+
+	MineProgress += DeltaTime;
+	if (MineProgress >= Need)
+	{
+		if (FinishRockMine())
 		{
 			MineProgress = 0.0f;
 		}
@@ -850,6 +1298,89 @@ void UAstrosolMiningComponent::AdvanceMine(float DeltaTime)
 	}
 }
 
+bool UAstrosolMiningComponent::FinishRockMine()
+{
+	AAstrosolCharacter* OwnerCharacter = Character();
+	UAstrosolInventoryComponent* Inventory = OwnerCharacter ? OwnerCharacter->GetInventory() : nullptr;
+	UAstrosolSurvivalComponent* Survival = OwnerCharacter ? OwnerCharacter->GetSurvival() : nullptr;
+	UAstrosolRockField* RockField = UAstrosolRockField::Get(this);
+	if (!Inventory || !Survival || !RockField)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining rock break"),
+			TEXT("UAstrosolMiningComponent::FinishRockMine"),
+			TEXT("Inventory, survival, or rock field is missing"));
+		return false;
+	}
+
+	if (!AimedRock.bBoulder && !Inventory->CanAddItem(EAstrosolItemId::Rock, 1))
+	{
+		if (!bLoggedRockBackpackRefuse)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining rock backpack full"),
+				TEXT("UAstrosolMiningComponent::FinishRockMine"),
+				TEXT("Backpack has no room for the mined rock, so the rock stayed"));
+			bLoggedRockBackpackRefuse = true;
+		}
+		return false;
+	}
+	bLoggedRockBackpackRefuse = false;
+
+	const float Cost = AimedRock.MineSeconds * AstrosolItems::MineEnergyScaleFromConfig();
+	if (Survival->GetSuitEnergy() < Cost)
+	{
+		if (!bLoggedRockEnergyRefuse)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining rock energy"),
+				TEXT("UAstrosolMiningComponent::FinishRockMine"),
+				TEXT("Suit energy is too low to finish the rock break"));
+			bLoggedRockEnergyRefuse = true;
+		}
+		return false;
+	}
+	bLoggedRockEnergyRefuse = false;
+
+	if (!RockField->BreakRock(AimedRock.Id))
+	{
+		if (!bLoggedRockBreakRefuse)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining rock break"),
+				TEXT("UAstrosolMiningComponent::FinishRockMine"),
+				FString::Printf(TEXT("Rock %d stayed after BreakRock refused the finish"), AimedRock.Id));
+			bLoggedRockBreakRefuse = true;
+		}
+		return false;
+	}
+	bLoggedRockBreakRefuse = false;
+
+	if (!Survival->ConsumeSuitEnergy(Cost))
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining rock spend"),
+			TEXT("UAstrosolMiningComponent::FinishRockMine"),
+			TEXT("Rock break energy spend failed after the rock was removed"));
+	}
+
+	if (!AimedRock.bBoulder && !Inventory->AddItem(EAstrosolItemId::Rock, 1))
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining rock deposit"),
+			TEXT("UAstrosolMiningComponent::FinishRockMine"),
+			TEXT("Rock break removed the rock, but the backpack did not take it"));
+	}
+
+	UAstrosolSoundBoard::PlayMine(this);
+	return true;
+}
+
+// PROTECTED FIX: one break removes one voxel. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+// A break removes only the voxel under the crosshair and grants one item of that voxel's
+// material. Do not add cleanup that removes or collapses other voxels between holes. That
+// was tried and threw away ore and ice the player wanted. The thin strip between diagonal
+// holes is fixed in the plugin mesher (PluginPatches/VoxelFree/join-diagonal-holes.patch).
 bool UAstrosolMiningComponent::FinishMine()
 {
 	AAstrosolCharacter* OwnerCharacter = Character();
@@ -864,13 +1395,46 @@ bool UAstrosolMiningComponent::FinishMine()
 		return false;
 	}
 
+	const FVector EditCenter = MineEditCenter();
+	if (AimedVoxelIsBedrock() || EditSphereTouchesBedrock(EditCenter))
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining bedrock"),
+			TEXT("UAstrosolMiningComponent::FinishMine"),
+			TEXT("Bedrock cannot be mined, so the break was refused"));
+		return false;
+	}
+
+	float AimedDensity = 1.0f;
+	if (AimedVoxelIsOpen(AimVoxel, AimedDensity))
+	{
+		if (!bLoggedOpenRefuse)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining break"),
+				TEXT("UAstrosolMiningComponent::FinishMine"),
+				FString::Printf(
+					TEXT("Aimed voxel (%d, %d, %d) is already open at density %.3f, so the break was refused"),
+					AimVoxel.X,
+					AimVoxel.Y,
+					AimVoxel.Z,
+					AimedDensity));
+			bLoggedOpenRefuse = true;
+		}
+		return false;
+	}
+
+	const FName AimedKey = AstrosolMining::KeyForMaterialIndex(CurrentMineMaterialIndex());
 	const EAstrosolItemId YieldId = AstrosolItems::YieldItemId(AimMaterial);
-	if (YieldId == EAstrosolItemId::None)
+	if (AimedKey.IsNone() || YieldId == EAstrosolItemId::None)
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolMining yield"),
 			TEXT("UAstrosolMiningComponent::FinishMine"),
-			TEXT("Aimed voxel has no yield item in the content registry, so the voxel stayed"));
+			FString::Printf(
+				TEXT("Aimed voxel index %d key %s has no yield item in the content registry, so the voxel stayed"),
+				CurrentMineMaterialIndex(),
+				*AimedKey.ToString()));
 		return false;
 	}
 
@@ -893,35 +1457,117 @@ bool UAstrosolMiningComponent::FinishMine()
 		return false;
 	}
 
-	UVoxelSphereTools::RemoveSphereAsync(
+	const FIntVector AimedVoxel = AimVoxel;
+	TArray<FModifiedVoxelValue> ModifiedValues;
+	FVoxelIntBox ToolBounds;
+	// PROTECTED FIX: synchronous edit, deferred remesh. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+	// The edit runs now so the voxel is known to be open before inventory and energy change.
+	// bUpdateRender stays false because RequestMineRemesh remeshes the tight bounds itself.
+	UVoxelSphereTools::RemoveSphere(
 		VoxelWorld,
-		AimPoint,
+		EditCenter,
 		AstrosolItems::MineEditRadiusCm,
-		FOnVoxelToolComplete_WithModifiedValues(),
-		nullptr,
-		false,
+		&ModifiedValues,
+		&ToolBounds,
 		false,
 		true,
-		true);
+		false);
+	const FVoxelIntBox EditedBounds = AstrosolMining::MineEditedBoundsFromModifiedValues(ModifiedValues, ToolBounds);
+	CompleteMineBreak(AimedVoxel, YieldId, Cost, EditedBounds);
+	return true;
+}
+
+// PROTECTED FIX: reward only after the voxel opens. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+// Inventory, energy, and the break sound happen only once the aimed voxel is open. If it
+// stays closed, nothing is granted or spent.
+void UAstrosolMiningComponent::CompleteMineBreak(FIntVector AimedVoxel, EAstrosolItemId YieldId, float Cost, FVoxelIntBox EditedBounds)
+{
+	AAstrosolCharacter* OwnerCharacter = Character();
+	UAstrosolInventoryComponent* Inventory = OwnerCharacter ? OwnerCharacter->GetInventory() : nullptr;
+	UAstrosolSurvivalComponent* Survival = OwnerCharacter ? OwnerCharacter->GetSurvival() : nullptr;
+	if (!Inventory || !Survival || !VoxelWorld || !VoxelWorld->IsCreated())
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining break"),
+			TEXT("UAstrosolMiningComponent::CompleteMineBreak"),
+			TEXT("Inventory, survival, or voxel world is missing after the sphere edit"));
+		return;
+	}
+
+	float Density = 1.0f;
+	// PROTECTED FIX: backup opens only the aimed voxel. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+	// The old backup was a second, offset 100 cm sphere that could open several voxels. Keep
+	// this a single-voxel write, and release the lock before reading the voxel again.
+	if (!AimedVoxelIsOpen(AimedVoxel, Density))
+	{
+		FVoxelData& Data = VoxelWorld->GetData();
+		if (Data.IsInWorld(AimedVoxel))
+		{
+			const FVoxelIntBox AimedBounds(AimedVoxel, AimedVoxel + FIntVector(1, 1, 1));
+			const float VoxelSize = FMath::Max(VoxelWorld->VoxelSize, 1.0f);
+			const float OpenDensity = FMath::Clamp(
+				AstrosolItems::MineEditRadiusCm / VoxelSize / 2.0f,
+				KINDA_SMALL_NUMBER,
+				1.0f);
+			{
+				FVoxelWriteScopeLock Lock(Data, AimedBounds, TEXT("AstrosolMining aimed voxel"));
+				Data.SetValue(AimedVoxel, FVoxelValue(OpenDensity));
+			}
+			AstrosolMining::MergeMineEditedBounds(EditedBounds, AimedBounds);
+		}
+		if (!AimedVoxelIsOpen(AimedVoxel, Density))
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining break"),
+				TEXT("UAstrosolMiningComponent::CompleteMineBreak"),
+				FString::Printf(
+					TEXT("Aimed voxel (%d, %d, %d) stayed closed at density %.3f after the 80 cm sphere, so inventory and energy stayed"),
+					AimedVoxel.X,
+					AimedVoxel.Y,
+					AimedVoxel.Z,
+					Density));
+			return;
+		}
+		AstrosolLogFailure(
+			TEXT("AstrosolMining break"),
+			TEXT("UAstrosolMiningComponent::CompleteMineBreak"),
+			FString::Printf(
+				TEXT("The 80 cm sphere left aimed voxel (%d, %d, %d) closed, so that voxel was opened and the edited chunks were asked to remesh"),
+				AimedVoxel.X,
+				AimedVoxel.Y,
+				AimedVoxel.Z));
+	}
+
+	TrimSurroundedMineSpikes(EditedBounds, AimedVoxel);
+	RequestMineRemesh(EditedBounds, AimedVoxel);
+
+	if (!Inventory->CanAddItem(YieldId, 1) || Survival->GetSuitEnergy() < Cost)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining deposit"),
+			TEXT("UAstrosolMiningComponent::CompleteMineBreak"),
+			TEXT("Backpack room or suit energy changed while the sphere edit ran, so the opened voxel was kept and no item was granted"));
+		return;
+	}
 
 	if (!Survival->ConsumeSuitEnergy(Cost) || !Inventory->AddItem(YieldId, 1))
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolMining deposit"),
-			TEXT("UAstrosolMiningComponent::FinishMine"),
-			TEXT("Break spent or deposit failed after the voxel edit started"));
-		return false;
+			TEXT("UAstrosolMiningComponent::CompleteMineBreak"),
+			TEXT("Break spent or deposit failed after the aimed voxel opened"));
+		return;
 	}
 	UAstrosolSoundBoard::PlayMine(this);
-	return true;
 }
 
 void UAstrosolMiningComponent::TryPlace()
 {
-	if (PlaceWait > 0.0f || !bHasAim || !ConverterCanEdit())
+	if (PlaceWait > 0.0f || !bHasAim || bAimingRock || !ConverterCanEdit())
 	{
 		return;
 	}
+	const FVector EditedAt = AimPoint + AimNormal * (AstrosolItems::MineEditRadiusCm * 0.55f);
 	if (FinishPlace())
 	{
 		PlaceWait = AstrosolItems::PlaceCooldownFromConfig();
@@ -929,6 +1575,7 @@ void UAstrosolMiningComponent::TryPlace()
 		{
 			PlaceBeamUntil = World->GetTimeSeconds() + AstrosolItems::PlaceBeamSeconds;
 		}
+		NotifyTerrainEditedAt(EditedAt);
 	}
 }
 
@@ -947,6 +1594,15 @@ bool UAstrosolMiningComponent::FinishPlace()
 	}
 
 	const EAstrosolItemId Selected = Inventory->GetSelectedHotbarItem();
+	const FName SelectedKey = AstrosolItems::PieceKey(Selected);
+	if (SelectedKey == FName(TEXT("astrosol:bedrock")))
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining bedrock"),
+			TEXT("UAstrosolMiningComponent::FinishPlace"),
+			TEXT("Bedrock cannot be placed, so the place was refused"));
+		return false;
+	}
 	if (!AstrosolItems::IsPlaceable(Selected) || Inventory->CountItem(Selected) <= 0)
 	{
 		return false;
@@ -991,6 +1647,46 @@ bool UAstrosolMiningComponent::FinishPlace()
 		true,
 		true);
 
+	const int32 PlaceIndex = AstrosolMining::MaterialIndexForKey(SelectedKey);
+	if (PlaceIndex != INDEX_NONE
+		&& (VoxelWorld->MaterialConfig == EVoxelMaterialConfig::MultiIndex
+			|| VoxelWorld->MaterialConfig == EVoxelMaterialConfig::SingleIndex))
+	{
+		FVoxelPaintMaterial PaintMaterial;
+		if (VoxelWorld->MaterialConfig == EVoxelMaterialConfig::SingleIndex)
+		{
+			PaintMaterial.Type = EVoxelPaintMaterialType::SingleIndex;
+			PaintMaterial.SingleIndex.Channel.Channel = static_cast<uint8>(PlaceIndex);
+		}
+		else
+		{
+			PaintMaterial.Type = EVoxelPaintMaterialType::MultiIndex;
+			PaintMaterial.MultiIndex.Channel.Channel = static_cast<uint8>(PlaceIndex);
+			PaintMaterial.MultiIndex.TargetValue = 1.0f;
+		}
+		UVoxelSphereTools::SetMaterialSphereAsync(
+			VoxelWorld,
+			PlaceAt,
+			AstrosolItems::MineEditRadiusCm,
+			PaintMaterial,
+			1.0f,
+			EVoxelFalloff::Linear,
+			0.0f,
+			FOnVoxelToolComplete_WithModifiedMaterials(),
+			nullptr,
+			false,
+			false,
+			true,
+			true);
+	}
+	else if (PlaceIndex == INDEX_NONE)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining place material"),
+			TEXT("UAstrosolMiningComponent::FinishPlace"),
+			FString::Printf(TEXT("Placed %s has no terrain material index, so the added voxels kept the default material"), *SelectedKey.ToString()));
+	}
+
 	if (!Survival->ConsumeSuitEnergy(Cost))
 	{
 		Inventory->AddItem(Selected, 1);
@@ -1011,93 +1707,41 @@ bool UAstrosolMiningComponent::FinishPlace()
 void UAstrosolMiningComponent::DrawBeam(bool bTake)
 {
 	AAstrosolCharacter* OwnerCharacter = Character();
+	UCameraComponent* Camera = OwnerCharacter ? OwnerCharacter->GetFirstPersonCamera() : nullptr;
 	UWorld* World = GetWorld();
-	if (!OwnerCharacter || !World || !Muzzle || !BeamGlowCylinder || !BeamCoreCylinder)
+	if (!Camera || !World || !Muzzle || !Beam)
 	{
 		HideBeam();
 		return;
 	}
 
-	const FVector From = Muzzle->GetComponentLocation();
-	const FVector To = CrosshairPoint();
-	const FVector Axis = (To - From).GetSafeNormal();
-	const float Length = FVector::Dist(From, To);
-	if (Length < 8.0f || Axis.IsNearlyZero())
+	UAstrosolConverterBeam::FShot Shot;
+	Shot.From = Muzzle->GetComponentLocation();
+	Shot.To = CrosshairPoint();
+	if (FVector::Dist(Shot.From, Shot.To) < 8.0f)
 	{
 		HideBeam();
 		return;
 	}
-
-	const FQuat CylinderRotation = FQuat::FindBetweenNormals(FVector::UpVector, Axis);
-	const FVector Mid = FMath::Lerp(From, To, 0.5f);
-	auto PlaceCylinder = [&](UStaticMeshComponent* Cylinder, float RadiusCm)
-	{
-		if (!Cylinder)
-		{
-			return;
-		}
-		Cylinder->SetWorldLocation(Mid);
-		Cylinder->SetWorldRotation(CylinderRotation);
-		Cylinder->SetWorldScale3D(FVector(
-			RadiusCm / AstrosolMining::EngineCylinderRadiusCm,
-			RadiusCm / AstrosolMining::EngineCylinderRadiusCm,
-			Length / AstrosolMining::EngineCylinderHeightCm));
-		Cylinder->SetHiddenInGame(false);
-		Cylinder->SetVisibility(true);
-	};
-	PlaceCylinder(BeamGlowCylinder, AstrosolMining::BeamGlowRadiusCm);
-	PlaceCylinder(BeamCoreCylinder, AstrosolMining::BeamCoreRadiusCm);
-
-	const float Time = World->GetTimeSeconds();
-	const FRotator PulseRotation = Axis.Rotation();
-	for (int32 Index = 0; Index < BeamPulses.Num(); ++Index)
-	{
-		UStaticMeshComponent* Pulse = BeamPulses[Index];
-		if (!Pulse)
-		{
-			continue;
-		}
-		float T = FMath::Fmod(Time * AstrosolMining::BeamPulseSpeed + static_cast<float>(Index) / BeamPulses.Num(), 1.0f);
-		if (bTake)
-		{
-			T = 1.0f - T;
-		}
-		Pulse->SetWorldLocation(FMath::Lerp(From, To, T));
-		Pulse->SetWorldRotation(PulseRotation);
-		Pulse->SetWorldScale3D(FVector(
-			AstrosolMining::BeamPulseLengthScale,
-			AstrosolMining::BeamPulseWidthScale,
-			AstrosolMining::BeamPulseWidthScale));
-		Pulse->SetHiddenInGame(false);
-		Pulse->SetVisibility(true);
-	}
+	Shot.Eye = Camera->GetComponentLocation();
+	Shot.Normal = AimNormal;
+	Shot.bTake = bTake;
+	Shot.bHit = bHasAim;
+	Shot.Heat = bTake ? MineProgress01() : 0.0f;
+	Beam->Show(Shot, World->GetDeltaSeconds());
 }
 
 void UAstrosolMiningComponent::HideBeam()
 {
-	auto HideCylinder = [](UStaticMeshComponent* Cylinder)
+	if (Beam && GetWorld())
 	{
-		if (Cylinder)
-		{
-			Cylinder->SetVisibility(false);
-			Cylinder->SetHiddenInGame(true);
-		}
-	};
-	HideCylinder(BeamGlowCylinder);
-	HideCylinder(BeamCoreCylinder);
-	for (UStaticMeshComponent* Pulse : BeamPulses)
-	{
-		if (Pulse)
-		{
-			Pulse->SetVisibility(false);
-			Pulse->SetHiddenInGame(true);
-		}
+		Beam->Release(GetWorld()->GetDeltaSeconds());
 	}
 }
 
 void UAstrosolMiningComponent::DrawFaceOutline()
 {
-	if (!FaceMesh || !bHasAim)
+	if (!FaceMesh || !bHasAim || bAimingRock)
 	{
 		HideFaceOutline();
 		return;
@@ -1165,10 +1809,10 @@ void UAstrosolMiningComponent::HideFaceOutline()
 void UAstrosolMiningComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-
 	AAstrosolCharacter* OwnerCharacter = Character();
 	if (!OwnerCharacter)
 	{
+		ClearMineHud();
 		return;
 	}
 
@@ -1183,20 +1827,23 @@ void UAstrosolMiningComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	UpdateConverterLoopSound();
 
 	const UAstrosolSuitComponent* Suit = OwnerCharacter->GetSuit();
-	const bool bVisorBusy = Suit && Suit->IsVisorBusy();
-	if (OwnerCharacter->IsInventoryOpen() || OwnerCharacter->IsCheatMenuOpen() || bVisorBusy)
+	const bool bHandsBusy = Suit && !Suit->CanHoldConverter();
+	if (OwnerCharacter->IsInventoryOpen() || OwnerCharacter->IsCheatMenuOpen() || bHandsBusy || OwnerCharacter->IsInDropPod())
 	{
 		bHasAim = false;
+		bAimingRock = false;
+		AimedRock = FAstrosolRockInfo();
 		AimHeldArmAtCrosshair(DeltaTime);
 		StopMiningInput();
 		HideBeam();
 		HideFaceOutline();
+		ClearMineHud();
 		return;
 	}
 
 	UpdateAim();
 	AimHeldArmAtCrosshair(DeltaTime);
-	if (bHasAim && ConverterCanEdit())
+	if (bHasAim && ConverterCanEdit() && !bAimingRock)
 	{
 		DrawFaceOutline();
 	}
@@ -1210,6 +1857,7 @@ void UAstrosolMiningComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		MineProgress = 0.0f;
 		UpdateConverterLoopSound();
 		HideBeam();
+		ClearMineHud();
 		return;
 	}
 
@@ -1217,6 +1865,7 @@ void UAstrosolMiningComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	{
 		AdvanceMine(DeltaTime);
 		DrawBeam(true);
+		PushMineHud();
 		return;
 	}
 
@@ -1225,14 +1874,104 @@ void UAstrosolMiningComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	{
 		TryPlace();
 		DrawBeam(false);
+		PushMineHud();
 		return;
 	}
 
 	if (Now < PlaceBeamUntil && ConverterCanEdit())
 	{
 		DrawBeam(false);
+		PushMineHud();
 		return;
 	}
 
 	HideBeam();
+	PushMineHud();
+}
+
+UAstrosolHudWidget* UAstrosolMiningComponent::HudWidget() const
+{
+	const AAstrosolCharacter* OwnerCharacter = Character();
+	return OwnerCharacter ? OwnerCharacter->GetHudWidget() : nullptr;
+}
+
+void UAstrosolMiningComponent::NotifyTerrainEditedAt(const FVector& WorldPoint)
+{
+	if (UAstrosolRockField* RockField = UAstrosolRockField::Get(this))
+	{
+		RockField->NotifyTerrainEdited(WorldPoint);
+	}
+	if (UAstrosolDustComponent* Dust = UAstrosolDustComponent::Get(this))
+	{
+		Dust->NotifyTerrainEdited(WorldPoint);
+	}
+}
+
+void UAstrosolMiningComponent::ClearMineHud()
+{
+	if (!bLastHudBuriedHint
+		&& LastHudBuriedUncoveredPct < 0
+		&& LastHudBuriedNeededPct < 0)
+	{
+		return;
+	}
+
+	UAstrosolHudWidget* Hud = HudWidget();
+	if (!Hud)
+	{
+		bLastHudBuriedHint = false;
+		LastHudBuriedUncoveredPct = -1;
+		LastHudBuriedNeededPct = -1;
+		return;
+	}
+
+	Hud->SetBuriedBoulderHint(false, 0.0f, 0.0f);
+	bLastHudBuriedHint = false;
+	LastHudBuriedUncoveredPct = -1;
+	LastHudBuriedNeededPct = -1;
+}
+
+float UAstrosolMiningComponent::MineProgress01() const
+{
+	float Need = 0.0f;
+	if (bAimingRock)
+	{
+		Need = AimedRock.MineSeconds * AstrosolItems::ConverterMultiplier();
+	}
+	else if (bHasAim)
+	{
+		Need = AstrosolItems::MineSeconds(AimMaterial) * AstrosolItems::ConverterMultiplier();
+	}
+
+	return (Need > 0.0f && MineProgress > 0.0f)
+		? FMath::Clamp(MineProgress / Need, 0.0f, 1.0f)
+		: 0.0f;
+}
+
+void UAstrosolMiningComponent::PushMineHud()
+{
+	const bool bShowBuried = ConverterCanEdit()
+		&& bAimingRock
+		&& AimedRock.bBoulder
+		&& !AimedRock.CanMine();
+	const int32 UncoveredPct = bShowBuried ? FMath::RoundToInt(AimedRock.Uncovered * 100.0f) : -1;
+	const int32 NeededPct = bShowBuried ? FMath::RoundToInt(AimedRock.UncoveredNeeded * 100.0f) : -1;
+
+	if (bShowBuried == bLastHudBuriedHint
+		&& UncoveredPct == LastHudBuriedUncoveredPct
+		&& NeededPct == LastHudBuriedNeededPct)
+	{
+		return;
+	}
+
+	UAstrosolHudWidget* Hud = HudWidget();
+	if (!Hud)
+	{
+		return;
+	}
+
+	Hud->SetBuriedBoulderHint(bShowBuried, AimedRock.Uncovered, AimedRock.UncoveredNeeded);
+	bLastHudBuriedHint = bShowBuried;
+	LastHudBuriedUncoveredPct = UncoveredPct;
+	LastHudBuriedNeededPct = NeededPct;
 }

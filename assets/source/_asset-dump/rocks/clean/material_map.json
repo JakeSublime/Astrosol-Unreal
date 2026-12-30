@@ -1,0 +1,10 @@
+{
+    "SM_MoonRockMediumBoulderA":  "/Game/Astrosol/Terrain/SurfaceRocks/Materials/MI_MoonRockBasaltBoulder",
+    "SM_MoonRockMediumBoulderB":  "/Game/Astrosol/Terrain/SurfaceRocks/Materials/MI_MoonRockBasaltBoulder",
+    "SM_MoonRockMediumBoulderC":  "/Game/Astrosol/Terrain/SurfaceRocks/Materials/MI_MoonRockBrecciaBoulder",
+    "SM_MoonRockMediumBoulderD":  "/Game/Astrosol/Terrain/SurfaceRocks/Materials/MI_MoonRockBasaltBoulder",
+    "SM_MoonRockLargeBoulderA":  "/Game/Astrosol/Terrain/SurfaceRocks/Materials/MI_MoonRockBasaltBoulder",
+    "SM_MoonRockLargeBoulderB":  "/Game/Astrosol/Terrain/SurfaceRocks/Materials/MI_MoonRockBasaltBoulder",
+    "SM_MoonRockLargeBoulderC":  "/Game/Astrosol/Terrain/SurfaceRocks/Materials/MI_MoonRockBrecciaBoulder",
+    "SM_MoonRockLargeBoulderD":  "/Game/Astrosol/Terrain/SurfaceRocks/Materials/MI_MoonRockBasaltBoulder"
+}

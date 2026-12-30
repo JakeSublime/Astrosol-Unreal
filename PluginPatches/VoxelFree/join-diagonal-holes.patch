@@ -1,0 +1,74 @@
+--- a/Source/Voxel/Private/VoxelRender/Meshers/VoxelMarchingCubeMesher.cpp
++++ b/Source/Voxel/Private/VoxelRender/Meshers/VoxelMarchingCubeMesher.cpp
+@@ -438,6 +438,37 @@
+ ///////////////////////////////////////////////////////////////////////////////
+ ///////////////////////////////////////////////////////////////////////////////
+ 
++// PROTECTED FIX: thin strip between neighboring mine holes. Keep this fix; see "Protected fixes" in GAME_RULES.md.
++// Astrosol local change to Voxel Plugin Free Legacy. Two holes dug across a flat side of
++// the diamond-shaped hole meet diagonally on the grid, and the stock mesher drew a thin
++// strip of ground between them at surface height. This took many attempts to fix. Cells
++// with an ambiguous face (two diagonal corners empty, the other two solid) use the
++// complement Transvoxel lookup with reversed winding, so the open space connects and no
++// voxel is removed. Cells without one stay stock. Every chunk must use the same rule, or
++// cracks appear where two chunks meet. Reinstalling the plugin erases this; reapply
++// PluginPatches/VoxelFree/join-diagonal-holes.patch (see DEPENDENCIES.md).
++// Astrosol.Build.cs stops the build if AstrosolHasAmbiguousFace is missing. Regenerate the
++// patch after editing this.
++static constexpr bool AstrosolHasAmbiguousFace[256] =
++{
++	false, false, false, false, false, false, true, false, false, true, false, false, false, false, false, false,
++	false, false, true, false, true, false, true, false, false, true, true, false, true, false, true, false,
++	false, true, false, false, false, true, true, false, true, true, false, false, true, true, false, false,
++	false, false, false, false, true, false, true, false, true, true, false, false, true, true, true, false,
++	false, true, false, true, false, false, true, false, true, true, true, true, false, false, false, false,
++	false, false, true, false, false, false, true, false, true, true, true, true, false, false, true, false,
++	true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
++	false, false, false, false, false, false, true, false, true, true, true, true, true, true, false, false,
++	false, false, true, true, true, true, true, true, false, true, false, false, false, false, false, false,
++	true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true,
++	false, true, false, false, true, true, true, true, false, true, false, false, false, true, false, false,
++	false, false, false, false, true, true, true, true, false, true, false, false, true, false, true, false,
++	false, true, true, true, false, false, true, true, false, true, false, true, false, false, false, false,
++	false, false, true, true, false, false, true, true, false, true, true, false, false, false, true, false,
++	false, true, false, true, false, true, true, false, false, true, false, true, false, true, false, false,
++	false, false, false, false, false, false, true, false, false, true, false, false, false, false, false, false,
++};
++
+ template<typename T>
+ bool FVoxelMarchingCubeMesher::CreateGeometryTemplate(FVoxelMesherTimes& Times, TArray<uint32>& Indices, TArray<T>& Vertices)
+ {
+@@ -505,8 +536,11 @@
+ 						const uint8 ValidityMask = (LX != 0) + 2 * (LY != 0) + 4 * (LZ != 0);
+ 
+ 						checkVoxelSlow(0 <= CaseCode && CaseCode < 256);
+-						const uint8 CellClass = Transvoxel::regularCellClass[CaseCode];
+-						const uint16* RESTRICT VertexData = Transvoxel::regularVertexData[CaseCode];
++						// PROTECTED FIX: join diagonally meeting holes. See AstrosolHasAmbiguousFace above.
++						const bool bJoinDiagonalHoles = AstrosolHasAmbiguousFace[CaseCode];
++						const uint32 TableCase = bJoinDiagonalHoles ? (255u - CaseCode) : CaseCode;
++						const uint8 CellClass = Transvoxel::regularCellClass[TableCase];
++						const uint16* RESTRICT VertexData = Transvoxel::regularVertexData[TableCase];
+ 						checkVoxelSlow(0 <= CellClass && CellClass < 16);
+ 						Transvoxel::RegularCellData CellData = Transvoxel::regularCellData[CellClass];
+ 
+@@ -717,8 +751,17 @@
+ 						for (int32 Index = 0; Index < 3 * CellData.GetTriangleCount(); Index += 3)
+ 						{
+ 							Indices.Add(VertexIndices[CellData.vertexIndex[Index + 0]]);
+-							Indices.Add(VertexIndices[CellData.vertexIndex[Index + 1]]);
+-							Indices.Add(VertexIndices[CellData.vertexIndex[Index + 2]]);
++							// PROTECTED FIX: the complement lookup needs reversed winding or faces turn inside out.
++							if (bJoinDiagonalHoles)
++							{
++								Indices.Add(VertexIndices[CellData.vertexIndex[Index + 2]]);
++								Indices.Add(VertexIndices[CellData.vertexIndex[Index + 1]]);
++							}
++							else
++							{
++								Indices.Add(VertexIndices[CellData.vertexIndex[Index + 1]]);
++								Indices.Add(VertexIndices[CellData.vertexIndex[Index + 2]]);
++							}
+ 						}
+ 					}
+ 				}

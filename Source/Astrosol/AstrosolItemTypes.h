@@ -27,7 +27,30 @@ enum class EAstrosolItemId : uint8
 	CopperIngot,
 	IronIngot,
 	AluminumIngot,
-	Electrolyte
+	Electrolyte,
+	Gabbro,
+	Peridotite,
+	Bedrock,
+	Ilmenite,
+	Breccia,
+	DarkBasalt,
+	Norite,
+	Pyroxenite,
+	HotPeridotite,
+	Cristobalite,
+	NativeIron,
+	NativeCopper,
+	Anorthite,
+	Troilite,
+	Taenite,
+	Chromite,
+	Thorite,
+	Merrillite,
+	Olivine,
+	Diamond,
+	Zircon,
+	Wolframite,
+	Rock
 };
 
 UENUM(BlueprintType)
@@ -103,6 +126,10 @@ namespace AstrosolItems
 	inline constexpr float PlaceCooldownSeconds = 0.05f;
 	inline constexpr float PlaceBeamSeconds = 0.25f;
 	inline constexpr float MineReachCm = 600.0f;
+	// PROTECTED FIX: 80 cm mine radius. Keep this fix; see "Protected fixes" in GAME_RULES.md.
+	// Must stay under one voxel (100 cm). At 80 cm, centered on a voxel, only that voxel
+	// opens. 100 cm or more can open neighbors, and the hole shape and spike trim depend on
+	// this value.
 	inline constexpr float MineEditRadiusCm = 80.0f;
 
 	FName PieceKey(EAstrosolItemId Id);

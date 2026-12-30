@@ -1,0 +1,11 @@
+{
+  "key": "astrosol:hydrogen",
+  "name": "Hydrogen",
+  "blurb": "Jump jet fuel. Use it to refill the suit hydrogen tank.",
+  "picture": "res://assets/art/items/rechargers/hydrogen/hydrogen_item.png",
+  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_Hydrogen.T_Icon_Hydrogen",
+  "model": "res://assets/art/items/rechargers/hydrogen/hydrogen.glb",
+  "placeable": false,
+  "use": "hydrogen",
+  "use_amount": 40
+}

@@ -173,20 +173,38 @@ namespace AstrosolContentSeed
 			Key(TEXT("astrosol:crystal")),
 			Key(TEXT("astrosol:gabbro")),
 			Key(TEXT("astrosol:peridotite")),
-			Key(TEXT("astrosol:bedrock"))
+			Key(TEXT("astrosol:bedrock")),
+			Key(TEXT("astrosol:breccia")),
+			Key(TEXT("astrosol:dark_basalt")),
+			Key(TEXT("astrosol:norite")),
+			Key(TEXT("astrosol:pyroxenite")),
+			Key(TEXT("astrosol:hot_peridotite")),
+			Key(TEXT("astrosol:cristobalite")),
+			Key(TEXT("astrosol:native_iron")),
+			Key(TEXT("astrosol:native_copper")),
+			Key(TEXT("astrosol:anorthite")),
+			Key(TEXT("astrosol:troilite")),
+			Key(TEXT("astrosol:taenite")),
+			Key(TEXT("astrosol:chromite")),
+			Key(TEXT("astrosol:thorite")),
+			Key(TEXT("astrosol:merrillite")),
+			Key(TEXT("astrosol:olivine")),
+			Key(TEXT("astrosol:diamond")),
+			Key(TEXT("astrosol:zircon")),
+			Key(TEXT("astrosol:wolframite"))
 		};
 	}
 
 	void ExpectedItemKeys(TArray<FName>& OutKeys)
 	{
 		OutKeys = {
-			Key(TEXT("astrosol:hydrogen")),
 			Key(TEXT("astrosol:regolith_sand")),
 			Key(TEXT("astrosol:basalt_sand")),
 			Key(TEXT("astrosol:copper_ingot")),
 			Key(TEXT("astrosol:iron_ingot")),
 			Key(TEXT("astrosol:aluminum_ingot")),
-			Key(TEXT("astrosol:electrolyte"))
+			Key(TEXT("astrosol:electrolyte")),
+			Key(TEXT("astrosol:rock"))
 		};
 	}
 
@@ -198,7 +216,8 @@ namespace AstrosolContentSeed
 			Key(TEXT("astrosol:basic_suit_recharger")),
 			Key(TEXT("astrosol:emergency_ration")),
 			Key(TEXT("astrosol:med_kit")),
-			Key(TEXT("astrosol:suit_repair_kit"))
+			Key(TEXT("astrosol:suit_repair_kit")),
+			Key(TEXT("astrosol:hydrogen"))
 		};
 	}
 
@@ -293,16 +312,84 @@ namespace AstrosolContentSeed
 		{
 			return NewVoxel(Outer, TEXT("astrosol:bedrock"), TEXT("Bedrock"), TEXT("The floor of the column. It cannot be mined or placed."), TEXT("assets/art/voxels/bedrock/bedrock.png"), TEXT("bedrock"), false, 0.0f, false, false, TEXT(""));
 		}
+		if (KeyString == TEXT("astrosol:breccia"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:breccia"), TEXT("Breccia"), TEXT("Impact-welded broken rock. Use it for structure."), TEXT("assets/art/voxels/breccia/breccia.png"), TEXT("host"), true, 4.0f, false, false, TEXT("astrosol:breccia"));
+		}
+		if (KeyString == TEXT("astrosol:dark_basalt"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:dark_basalt"), TEXT("Dark basalt"), TEXT("The dark basalt host rock. Use it for structure."), TEXT("assets/art/voxels/dark_basalt/dark_basalt.png"), TEXT("host"), true, 4.0f, false, false, TEXT("astrosol:dark_basalt"));
+		}
+		if (KeyString == TEXT("astrosol:norite"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:norite"), TEXT("Norite"), TEXT("The norite host rock. Use it for structure."), TEXT("assets/art/voxels/norite/norite.png"), TEXT("host"), true, 6.0f, false, false, TEXT("astrosol:norite"));
+		}
+		if (KeyString == TEXT("astrosol:pyroxenite"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:pyroxenite"), TEXT("Pyroxenite"), TEXT("The pyroxenite host rock. Use it for structure."), TEXT("assets/art/voxels/pyroxenite/pyroxenite.png"), TEXT("host"), true, 6.0f, false, false, TEXT("astrosol:pyroxenite"));
+		}
+		if (KeyString == TEXT("astrosol:hot_peridotite"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:hot_peridotite"), TEXT("Hot peridotite"), TEXT("The hot peridotite host rock. Strange and alien. Use it for structure."), TEXT("assets/art/voxels/hot_peridotite/hot_peridotite.png"), TEXT("host"), true, 8.0f, false, false, TEXT("astrosol:hot_peridotite"));
+		}
+		if (KeyString == TEXT("astrosol:cristobalite"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:cristobalite"), TEXT("Cristobalite"), TEXT("A silicon mineral in breccia. Feedstock for glass and optics."), TEXT("assets/art/voxels/cristobalite/cristobalite.png"), TEXT("ore"), true, 3.0f, false, false, TEXT("astrosol:cristobalite"));
+		}
+		if (KeyString == TEXT("astrosol:native_iron"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:native_iron"), TEXT("Native iron"), TEXT("Iron metal in breccia. Smelt it into iron ingots."), TEXT("assets/art/voxels/native_iron/native_iron.png"), TEXT("ore"), true, 3.0f, false, false, TEXT("astrosol:native_iron"));
+		}
+		if (KeyString == TEXT("astrosol:native_copper"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:native_copper"), TEXT("Native copper"), TEXT("Copper metal in breccia. Smelt it into copper ingots."), TEXT("assets/art/voxels/native_copper/native_copper.png"), TEXT("ore"), true, 3.0f, false, false, TEXT("astrosol:native_copper"));
+		}
+		if (KeyString == TEXT("astrosol:anorthite"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:anorthite"), TEXT("Anorthite"), TEXT("Aluminum ore in basalt. Smelt it into aluminum ingots."), TEXT("assets/art/voxels/anorthite/anorthite.png"), TEXT("ore"), true, 5.0f, false, false, TEXT("astrosol:anorthite"));
+		}
+		if (KeyString == TEXT("astrosol:troilite"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:troilite"), TEXT("Troilite"), TEXT("A sulfur ore in basalt. Keep it for later work."), TEXT("assets/art/voxels/troilite/troilite.png"), TEXT("ore"), true, 3.0f, false, false, TEXT("astrosol:troilite"));
+		}
+		if (KeyString == TEXT("astrosol:taenite"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:taenite"), TEXT("Taenite"), TEXT("A nickel-iron metal in gabbro. Keep it for suit work."), TEXT("assets/art/voxels/taenite/taenite.png"), TEXT("ore"), true, 6.0f, false, false, TEXT("astrosol:taenite"));
+		}
+		if (KeyString == TEXT("astrosol:chromite"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:chromite"), TEXT("Chromite"), TEXT("A chromium ore in gabbro. Chromium hardens gear."), TEXT("assets/art/voxels/chromite/chromite.png"), TEXT("ore"), true, 3.0f, false, false, TEXT("astrosol:chromite"));
+		}
+		if (KeyString == TEXT("astrosol:thorite"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:thorite"), TEXT("Thorite"), TEXT("A radioactive thorium ore in gabbro. Keep exposure short. It can feed an RTG later."), TEXT("assets/art/voxels/thorite/thorite.png"), TEXT("ore"), true, 3.0f, true, false, TEXT("astrosol:thorite"));
+		}
+		if (KeyString == TEXT("astrosol:merrillite"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:merrillite"), TEXT("Merrillite"), TEXT("A rare-earth ore in norite. Rare earths are refined from it later."), TEXT("assets/art/voxels/merrillite/merrillite.png"), TEXT("ore"), true, 3.0f, false, false, TEXT("astrosol:merrillite"));
+		}
+		if (KeyString == TEXT("astrosol:olivine"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:olivine"), TEXT("Olivine"), TEXT("A magnesium mineral in pyroxenite. Keep it for later work."), TEXT("assets/art/voxels/olivine/olivine.png"), TEXT("ore"), true, 3.0f, false, false, TEXT("astrosol:olivine"));
+		}
+		if (KeyString == TEXT("astrosol:diamond"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:diamond"), TEXT("Diamond"), TEXT("A deep, high-value mineral. Keep it intact."), TEXT("assets/art/voxels/diamond/diamond.png"), TEXT("ore"), true, 7.0f, false, false, TEXT("astrosol:diamond"));
+		}
+		if (KeyString == TEXT("astrosol:zircon"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:zircon"), TEXT("Zircon"), TEXT("A radioactive uranium ore in pyroxenite. Keep exposure short. It can feed an RTG later."), TEXT("assets/art/voxels/zircon/zircon.png"), TEXT("ore"), true, 8.0f, true, false, TEXT("astrosol:zircon"));
+		}
+		if (KeyString == TEXT("astrosol:wolframite"))
+		{
+			return NewVoxel(Outer, TEXT("astrosol:wolframite"), TEXT("Wolframite"), TEXT("A tungsten ore in peridotite. The Moon has no common tungsten ore, so the Earth name stays."), TEXT("assets/art/voxels/wolframite/wolframite.png"), TEXT("ore"), true, 3.0f, false, false, TEXT("astrosol:wolframite"));
+		}
 		return nullptr;
 	}
 
 	UAstrosolItemDefinition* MakeItem(UObject* Outer, FName PieceKey)
 	{
 		const FString KeyString = PieceKey.ToString();
-		if (KeyString == TEXT("astrosol:hydrogen"))
-		{
-			return NewItem(Outer, TEXT("astrosol:hydrogen"), TEXT("Hydrogen"), TEXT("Unused. Reserved for a later jetpack."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_Hydrogen.T_Icon_Hydrogen"), TEXT("res://assets/art/items/rechargers/hydrogen/hydrogen.glb"));
-		}
 		if (KeyString == TEXT("astrosol:regolith_sand"))
 		{
 			return NewItem(Outer, TEXT("astrosol:regolith_sand"), TEXT("Regolith sand"), TEXT("Ground regolith. Combine it with water to make electrolyte."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_RegolithSand.T_Icon_RegolithSand"), TEXT("res://assets/art/items/sands/regolith_sand/regolith_sand.glb"));
@@ -327,6 +414,10 @@ namespace AstrosolContentSeed
 		{
 			return NewItem(Outer, TEXT("astrosol:electrolyte"), TEXT("Electrolyte"), TEXT("A suit-craft chemical. Used to craft the basic suit recharger."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_Electrolyte.T_Icon_Electrolyte"), TEXT("res://assets/art/items/supplies/electrolyte/electrolyte.glb"));
 		}
+		if (KeyString == TEXT("astrosol:rock"))
+		{
+			return NewItem(Outer, TEXT("astrosol:rock"), TEXT("Rock"), TEXT("A loose rock gathered from the surface. It has no crafting use yet."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_Rock.T_Icon_Rock"), TEXT("res://assets/art/terrain/surface_rocks/meshes/moon_rock_basalt_lump.glb"));
+		}
 		return nullptr;
 	}
 
@@ -336,6 +427,10 @@ namespace AstrosolContentSeed
 		if (KeyString == TEXT("astrosol:water"))
 		{
 			return NewConsumable(Outer, TEXT("astrosol:water"), TEXT("Water"), TEXT("Drinking water. Use it to restore thirst."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_Water.T_Icon_Water"), TEXT("res://assets/art/items/supplies/water/water.glb"), TEXT("thirst"), 40.0f);
+		}
+		if (KeyString == TEXT("astrosol:hydrogen"))
+		{
+			return NewConsumable(Outer, TEXT("astrosol:hydrogen"), TEXT("Hydrogen"), TEXT("Jump jet fuel. Use it to refill the suit hydrogen tank."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_Hydrogen.T_Icon_Hydrogen"), TEXT("res://assets/art/items/rechargers/hydrogen/hydrogen.glb"), TEXT("hydrogen"), 40.0f);
 		}
 		if (KeyString == TEXT("astrosol:oxygen"))
 		{
@@ -365,7 +460,15 @@ namespace AstrosolContentSeed
 		const FString KeyString = PieceKey.ToString();
 		if (KeyString == TEXT("astrosol:survival_suit"))
 		{
-			return NewEquipment(Outer, TEXT("astrosol:survival_suit"), TEXT("Survival suit"), TEXT("The suit you start in. Only a suit fits the suit slot."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_Suit.T_Icon_Suit"), TEXT("suit"), 1.0f, 0.0f, 0.0f);
+			UAstrosolEquipmentDefinition* Suit = NewEquipment(Outer, TEXT("astrosol:survival_suit"), TEXT("Survival suit"), TEXT("The suit you start in. Only a suit fits the suit slot."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_Suit.T_Icon_Suit"), TEXT("suit"), 1.0f, 0.0f, 0.0f);
+			if (Suit)
+			{
+				Suit->JetBurnSeconds = 2.0f;
+				Suit->JetThrust = 9.0f;
+				Suit->JetMaxClimbSpeed = 4.0f;
+				Suit->HydrogenTankSeconds = 60.0f;
+			}
+			return Suit;
 		}
 		if (KeyString == TEXT("astrosol:survival_matter_converter"))
 		{
@@ -383,7 +486,7 @@ namespace AstrosolContentSeed
 		}
 		if (KeyString == TEXT("astrosol:oxygen_and_hydrogen"))
 		{
-			return NewRecipe(Outer, TEXT("astrosol:oxygen_and_hydrogen"), TEXT("Oxygen and hydrogen"), TEXT("Splits ice into breathing oxygen and leftover hydrogen. Oxygen restores the suit tank."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_Oxygen.T_Icon_Oxygen"), 3.0f, { Amount(TEXT("astrosol:ice"), 2) }, { Amount(TEXT("astrosol:oxygen"), 1), Amount(TEXT("astrosol:hydrogen"), 1) });
+			return NewRecipe(Outer, TEXT("astrosol:oxygen_and_hydrogen"), TEXT("Oxygen and hydrogen"), TEXT("Splits ice into breathing oxygen and hydrogen. Oxygen restores the suit tank and hydrogen fuels the jump jet."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_Oxygen.T_Icon_Oxygen"), 3.0f, { Amount(TEXT("astrosol:ice"), 2) }, { Amount(TEXT("astrosol:oxygen"), 1), Amount(TEXT("astrosol:hydrogen"), 1) });
 		}
 		if (KeyString == TEXT("astrosol:regolith_sand"))
 		{
@@ -395,15 +498,15 @@ namespace AstrosolContentSeed
 		}
 		if (KeyString == TEXT("astrosol:copper_ingots"))
 		{
-			return NewRecipe(Outer, TEXT("astrosol:copper_ingots"), TEXT("Copper ingots"), TEXT("Smelts copper ore into ingots. Copper ingots are used to craft the basic suit recharger."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_CopperIngot.T_Icon_CopperIngot"), 10.0f, { Amount(TEXT("astrosol:copper_ore"), 5) }, { Amount(TEXT("astrosol:copper_ingot"), 2) });
+			return NewRecipe(Outer, TEXT("astrosol:copper_ingots"), TEXT("Copper ingots"), TEXT("Smelts native copper into ingots. Copper ingots are used to craft the basic suit recharger."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_CopperIngot.T_Icon_CopperIngot"), 10.0f, { Amount(TEXT("astrosol:native_copper"), 5) }, { Amount(TEXT("astrosol:copper_ingot"), 2) });
 		}
 		if (KeyString == TEXT("astrosol:iron_ingots"))
 		{
-			return NewRecipe(Outer, TEXT("astrosol:iron_ingots"), TEXT("Iron ingots"), TEXT("Smelts iron ore into ingots. Iron ingots are used to craft the basic suit recharger."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_IronIngot.T_Icon_IronIngot"), 10.0f, { Amount(TEXT("astrosol:iron_ore"), 5) }, { Amount(TEXT("astrosol:iron_ingot"), 2) });
+			return NewRecipe(Outer, TEXT("astrosol:iron_ingots"), TEXT("Iron ingots"), TEXT("Smelts native iron into ingots. Iron ingots are used to craft the basic suit recharger."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_IronIngot.T_Icon_IronIngot"), 10.0f, { Amount(TEXT("astrosol:native_iron"), 5) }, { Amount(TEXT("astrosol:iron_ingot"), 2) });
 		}
 		if (KeyString == TEXT("astrosol:aluminum_ingots"))
 		{
-			return NewRecipe(Outer, TEXT("astrosol:aluminum_ingots"), TEXT("Aluminum ingots"), TEXT("Smelts bauxite into aluminum ingots. Aluminum is a light metal for later crafting."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_AluminumIngot.T_Icon_AluminumIngot"), 10.0f, { Amount(TEXT("astrosol:bauxite"), 5) }, { Amount(TEXT("astrosol:aluminum_ingot"), 2) });
+			return NewRecipe(Outer, TEXT("astrosol:aluminum_ingots"), TEXT("Aluminum ingots"), TEXT("Smelts anorthite into aluminum ingots. Aluminum is a light metal for later crafting."), TEXT("/Game/Astrosol/UI/Icons/T_Icon_AluminumIngot.T_Icon_AluminumIngot"), 10.0f, { Amount(TEXT("astrosol:anorthite"), 5) }, { Amount(TEXT("astrosol:aluminum_ingot"), 2) });
 		}
 		if (KeyString == TEXT("astrosol:electrolyte_from_regolith_sand"))
 		{

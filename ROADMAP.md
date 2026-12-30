@@ -24,9 +24,6 @@ Ice sits in the dark areas of craters. Only craters at or above a set size hold 
 ### Radiation events
 Rare environmental events spike radiation above the normal sun and gas-giant rates, then fade.
 
-### Airborne dust
-The local star's radiation and static lift dust into the air. While the gas giant is up and the star is not, the air is almost clear. At night there is no airborne dust.
-
 ### Dust cover
 Dust clings to the suit while you are exposed. A faint coat shows on the visor. It is not a bar. The same depth measure that knows when you are fully underground slows the buildup as you go deeper. Fully underground, it stops.
 
@@ -39,9 +36,6 @@ Spending suit energy knocks the charge off and the dust falls away.
 ### Cleaning room
 A placed block clears the suit more thoroughly than the personal destatic.
 
-### Deep column
-The solid column goes to about 2000 blocks. A large part of the game is the deep mine. Specific things wait far down.
-
 ### Biomes
 The moon is divided into biomes.
 
@@ -53,29 +47,20 @@ Rare finds on an otherwise empty surface. They are not buildings.
 
 ## Deep moon layers
 
-### Scale
-The playable column is a compressed 2 km, about 2000 blocks. Real lunar crust is much thicker. Depths are blocks down from the surface. Host rock is building stone. A layer is not itself the resource. Useful material comes from separate ore pockets inside that rock. Each ore pocket keeps the look of the host rock, with the ore showing in that rock.
+### Layers still ahead
+The 2000 m column, diagram host rocks, caves, and diagram ore pockets are in the game. Still ahead in those layers: cave life, lithium brine, meteors, and Layer 8 contents.
 
-### Layers
-Regolith is 0–5. Ice sits in the dark areas of craters. Meteors sit in impact sites. Sodium comes from regolith sand. No cave life.
+Layer 3, Dark basalt: some fungus, moss, or algae in pockets and caves. No brine yet.
 
-Layer 1, Breccia, 5–250. Impact-welded rock. Building stone. Cristobalite, common. Native iron, fairly common. Native copper, somewhat scarce. No cave life.
+Layer 4, Gabbro: denser growth. Very low chance of small insects. Lithium brine starts here.
 
-Layer 2, Basalt, 250–500. Anorthite, somewhat common. Troilite, somewhat scarce. Sodium from basalt sand. No cave life. Aluminum is not from anorthosite. Anorthosite is not a host rock. Aluminum comes from anorthite ore in basalt.
+Layer 5, Norite: growth always present. Higher chance of small insects. Low chance of small biters. Brine continues.
 
-Layer 3, Dark basalt, 500–750. Ilmenite, somewhat scarce. Some fungus, moss, or algae in pockets and caves. No brine yet.
+Layer 6, Pyroxenite: lots of earlier life. Very low chance of large biters.
 
-Layer 4, Gabbro, 750–1000. Taenite and chromite, uncommon. Thorite, scarce. Denser growth. Very low chance of small insects. Lithium brine starts here.
+Layer 7, Peridotite: same life as above. High chance of biters.
 
-Layer 5, Norite, 1000–1250. Merrillite, scarce. Growth always present. Higher chance of small insects. Low chance of small biters. Brine continues.
-
-Layer 6, Pyroxenite, 1250–1500. Olivine, uncommon. Diamond and zircon, fairly rare. Lots of earlier life. Very low chance of large biters. Diamond replaced the old crystal ore.
-
-Layer 7, Peridotite, 1500–1750. Wolframite, rare. Same life as above. High chance of biters. The Moon has no common tungsten ore, so the Earth name stays.
-
-Layer 8, Hot peridotite, 1750–2000. Hellish reward layer. Strange and alien. Answers the crash and the memory loss. No ore yet. Contents still open.
-
-Bedrock is the unmineable floor, 3 blocks.
+Layer 8, Hot peridotite: hellish reward layer. Strange and alien. Answers the crash and the memory loss. No ore yet. Contents still open.
 
 ### Meteorites
 Crater sizes, smallest to largest: micro, small, medium, large, huge, wide, basin. From the chosen crater size upward, half the impact sites hold a meteor. The meteor is a sphere about 25% of the crater width, half buried. 97% are graphite. 3% are native gold. Graphite exists only in meteors.
@@ -96,7 +81,7 @@ Later, the companion can be an insect.
 
 ## Suit
 
-Survival drain, the HUD, inventory, and the survival suit recipes are in the game. The suit work below is still ahead.
+Survival drain, the HUD, inventory, the survival suit recipes, climate control, the survival jump jet, and the sprint cost are in the game. The suit work below is still ahead.
 
 ### Modular plates
 External plates have their own integrity and set how well the suit takes hits. Plates are swapped, crafted, and repaired.
@@ -107,14 +92,11 @@ Internal slots hold life support, shielding, thrusters, inventory, and tools. Mo
 ### Insulation and shielding
 Installed modules give the suit real thermal insulation and radiation resistance.
 
-### Temperature control
-The suit has cooling and heating modes. Each uses electricity to cool or heat the suit. Temperature control can be toggled on and off.
-
 ### Hydrogen thrusters
-Two readings: hydrogen left, and burn time. A burn lasts about two or three seconds. Letting go recharges the burn slowly. These are short hops, not sustained flight. A higher suit tier lengthens the burn.
+A higher suit tier gives the jump jet more thrust and a longer burn. These stay short hops, not sustained flight. The jet gets a sound and an exhaust effect.
 
-### Sprint cost
-Sprinting spends more oxygen, food, and water. It kicks dust up behind you and adds a little extra dust to the suit, including at night.
+### Sprint dust
+Sprinting kicks dust up behind you and adds a little extra dust to the suit, including at night.
 
 ### Suit and helmet
 The player wears the suit and the helmet. Shadows fall across them. The camera looks out through the visor.
@@ -328,7 +310,7 @@ Terrain materials, items, and tools and equipment are each a class. A new piece 
 ## Technical
 
 ### Unreal world
-Unreal Engine 5.9 C++. Voxel Plugin Free Legacy. C++ generators. Smooth density terrain. LOD streaming. Nanite is not required for terrain. The full underground column is not loaded. Saves keep edits and explored space. The surface is drawn farther. Fallback: custom C++ voxel system if Free Legacy fails.
+Unreal Engine 5.9 C++. Voxel Plugin Free Legacy. C++ generators. Smooth density terrain. LOD streaming. Nanite is not required for terrain. Saves keep edits and explored space. The surface is drawn farther. Fallback: custom C++ voxel system if Free Legacy fails.
 
 ## Still open
 

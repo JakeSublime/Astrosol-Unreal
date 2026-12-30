@@ -31,7 +31,7 @@ namespace AstrosolCheatUi
 	constexpr float FieldWidth = 72.0f;
 	constexpr float ButtonWidth = 62.0f;
 	constexpr float PanelWidth = 472.0f;
-	constexpr float PanelHeight = 420.0f;
+	constexpr float PanelHeight = 456.0f;
 	constexpr float PanelLeft = 16.0f;
 	constexpr float PanelTop = 40.0f;
 }

@@ -11,7 +11,7 @@ class ASTROSOL_API UAstrosolConsumableDefinition : public UAstrosolItemDefinitio
 	GENERATED_BODY()
 
 public:
-	/** oxygen, thirst, energy, hunger, health, or suit_integrity. */
+	/** oxygen, thirst, energy, hunger, health, suit_integrity, or hydrogen. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
 	FName UseKind;
 

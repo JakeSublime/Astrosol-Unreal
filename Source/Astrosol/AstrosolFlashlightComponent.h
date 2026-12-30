@@ -10,7 +10,8 @@ class USpotLightComponent;
 /**
  * Helmet flashlight on the upper right of the helmet, outside the shell.
  * Starts off. F toggles it. The suit remounts the lamp each frame so it
- * follows the helmet. Drain lives on the 0.25 s survival timer.
+ * follows the helmet. Drain lives on the 0.25 s survival timer
+ * and reads helmet_energy_drain from Config/player.cfg.
  * A faint red interior helmet light stays on and does not drain energy.
  */
 UCLASS(ClassGroup = (Astrosol), meta = (BlueprintSpawnableComponent))

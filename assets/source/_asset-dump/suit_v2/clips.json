@@ -1,0 +1,482 @@
+{
+ "idle": {
+  "seconds": 4.0,
+  "loop": true,
+  "check_frame": 40,
+  "check_cam": [
+   -0.35,
+   5.91,
+   166.76
+  ],
+  "check_hand_l": [
+   28.95,
+   7.05,
+   93.23
+  ]
+ },
+ "jog_forward": {
+  "seconds": 0.7,
+  "loop": true,
+  "check_frame": 7,
+  "check_cam": [
+   2.38,
+   11.6,
+   163.51
+  ],
+  "check_hand_l": [
+   33.91,
+   22.54,
+   96.21
+  ]
+ },
+ "jog_forward_start": {
+  "seconds": 0.4,
+  "loop": false,
+  "check_frame": 4,
+  "check_cam": [
+   -0.33,
+   7.57,
+   165.5
+  ],
+  "check_hand_l": [
+   29.25,
+   10.34,
+   93.52
+  ]
+ },
+ "jog_forward_stop": {
+  "seconds": 0.4,
+  "loop": false,
+  "check_frame": 4,
+  "check_cam": [
+   1.57,
+   10.67,
+   161.27
+  ],
+  "check_hand_l": [
+   33.05,
+   5.52,
+   94.49
+  ]
+ },
+ "jog_back": {
+  "seconds": 0.7,
+  "loop": true,
+  "check_frame": 7,
+  "check_cam": [
+   2.17,
+   3.94,
+   163.42
+  ],
+  "check_hand_l": [
+   34.47,
+   22.27,
+   99.24
+  ]
+ },
+ "jog_back_start": {
+  "seconds": 0.4,
+  "loop": false,
+  "check_frame": 4,
+  "check_cam": [
+   -0.38,
+   5.9,
+   165.45
+  ],
+  "check_hand_l": [
+   29.3,
+   10.44,
+   93.78
+  ]
+ },
+ "jog_back_stop": {
+  "seconds": 0.4,
+  "loop": false,
+  "check_frame": 4,
+  "check_cam": [
+   1.73,
+   4.33,
+   161.16
+  ],
+  "check_hand_l": [
+   33.05,
+   7.05,
+   94.89
+  ]
+ },
+ "jog_left": {
+  "seconds": 0.7,
+  "loop": true,
+  "check_frame": 7,
+  "check_cam": [
+   5.1,
+   9.08,
+   163.49
+  ],
+  "check_hand_l": [
+   33.1,
+   16.03,
+   94.09
+  ]
+ },
+ "jog_left_start": {
+  "seconds": 0.4,
+  "loop": false,
+  "check_frame": 4,
+  "check_cam": [
+   0.25,
+   7.01,
+   165.49
+  ],
+  "check_hand_l": [
+   28.98,
+   8.44,
+   92.8
+  ]
+ },
+ "jog_left_stop": {
+  "seconds": 0.4,
+  "loop": false,
+  "check_frame": 4,
+  "check_cam": [
+   4.02,
+   8.53,
+   161.25
+  ],
+  "check_hand_l": [
+   32.17,
+   10.76,
+   91.28
+  ]
+ },
+ "jog_right": {
+  "seconds": 0.7,
+  "loop": true,
+  "check_frame": 7,
+  "check_cam": [
+   -0.73,
+   9.07,
+   163.53
+  ],
+  "check_hand_l": [
+   35.05,
+   16.43,
+   98.57
+  ]
+ },
+ "jog_right_start": {
+  "seconds": 0.4,
+  "loop": false,
+  "check_frame": 4,
+  "check_cam": [
+   -0.97,
+   7.01,
+   165.48
+  ],
+  "check_hand_l": [
+   29.56,
+   8.48,
+   93.67
+  ]
+ },
+ "jog_right_stop": {
+  "seconds": 0.4,
+  "loop": false,
+  "check_frame": 4,
+  "check_cam": [
+   -0.59,
+   8.53,
+   161.27
+  ],
+  "check_hand_l": [
+   33.88,
+   11.03,
+   94.75
+  ]
+ },
+ "jog_forward_to_back": {
+  "seconds": 0.4,
+  "loop": false,
+  "check_frame": 4,
+  "check_cam": [
+   0.83,
+   8.87,
+   162.24
+  ],
+  "check_hand_l": [
+   31.92,
+   8.7,
+   94.16
+  ]
+ },
+ "jog_back_to_forward": {
+  "seconds": 0.4,
+  "loop": false,
+  "check_frame": 4,
+  "check_cam": [
+   0.96,
+   5.78,
+   162.18
+  ],
+  "check_hand_l": [
+   31.86,
+   9.83,
+   94.53
+  ]
+ },
+ "jump": {
+  "seconds": 0.4,
+  "loop": false,
+  "check_frame": 4,
+  "check_cam": [
+   0.0,
+   10.47,
+   162.07
+  ],
+  "check_hand_l": [
+   30.51,
+   -1.41,
+   93.68
+  ]
+ },
+ "float": {
+  "seconds": 1.2,
+  "loop": true,
+  "check_frame": 12,
+  "check_cam": [
+   0.0,
+   9.83,
+   167.57
+  ],
+  "check_hand_l": [
+   41.0,
+   21.06,
+   106.31
+  ]
+ },
+ "land": {
+  "seconds": 0.5,
+  "loop": false,
+  "check_frame": 5,
+  "check_cam": [
+   0.0,
+   18.73,
+   154.01
+  ],
+  "check_hand_l": [
+   38.99,
+   15.64,
+   85.11
+  ]
+ },
+ "hold_tool": {
+  "seconds": 0.2,
+  "loop": true,
+  "check_frame": 2,
+  "check_cam": [
+   0.0,
+   6.46,
+   167.09
+  ],
+  "check_hand_l": [
+   29.0,
+   6.25,
+   93.37
+  ]
+ },
+ "hold_item": {
+  "seconds": 0.2,
+  "loop": true,
+  "check_frame": 2,
+  "check_cam": [
+   0.0,
+   6.46,
+   167.09
+  ],
+  "check_hand_l": [
+   29.0,
+   6.25,
+   93.37
+  ]
+ },
+ "fall_damage_light": {
+  "seconds": 0.8,
+  "loop": false,
+  "check_frame": 8,
+  "check_cam": [
+   -4.13,
+   43.19,
+   154.67
+  ],
+  "check_hand_l": [
+   28.99,
+   75.26,
+   125.94
+  ]
+ },
+ "fall_damage_heavy": {
+  "seconds": 0.967,
+  "loop": false,
+  "check_frame": 10,
+  "check_cam": [
+   -0.31,
+   75.83,
+   47.7
+  ],
+  "check_hand_l": [
+   16.09,
+   84.62,
+   6.66
+  ]
+ },
+ "pod_fall": {
+  "seconds": 3.0,
+  "loop": false,
+  "check_frame": 30,
+  "check_cam": [
+   0.63,
+   89.04,
+   38.78
+  ],
+  "check_hand_l": [
+   -15.0,
+   95.0,
+   6.0
+  ]
+ },
+ "wrist_raise": {
+  "seconds": 0.4,
+  "loop": false,
+  "check_frame": 4,
+  "check_cam": [
+   0.0,
+   6.46,
+   167.09
+  ],
+  "check_hand_l": [
+   36.15,
+   25.79,
+   104.31
+  ]
+ },
+ "wrist_hold": {
+  "seconds": 3.0,
+  "loop": true,
+  "check_frame": 30,
+  "check_cam": [
+   0.0,
+   6.46,
+   167.09
+  ],
+  "check_hand_l": [
+   -1.82,
+   42.94,
+   163.39
+  ]
+ },
+ "wrist_lower": {
+  "seconds": 0.367,
+  "loop": false,
+  "check_frame": 4,
+  "check_cam": [
+   0.0,
+   6.46,
+   167.09
+  ],
+  "check_hand_l": [
+   16.46,
+   50.7,
+   147.69
+  ]
+ },
+ "wrist_jog_forward": {
+  "seconds": 0.7,
+  "loop": true,
+  "check_frame": 7,
+  "check_cam": [
+   2.38,
+   11.6,
+   163.51
+  ],
+  "check_hand_l": [
+   0.52,
+   48.11,
+   159.49
+  ]
+ },
+ "wrist_jog_back": {
+  "seconds": 0.7,
+  "loop": true,
+  "check_frame": 7,
+  "check_cam": [
+   2.17,
+   3.94,
+   163.42
+  ],
+  "check_hand_l": [
+   0.31,
+   40.46,
+   159.39
+  ]
+ },
+ "wrist_jog_left": {
+  "seconds": 0.7,
+  "loop": true,
+  "check_frame": 7,
+  "check_cam": [
+   5.1,
+   9.08,
+   163.49
+  ],
+  "check_hand_l": [
+   3.24,
+   45.59,
+   159.47
+  ]
+ },
+ "wrist_jog_right": {
+  "seconds": 0.7,
+  "loop": true,
+  "check_frame": 7,
+  "check_cam": [
+   -0.73,
+   9.07,
+   163.53
+  ],
+  "check_hand_l": [
+   -2.59,
+   45.59,
+   159.5
+  ]
+ },
+ "visor_down": {
+  "seconds": 1.2,
+  "loop": false,
+  "check_frame": 12,
+  "check_cam": [
+   0.0,
+   6.46,
+   167.09
+  ],
+  "check_hand_l": [
+   15.64,
+   24.36,
+   167.29
+  ]
+ },
+ "visor_up": {
+  "seconds": 1.2,
+  "loop": false,
+  "check_frame": 12,
+  "check_cam": [
+   0.0,
+   6.46,
+   167.09
+  ],
+  "check_hand_l": [
+   15.9,
+   24.94,
+   149.13
+  ]
+ }
+}

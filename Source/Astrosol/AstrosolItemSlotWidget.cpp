@@ -1,7 +1,6 @@
 #include "AstrosolItemSlotWidget.h"
 
 #include "Astrosol.h"
-#include "AstrosolItemDragOp.h"
 #include "AstrosolInventoryWidget.h"
 #include "AstrosolUiIcons.h"
 #include "Blueprint/WidgetTree.h"
@@ -13,7 +12,6 @@
 #include "Components/TextBlock.h"
 #include "Engine/Texture2D.h"
 #include "Input/Events.h"
-#include "Input/DragAndDrop.h"
 
 void UAstrosolItemSlotWidget::SetupSlot(
 	UAstrosolInventoryWidget* InOwner,
@@ -140,7 +138,7 @@ void UAstrosolItemSlotWidget::RefreshSlot(EAstrosolItemId Id, int32 Count, bool 
 			FSlateBrush Brush = Icon->GetBrush();
 			Brush.ImageSize = FVector2D(IconSize, IconSize);
 			Icon->SetBrush(Brush);
-			Icon->SetVisibility(bDragIconHidden ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
+			Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
 		}
 		else
 		{
@@ -159,157 +157,20 @@ void UAstrosolItemSlotWidget::RefreshSlot(EAstrosolItemId Id, int32 Count, bool 
 	}
 }
 
-FReply UAstrosolItemSlotWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
-{
-	if (InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
-	{
-		if (OwnerInventory)
-		{
-			OwnerInventory->HandleSlotRightClick(SlotKind, SlotIndex, InMouseEvent.GetScreenSpacePosition());
-		}
-		return FReply::Handled();
-	}
-
-	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
-	{
-		bClickPending = true;
-		if (ItemId != EAstrosolItemId::None)
-		{
-			if (SlotKind == EAstrosolSlotKind::Equipment && SlotIndex == 0)
-			{
-				return FReply::Handled();
-			}
-			return FReply::Handled().DetectDrag(TakeWidget(), EKeys::LeftMouseButton);
-		}
-		return FReply::Handled();
-	}
-
-	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
-}
-
-FReply UAstrosolItemSlotWidget::NativeOnMouseButtonUp(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
-{
-	if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton && bClickPending)
-	{
-		bClickPending = false;
-		if (OwnerInventory)
-		{
-			OwnerInventory->HandleSlotLeftClick(SlotKind, SlotIndex);
-		}
-		return FReply::Handled();
-	}
-	return Super::NativeOnMouseButtonUp(InGeometry, InMouseEvent);
-}
-
-void UAstrosolItemSlotWidget::NativeOnDragDetected(
-	const FGeometry& InGeometry,
-	const FPointerEvent& InMouseEvent,
-	UDragDropOperation*& OutOperation)
-{
-	if (ItemId == EAstrosolItemId::None)
-	{
-		return;
-	}
-	if (SlotKind == EAstrosolSlotKind::Equipment && SlotIndex == 0)
-	{
-		return;
-	}
-
-	UAstrosolItemDragOp* Operation = NewObject<UAstrosolItemDragOp>(this);
-	if (!Operation)
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolItemSlot drag"),
-			TEXT("UAstrosolItemSlotWidget::NativeOnDragDetected"),
-			TEXT("Failed to create a drag operation"));
-		return;
-	}
-	Operation->SourceKind = SlotKind;
-	Operation->SourceIndex = SlotIndex;
-	Operation->ItemId = ItemId;
-	Operation->SourceSlot = this;
-	Operation->Pivot = EDragPivot::CenterCenter;
-
-	UImage* DragIcon = NewObject<UImage>(Operation);
-	if (!DragIcon)
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolItemSlot drag visual"),
-			TEXT("UAstrosolItemSlotWidget::NativeOnDragDetected"),
-			TEXT("Failed to create the item icon drag visual"));
-		return;
-	}
-	if (Icon)
-	{
-		DragIcon->SetBrush(Icon->GetBrush());
-	}
-	DragIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
-	Operation->DefaultDragVisual = DragIcon;
-	SetDragIconHidden(true);
-	OutOperation = Operation;
-	bClickPending = false;
-	if (OwnerInventory)
-	{
-		OwnerInventory->HideActionMenu();
-	}
-}
-
-void UAstrosolItemSlotWidget::SetDragIconHidden(bool bHidden)
-{
-	bDragIconHidden = bHidden;
-	if (!Icon)
-	{
-		return;
-	}
-	if (ItemId == EAstrosolItemId::None)
-	{
-		Icon->SetVisibility(ESlateVisibility::Hidden);
-		return;
-	}
-	Icon->SetVisibility(bDragIconHidden ? ESlateVisibility::Hidden : ESlateVisibility::HitTestInvisible);
-}
-
-void UAstrosolItemSlotWidget::NativeOnDragCancelled(const FDragDropEvent& InDragDropEvent, UDragDropOperation* InOperation)
-{
-	SetDragIconHidden(false);
-	Super::NativeOnDragCancelled(InDragDropEvent, InOperation);
-}
-
-bool UAstrosolItemSlotWidget::NativeOnDragOver(
-	const FGeometry& InGeometry,
-	const FDragDropEvent& InDragDropEvent,
-	UDragDropOperation* InOperation)
-{
-	return Cast<UAstrosolItemDragOp>(InOperation) != nullptr;
-}
-
-bool UAstrosolItemSlotWidget::NativeOnDrop(
-	const FGeometry& InGeometry,
-	const FDragDropEvent& InDragDropEvent,
-	UDragDropOperation* InOperation)
-{
-	UAstrosolItemDragOp* Drag = Cast<UAstrosolItemDragOp>(InOperation);
-	if (!Drag || !OwnerInventory)
-	{
-		return false;
-	}
-	return OwnerInventory->HandleSlotDrop(Drag->SourceKind, Drag->SourceIndex, SlotKind, SlotIndex);
-}
-
 void UAstrosolItemSlotWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
 	Super::NativeOnMouseEnter(InGeometry, InMouseEvent);
-	if (OwnerInventory && SlotKind == EAstrosolSlotKind::Backpack)
+	if (OwnerInventory)
 	{
-		OwnerInventory->SetHoveredBackpackIndex(SlotIndex);
+		OwnerInventory->HandleSlotHover(SlotKind, SlotIndex);
 	}
 }
 
 void UAstrosolItemSlotWidget::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)
 {
 	Super::NativeOnMouseLeave(InMouseEvent);
-	if (OwnerInventory && SlotKind == EAstrosolSlotKind::Backpack)
+	if (OwnerInventory)
 	{
-		OwnerInventory->ClearHoveredBackpackIndex(SlotIndex);
+		OwnerInventory->HandleSlotUnhover(SlotKind, SlotIndex);
 	}
 }

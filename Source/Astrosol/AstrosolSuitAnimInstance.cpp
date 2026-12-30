@@ -1,1027 +1,283 @@
 #include "AstrosolSuitAnimInstance.h"
 
 #include "Astrosol.h"
-#include "AstrosolCharacter.h"
 #include "Animation/AnimNodeBase.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimationPoseData.h"
+#include "Animation/BlendSpace.h"
 #include "BonePose.h"
-#include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/SkeletalMeshSocket.h"
 
 namespace AstrosolSuitAnim
 {
-	const FName HoldBones[] = {
-		TEXT("Shoulder_L"), TEXT("UpperArm_L"), TEXT("Forearm_L"), TEXT("Hand_L"),
-		TEXT("Shoulder_R"), TEXT("UpperArm_R"), TEXT("Forearm_R"), TEXT("Hand_R"),
-	};
-	const FName VisorBones[] = {
-		TEXT("Shoulder_R"), TEXT("UpperArm_R"), TEXT("Forearm_R"), TEXT("Hand_R"), TEXT("Visor"),
-	};
-	const FName ParkedVisorBones[] = {
-		TEXT("Visor"),
-	};
+	// The mesh faces +Y. The helmet and camera bones look along their own +X.
+	constexpr float MeshForwardYaw = 90.0f;
+	constexpr float MaxAimDeg = 30.0f;
 
-	// hold_tool Hand_R times this local turn puts ToolSocket_R on the authored
-	// hold: muzzle +X forward, up +Z. The imported rest socket copied HandSocket_R
-	// and pointed the converter to the character's right.
-	const FQuat ToolSocketHoldLocal = FQuat(-0.14994533f, -0.56943251f, -0.44000131f, 0.67798378f).GetNormalized();
-	constexpr float ConverterShoulderAimDeg = 40.0f;
-	constexpr float ConverterUpperAimDeg = 50.0f;
-	constexpr float ConverterAimMinDistCm = 8.0f;
-	constexpr float ConverterAimSmoothSec = 0.08f;
-	constexpr float ConverterAimYawFlipDeg = 90.0f;
-	// Horizontal remainder of a unit heading. The old game uses 0.05 so a steep
-	// look can fall back to camera or body heading. This is not a centimeter length.
-	constexpr float ConverterAimHorizMin = 0.05f;
-
-	void CopyNamedBones(FCompactPose& Dest, const FCompactPose& Source, const FBoneContainer& Bones, const FName* Names, int32 Count)
+	FQuat LookRotation(float Pitch, float Yaw)
 	{
-		const FReferenceSkeleton& Ref = Bones.GetReferenceSkeleton();
-		for (int32 Index = 0; Index < Count; ++Index)
-		{
-			const int32 MeshIndex = Ref.FindBoneIndex(Names[Index]);
-			if (MeshIndex == INDEX_NONE)
-			{
-				continue;
-			}
-			const FCompactPoseBoneIndex Compact = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIndex));
-			if (Compact.IsValid())
-			{
-				Dest[Compact] = Source[Compact];
-			}
-		}
+		return FRotator(Pitch, MeshForwardYaw + Yaw, 0.0f).Quaternion();
 	}
 
-	void ExtractSequence(UAnimSequence* Sequence, float Time, FPoseContext& Output)
+	void SampleClip(const UAnimSequence* Clip, float Time, FPoseContext& Output)
 	{
-		if (!Sequence)
+		if (!Clip)
 		{
 			Output.ResetToRefPose();
 			return;
 		}
-
 		FAnimationPoseData PoseData(Output);
-		const float Length = Sequence->GetPlayLength();
-		const float Clamped = Length > 0.0f ? FMath::Clamp(Time, 0.0f, Length) : 0.0f;
-		Sequence->GetAnimationPose(PoseData, FAnimExtractContext(static_cast<double>(Clamped), true));
+		const float Clamped = FMath::Clamp(Time, 0.0f, Clip->GetPlayLength());
+		Clip->GetAnimationPose(PoseData, FAnimExtractContext(static_cast<double>(Clamped), false));
 	}
 
-	FTransform ComponentSpace(const FCompactPose& Pose, const FBoneContainer& Bones, FCompactPoseBoneIndex Bone)
+	void BlendBone(FTransform& Bone, const FTransform& Target, float Weight)
 	{
-		TArray<FCompactPoseBoneIndex, TInlineAllocator<32>> Chain;
-		for (FCompactPoseBoneIndex Index = Bone; Index.IsValid(); Index = Bones.GetParentBoneIndex(Index))
+		if (Weight >= 1.0f)
 		{
-			Chain.Add(Index);
+			Bone = Target;
 		}
-
-		FTransform CS = FTransform::Identity;
-		for (int32 ChainIndex = Chain.Num() - 1; ChainIndex >= 0; --ChainIndex)
+		else if (Weight > 0.0f)
 		{
-			CS = Pose[Chain[ChainIndex]] * CS;
+			Bone.BlendWith(Target, Weight);
 		}
-		return CS;
 	}
 
-	FCompactPoseBoneIndex FindCompactBone(const FBoneContainer& Bones, const TCHAR* UnderscoreName, const TCHAR* DotName)
+	void BlendPose(FCompactPose& Pose, const FCompactPose& Target, float Weight)
 	{
-		const FReferenceSkeleton& Ref = Bones.GetReferenceSkeleton();
-		int32 MeshIndex = Ref.FindBoneIndex(UnderscoreName);
-		if (MeshIndex == INDEX_NONE && DotName)
+		for (const FCompactPoseBoneIndex Bone : Pose.ForEachBoneIndex())
 		{
-			MeshIndex = Ref.FindBoneIndex(DotName);
+			BlendBone(Pose[Bone], Target[Bone], Weight);
 		}
-		if (MeshIndex == INDEX_NONE)
-		{
-			return FCompactPoseBoneIndex(INDEX_NONE);
-		}
-		return Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIndex));
 	}
 
-	FVector HorizontalOn(const FVector& Direction, const FVector& Axis)
+	FCompactPoseBoneIndex FindBone(const FBoneContainer& Bones, FName Name)
 	{
-		if (Axis.SizeSquared() < 0.0000001f)
-		{
-			return FVector::ZeroVector;
-		}
-		const FVector AxisN = Axis.GetSafeNormal();
-		return Direction - AxisN * FVector::DotProduct(Direction, AxisN);
+		const int32 MeshIndex = Bones.GetReferenceSkeleton().FindBoneIndex(Name);
+		return MeshIndex == INDEX_NONE ? FCompactPoseBoneIndex(INDEX_NONE) : Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIndex));
 	}
 
-	float SignedAngleAround(const FVector& FromDir, const FVector& ToDir, const FVector& Axis)
+	FTransform MeshSpace(const FCompactPose& Pose, FCompactPoseBoneIndex Bone)
 	{
-		if (Axis.SizeSquared() < 0.0000001f)
+		FTransform Result = FTransform::Identity;
+		for (; Bone.IsValid(); Bone = Pose.GetParentBoneIndex(Bone))
 		{
-			return 0.0f;
+			Result = Result * Pose[Bone];
 		}
-		const FVector AxisN = Axis.GetSafeNormal();
-		FVector FromP = FromDir - AxisN * FVector::DotProduct(FromDir, AxisN);
-		FVector ToP = ToDir - AxisN * FVector::DotProduct(ToDir, AxisN);
-		if (FromP.SizeSquared() < 0.000001f || ToP.SizeSquared() < 0.000001f)
-		{
-			return 0.0f;
-		}
-		FromP.Normalize();
-		ToP.Normalize();
-		return FMath::Atan2(
-			FVector::DotProduct(FVector::CrossProduct(FromP, ToP), AxisN),
-			FMath::Clamp(FVector::DotProduct(FromP, ToP), -1.0f, 1.0f));
+		return Result;
 	}
 
-	float LerpAngleRadians(float From, float To, float Weight)
+	void SetMeshSpace(FCompactPose& Pose, FCompactPoseBoneIndex Bone, const FTransform& Target)
 	{
-		return From + FMath::FindDeltaAngleRadians(From, To) * Weight;
+		FTransform Local = Target.GetRelativeTransform(MeshSpace(Pose, Pose.GetParentBoneIndex(Bone)));
+		Local.NormalizeRotation();
+		Pose[Bone] = Local;
 	}
 
-	bool ToolSocketWorld(
-		const FCompactPose& Pose,
-		const FBoneContainer& Bones,
-		const FTransform& MeshWorld,
-		FName SocketBone,
-		const FTransform& SocketLocal,
-		FTransform& OutWorld)
+	/** Copies Root and every bone below it, placing Root at RootTarget in mesh space. */
+	void LayerChain(FCompactPose& Pose, const FCompactPose& Source, FCompactPoseBoneIndex Root, const FTransform& RootTarget, float Weight)
 	{
-		if (SocketBone.IsNone())
+		const int32 Count = Pose.GetNumBones();
+		TArray<bool, TInlineAllocator<128>> InChain;
+		InChain.Init(false, Count);
+		InChain[Root.GetInt()] = true;
+		BlendBone(Pose[Root], RootTarget.GetRelativeTransform(MeshSpace(Pose, Pose.GetParentBoneIndex(Root))), Weight);
+		for (int32 Index = Root.GetInt() + 1; Index < Count; ++Index)
 		{
-			return false;
-		}
-		const FCompactPoseBoneIndex Compact = FindCompactBone(Bones, *SocketBone.ToString(), nullptr);
-		if (!Compact.IsValid())
-		{
-			const int32 MeshIndex = Bones.GetReferenceSkeleton().FindBoneIndex(SocketBone);
-			if (MeshIndex == INDEX_NONE)
+			const FCompactPoseBoneIndex Bone(Index);
+			const FCompactPoseBoneIndex Parent = Pose.GetParentBoneIndex(Bone);
+			if (Parent.IsValid() && InChain[Parent.GetInt()])
 			{
-				return false;
-			}
-			const FCompactPoseBoneIndex Retry = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIndex));
-			if (!Retry.IsValid())
-			{
-				return false;
-			}
-			// Unreal A * B applies A first, then B. Socket local, then bone
-			// component space, then the mesh world. MeshWorld * SocketCS put
-			// the muzzle in the wrong place as soon as the body yawed.
-			OutWorld = (SocketLocal * ComponentSpace(Pose, Bones, Retry)) * MeshWorld;
-			return true;
-		}
-		OutWorld = (SocketLocal * ComponentSpace(Pose, Bones, Compact)) * MeshWorld;
-		return true;
-	}
-
-	FVector ToolForward(
-		const FCompactPose& Pose,
-		const FBoneContainer& Bones,
-		const FTransform& MeshWorld,
-		FName SocketBone,
-		const FTransform& SocketLocal,
-		const FVector& MuzzleLocal)
-	{
-		FTransform SocketWorld;
-		if (!ToolSocketWorld(Pose, Bones, MeshWorld, SocketBone, SocketLocal, SocketWorld))
-		{
-			return FVector::ZeroVector;
-		}
-		const FVector SocketLoc = SocketWorld.GetLocation();
-		const FVector MuzzleLoc = SocketWorld.TransformPosition(MuzzleLocal);
-		const FVector Along = MuzzleLoc - SocketLoc;
-		if (Along.SizeSquared() >= 0.000001f)
-		{
-			return Along.GetSafeNormal();
-		}
-		const FVector PlusX = SocketWorld.GetUnitAxis(EAxis::X);
-		if (PlusX.SizeSquared() >= 0.000001f)
-		{
-			return PlusX.GetSafeNormal();
-		}
-		const FVector MinusZ = -SocketWorld.GetUnitAxis(EAxis::Z);
-		if (MinusZ.SizeSquared() >= 0.000001f)
-		{
-			return MinusZ.GetSafeNormal();
-		}
-		return FVector::ZeroVector;
-	}
-
-	FVector ToolAimOrigin(
-		const FCompactPose& Pose,
-		const FBoneContainer& Bones,
-		const FTransform& MeshWorld,
-		FName SocketBone,
-		const FTransform& SocketLocal,
-		const FVector& MuzzleLocal,
-		const FVector& Fallback)
-	{
-		FTransform SocketWorld;
-		if (!ToolSocketWorld(Pose, Bones, MeshWorld, SocketBone, SocketLocal, SocketWorld))
-		{
-			return Fallback;
-		}
-		if (!MuzzleLocal.IsNearlyZero())
-		{
-			return SocketWorld.TransformPosition(MuzzleLocal);
-		}
-		return SocketWorld.GetLocation();
-	}
-
-	FVector ToolHoldUp(
-		const FCompactPose& Pose,
-		const FBoneContainer& Bones,
-		const FTransform& MeshWorld,
-		FName SocketBone,
-		const FTransform& SocketLocal,
-		const FVector& Forward,
-		bool& bLoggedHoldUp)
-	{
-		FVector Up = FVector::UpVector;
-		FTransform SocketWorld;
-		if (ToolSocketWorld(Pose, Bones, MeshWorld, SocketBone, SocketLocal, SocketWorld))
-		{
-			// Unreal converter up is local +Z after the held-mesh align. Godot used +Y.
-			const FVector SocketUp = SocketWorld.GetUnitAxis(EAxis::Z);
-			if (SocketUp.SizeSquared() >= 0.000001f)
-			{
-				Up = SocketUp;
+				InChain[Index] = true;
+				BlendBone(Pose[Bone], Source[Bone], Weight);
 			}
 		}
-		Up = Up - Forward * FVector::DotProduct(Up, Forward);
-		if (Up.SizeSquared() < 0.000001f)
-		{
-			Up = FVector::UpVector - Forward * FVector::DotProduct(FVector::UpVector, Forward);
-		}
-		if (Up.SizeSquared() < 0.000001f)
-		{
-			Up = FVector::RightVector - Forward * FVector::DotProduct(FVector::RightVector, Forward);
-		}
-		if (Up.SizeSquared() < 0.000001f)
-		{
-			if (!bLoggedHoldUp)
-			{
-				bLoggedHoldUp = true;
-				AstrosolLogFailure(
-					TEXT("AstrosolSuit converter aim hold up"),
-					TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-					TEXT("Hold-pose converter up is degenerate, so aim keeps world up as the roll reference"));
-			}
-			return FVector::UpVector;
-		}
-		return Up.GetSafeNormal();
 	}
 
-	void ApplyBoneWorldTurnKeepHold(
-		FPoseContext& Output,
-		const FBoneContainer& Bones,
-		FCompactPoseBoneIndex Bone,
-		const FQuat& Turn,
-		const FTransform& MeshWorld,
-		bool& bLoggedBoneBasis)
+	/** Where an arm root goes so the arm keeps its authored place relative to an anchor bone. */
+	FTransform CarryArm(const FCompactPose& Source, FCompactPoseBoneIndex Root, FCompactPoseBoneIndex Anchor, const FTransform& AnchorTarget)
 	{
-		if (!Bone.IsValid() || Turn.GetAngle() <= 0.00001f)
-		{
-			return;
-		}
-
-		const FTransform BoneCS = ComponentSpace(Output.Pose, Bones, Bone);
-		const FQuat WorldRot = MeshWorld.TransformRotation(BoneCS.GetRotation()).GetNormalized();
-		if (WorldRot.GetAxisX().SizeSquared() < 0.000001f)
-		{
-			if (!bLoggedBoneBasis)
-			{
-				bLoggedBoneBasis = true;
-				AstrosolLogFailure(
-					TEXT("AstrosolSuit converter aim bone basis"),
-					TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-					TEXT("Shoulder_R or UpperArm_R world basis is degenerate, so converter aim cannot turn that bone"));
-			}
-			return;
-		}
-
-		const FQuat TurnedWorld = (Turn.GetNormalized() * WorldRot).GetNormalized();
-		const FQuat TurnedCS = MeshWorld.InverseTransformRotation(TurnedWorld).GetNormalized();
-		const FCompactPoseBoneIndex ParentCompact = Bones.GetParentBoneIndex(Bone);
-		const FQuat ParentCS = ParentCompact.IsValid()
-			? ComponentSpace(Output.Pose, Bones, ParentCompact).GetRotation()
-			: FQuat::Identity;
-		Output.Pose[Bone].SetRotation((ParentCS.Inverse() * TurnedCS).GetNormalized());
+		return MeshSpace(Source, Root).GetRelativeTransform(MeshSpace(Source, Anchor)) * AnchorTarget;
 	}
 }
 
 void FAstrosolSuitAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
 {
 	FAnimInstanceProxy::PreUpdate(InAnimInstance, DeltaSeconds);
-
 	if (const UAstrosolSuitAnimInstance* SuitAnim = Cast<UAstrosolSuitAnimInstance>(InAnimInstance))
 	{
-		BodySequence = SuitAnim->BodySequence;
-		HoldSequence = SuitAnim->HoldSequence;
-		VisorSequence = SuitAnim->VisorSequence;
-		BodyTime = SuitAnim->BodyTime;
-		VisorTime = SuitAnim->VisorTime;
-		bHoldTool = SuitAnim->bHoldTool;
-		bVisorOverlay = SuitAnim->bVisorOverlay;
-		bVisorBusy = SuitAnim->bVisorBusy;
-		bFallDamagePlaying = SuitAnim->bFallDamagePlaying;
-		HelmetYawLagDeg = SuitAnim->HelmetYawLagDeg;
-		HelmetPitchDeg = SuitAnim->HelmetPitchDeg;
-		bConverterArmAim = SuitAnim->bConverterArmAim;
-		bResetConverterAim = SuitAnim->bResetConverterAim;
-		ConverterAimPoint = SuitAnim->ConverterAimPoint;
-		ConverterMuzzleLocal = SuitAnim->ConverterMuzzleLocal;
-		ConverterAimDelta = SuitAnim->ConverterAimDelta;
+		State = SuitAnim->State;
 	}
-
-	// Suit tick poses hold_tool first and defers aim until mining publishes the
-	// crosshair. That first pose sets bResetConverterAim / clears bConverterArmAim.
-	// Keep the eased shoulder and upper-arm turn across that pose, or the 0.08 s
-	// ease restarts from hold_tool every frame and the arm never leaves the hold.
-	// Pause still clears the ease: visor_down / visor_up, or the converter is away.
-	if (bVisorBusy || !bHoldTool)
+	if (ToolBone.IsNone())
 	{
-		ShoulderAimYaw = 0.0f;
-		ShoulderAimPitch = 0.0f;
-		UpperAimYaw = 0.0f;
-		UpperAimPitch = 0.0f;
-		bConverterAimLive = false;
+		const USkeletalMeshComponent* Mesh = GetSkelMeshComponent();
+		const USkeletalMesh* Asset = Mesh ? Mesh->GetSkeletalMeshAsset() : nullptr;
+		if (const USkeletalMeshSocket* Socket = Asset ? Asset->FindSocket(TEXT("ToolSocket_R")) : nullptr)
+		{
+			ToolBone = Socket->BoneName;
+			ToolLocal = FTransform(Socket->RelativeRotation, Socket->RelativeLocation);
+		}
 	}
+}
 
-	MeshWorld = FTransform::Identity;
-	AimYawUp = FVector::UpVector;
-	AimBodyForward = FVector::ForwardVector;
-	AimLookForward = FVector::ForwardVector;
-	ToolSocketBone = NAME_None;
-	ToolSocketLocal = FTransform::Identity;
-	bHaveToolSocket = false;
-
-	if (USkeletalMeshComponent* MeshComp = GetSkelMeshComponent())
+void FAstrosolSuitAnimProxy::SampleBlendSpace(const UBlendSpace* Space, float CenterTime, FPoseContext& Output)
+{
+	TArray<FBlendSampleData> Samples;
+	int32 Triangle = INDEX_NONE;
+	if (Space)
 	{
-		MeshWorld = MeshComp->GetComponentTransform();
-		if (AActor* Owner = MeshComp->GetOwner())
+		Space->GetSamplesFromBlendInput(FVector(State.Move.X, State.Move.Y, 0.0), Samples, Triangle, true);
+	}
+	if (Samples.IsEmpty())
+	{
+		if (Space && !bLoggedEmptyBlend)
 		{
-			AimYawUp = Owner->GetActorUpVector();
-			AimBodyForward = Owner->GetActorForwardVector();
-			AimLookForward = AimBodyForward;
-			if (const AAstrosolCharacter* Character = Cast<AAstrosolCharacter>(Owner))
-			{
-				if (const UCameraComponent* Camera = Character->GetFirstPersonCamera())
-				{
-					const FVector Look = Camera->GetForwardVector();
-					if (!Look.IsNearlyZero())
-					{
-						AimLookForward = Look;
-					}
-				}
-			}
+			bLoggedEmptyBlend = true;
+			AstrosolLogFailure(TEXT("AstrosolSuit blend space"), TEXT("FAstrosolSuitAnimProxy::SampleBlendSpace"),
+				FString::Printf(TEXT("%s gave no samples, so the suit shows its rest pose"), *Space->GetName()));
 		}
+		Output.ResetToRefPose();
+		return;
+	}
+	for (FBlendSampleData& Sample : Samples)
+	{
+		const FBlendSample& Source = Space->GetBlendSample(Sample.SampleDataIndex);
+		const float Length = Source.Animation ? Source.Animation->GetPlayLength() : 0.0f;
+		// The standing clip keeps its own slow clock. Every jog clip shares one stride.
+		Sample.Time = Source.SampleValue.IsNearlyZero() ? FMath::Fmod(CenterTime, FMath::Max(Length, 0.01f)) : State.StridePhase * Length;
+		Sample.PreviousTime = Sample.Time;
+	}
+	FAnimationPoseData PoseData(Output);
+	Space->GetAnimationPose(Samples, FAnimExtractContext(0.0, false), PoseData);
+}
 
-		if (USkeletalMesh* MeshAsset = MeshComp->GetSkeletalMeshAsset())
-		{
-			if (MeshComp->GetBoneIndex(TEXT("ToolSocket_R")) != INDEX_NONE)
-			{
-				ToolSocketBone = TEXT("ToolSocket_R");
-				ToolSocketLocal = FTransform::Identity;
-				bHaveToolSocket = true;
-			}
-			else if (MeshComp->GetBoneIndex(TEXT("ToolSocket.R")) != INDEX_NONE)
-			{
-				ToolSocketBone = TEXT("ToolSocket.R");
-				ToolSocketLocal = FTransform::Identity;
-				bHaveToolSocket = true;
-			}
-			else if (const USkeletalMeshSocket* Socket = MeshAsset->FindSocket(TEXT("ToolSocket_R")))
-			{
-				ToolSocketBone = Socket->BoneName;
-				ToolSocketLocal = FTransform(Socket->RelativeRotation, Socket->RelativeLocation, Socket->RelativeScale);
-				bHaveToolSocket = true;
-			}
-			else if (const USkeletalMeshSocket* SocketDot = MeshAsset->FindSocket(TEXT("ToolSocket.R")))
-			{
-				ToolSocketBone = SocketDot->BoneName;
-				ToolSocketLocal = FTransform(SocketDot->RelativeRotation, SocketDot->RelativeLocation, SocketDot->RelativeScale);
-				bHaveToolSocket = true;
-			}
-		}
+void FAstrosolSuitAnimProxy::SampleBody(const FAstrosolSuitBodyPose& Body, FPoseContext& Output)
+{
+	if (Body.Clip)
+	{
+		AstrosolSuitAnim::SampleClip(Body.Clip, Body.Time, Output);
+	}
+	else
+	{
+		SampleBlendSpace(State.Locomotion, State.IdleTime, Output);
 	}
 }
 
 bool FAstrosolSuitAnimProxy::Evaluate(FPoseContext& Output)
 {
-	AstrosolSuitAnim::ExtractSequence(BodySequence, BodyTime, Output);
+	using namespace AstrosolSuitAnim;
 
-	const FBoneContainer& Bones = Output.Pose.GetBoneContainer();
-	if (bVisorOverlay && VisorSequence)
+	SampleBody(State.Body, Output);
+	if (State.BodyBlend < 1.0f)
 	{
-		FPoseContext VisorPose(Output);
-		AstrosolSuitAnim::ExtractSequence(VisorSequence, VisorTime, VisorPose);
-		if (bVisorBusy)
+		FPoseContext Previous(Output);
+		SampleBody(State.PreviousBody, Previous);
+		BlendPose(Previous.Pose, Output.Pose, State.BodyBlend);
+		Output.Pose.CopyBonesFrom(Previous.Pose);
+	}
+
+	FCompactPose& Pose = Output.Pose;
+	const FBoneContainer& Bones = Pose.GetBoneContainer();
+	const FCompactPoseBoneIndex Helmet = FindBone(Bones, TEXT("helmet"));
+	const FCompactPoseBoneIndex Camera = FindBone(Bones, TEXT("camera"));
+	const FCompactPoseBoneIndex Shade = FindBone(Bones, TEXT("sunshade"));
+	const FCompactPoseBoneIndex ArmL = FindBone(Bones, TEXT("clavicle_l"));
+	const FCompactPoseBoneIndex ArmR = FindBone(Bones, TEXT("clavicle_r"));
+	if (!Helmet.IsValid() || !Camera.IsValid() || !Shade.IsValid() || !ArmL.IsValid() || !ArmR.IsValid())
+	{
+		if (!bLoggedMissingBones)
 		{
-			AstrosolSuitAnim::CopyNamedBones(
-				Output.Pose,
-				VisorPose.Pose,
-				Bones,
-				AstrosolSuitAnim::VisorBones,
-				UE_ARRAY_COUNT(AstrosolSuitAnim::VisorBones));
+			bLoggedMissingBones = true;
+			AstrosolLogFailure(TEXT("AstrosolSuit bones"), TEXT("FAstrosolSuitAnimProxy::Evaluate"),
+				TEXT("A helmet, camera, sunshade, or clavicle bone is missing, so arms and look cannot be posed"));
 		}
-		else
+		return true;
+	}
+
+	// Turn the helmet about the eye, so the eye stays put and the visor stays centered.
+	const FVector Eye = MeshSpace(Pose, Camera).GetLocation();
+	if (State.LookWeight > 0.0f)
+	{
+		FTransform HelmetTarget = MeshSpace(Pose, Helmet);
+		const FQuat Look = LookRotation(State.HelmetPitch, State.HelmetYaw);
+		const FTransform CameraLocal = Pose[Camera];
+		const FVector HelmetAt = Eye - Look.RotateVector(CameraLocal.GetLocation());
+		HelmetTarget.SetLocation(FMath::Lerp(HelmetTarget.GetLocation(), HelmetAt, static_cast<double>(State.LookWeight)));
+		HelmetTarget.SetRotation(FQuat::Slerp(HelmetTarget.GetRotation(), Look, State.LookWeight).GetNormalized());
+		SetMeshSpace(Pose, Helmet, HelmetTarget);
+	}
+
+	const FTransform View(LookRotation(State.LookPitch, 0.0f), Eye);
+	FPoseContext Layer(Output);
+
+	if (State.HoldClip && State.HoldWeight > 0.0f)
+	{
+		SampleClip(State.HoldClip, 0.0f, Layer);
+		LayerChain(Pose, Layer.Pose, ArmR, CarryArm(Layer.Pose, ArmR, Camera, View), State.HoldWeight);
+
+		const FCompactPoseBoneIndex Shoulder = FindBone(Bones, TEXT("upperarm_r"));
+		const FCompactPoseBoneIndex Hand = ToolBone.IsNone() ? FCompactPoseBoneIndex(INDEX_NONE) : FindBone(Bones, ToolBone);
+		if (State.AimWeight > 0.0f && Shoulder.IsValid() && Hand.IsValid())
 		{
-			// Parked shade stays on the Visor bone. The visor clip's right arm
-			// must not replace hold_tool or locomotion after the slide finishes.
-			AstrosolSuitAnim::CopyNamedBones(
-				Output.Pose,
-				VisorPose.Pose,
-				Bones,
-				AstrosolSuitAnim::ParkedVisorBones,
-				UE_ARRAY_COUNT(AstrosolSuitAnim::ParkedVisorBones));
+			FTransform ShoulderAt = MeshSpace(Pose, Shoulder);
+			const FTransform Tool = ToolLocal * MeshSpace(Pose, Hand);
+			const FVector Barrel = Tool.GetUnitAxis(EAxis::X);
+			FQuat Turn = FQuat::Identity;
+			// The muzzle moves as the arm turns, so refine the turn a few times.
+			for (int32 Pass = 0; Pass < 3; ++Pass)
+			{
+				const FVector Muzzle = ShoulderAt.GetLocation() + Turn.RotateVector(Tool.TransformPosition(State.AimMuzzle) - ShoulderAt.GetLocation());
+				const FVector Wanted = (State.AimTarget - Muzzle).GetSafeNormal();
+				if (Wanted.IsNearlyZero())
+				{
+					break;
+				}
+				Turn = FQuat::FindBetweenNormals(Barrel, Wanted);
+			}
+			const float Angle = Turn.GetAngle();
+			const float Limit = FMath::DegreesToRadians(MaxAimDeg);
+			const float Share = (Angle > Limit ? Limit / Angle : 1.0f) * State.AimWeight * State.HoldWeight;
+			ShoulderAt.SetRotation((FQuat::Slerp(FQuat::Identity, Turn, Share) * ShoulderAt.GetRotation()).GetNormalized());
+			SetMeshSpace(Pose, Shoulder, ShoulderAt);
 		}
 	}
 
-	FPoseContext HoldPose(Output);
-	const bool bHaveHoldPose = HoldSequence != nullptr;
-	if (bHaveHoldPose)
+	if (State.WristClip && State.WristWeight > 0.0f)
 	{
-		AstrosolSuitAnim::ExtractSequence(HoldSequence, 0.0f, HoldPose);
-	}
-	if (bHoldTool && bHaveHoldPose && !bVisorBusy)
-	{
-		AstrosolSuitAnim::CopyNamedBones(
-			Output.Pose,
-			HoldPose.Pose,
-			Bones,
-			AstrosolSuitAnim::HoldBones,
-			UE_ARRAY_COUNT(AstrosolSuitAnim::HoldBones));
+		SampleClip(State.WristClip, State.WristTime, Layer);
+		FTransform ArmTarget = CarryArm(Layer.Pose, ArmL, Camera, View);
+		if (State.WristLocomotion && State.WristMoveWeight > 0.0f)
+		{
+			FPoseContext Moving(Output);
+			SampleBlendSpace(State.WristLocomotion, State.WristHoldTime, Moving);
+			const FTransform MovingTarget = CarryArm(Moving.Pose, ArmL, Camera, View);
+			ArmTarget.BlendWith(MovingTarget, State.WristMoveWeight);
+			BlendPose(Layer.Pose, Moving.Pose, State.WristMoveWeight);
+		}
+		LayerChain(Pose, Layer.Pose, ArmL, ArmTarget, State.WristWeight);
 	}
 
+	if (State.VisorClip)
 	{
-		const FCompactPoseBoneIndex ToolCompact = AstrosolSuitAnim::FindCompactBone(Bones, TEXT("ToolSocket_R"), TEXT("ToolSocket.R"));
-		if (ToolCompact.IsValid())
+		SampleClip(State.VisorClip, State.VisorTime, Layer);
+		Pose[Shade] = Layer.Pose[Shade];
+		if (State.VisorWeight > 0.0f)
 		{
-			Output.Pose[ToolCompact].SetRotation(AstrosolSuitAnim::ToolSocketHoldLocal);
-		}
-		else if (!bLoggedMissingAimSocket)
-		{
-			bLoggedMissingAimSocket = true;
-			AstrosolLogFailure(
-				TEXT("AstrosolSuit ToolSocket_R"),
-				TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-				TEXT("ToolSocket_R bone is missing, so the held converter cannot sit on the authored hold"));
+			LayerChain(Pose, Layer.Pose, ArmL, CarryArm(Layer.Pose, ArmL, Helmet, MeshSpace(Pose, Helmet)), State.VisorWeight);
 		}
 	}
 
-	if (!bFallDamagePlaying)
-	{
-		const FReferenceSkeleton& Ref = Bones.GetReferenceSkeleton();
-		const int32 NeckMesh = Ref.FindBoneIndex(TEXT("Neck"));
-		const FCompactPoseBoneIndex NeckCompact = NeckMesh != INDEX_NONE
-			? Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(NeckMesh))
-			: FCompactPoseBoneIndex(INDEX_NONE);
-		const int32 HeadMesh = Ref.FindBoneIndex(TEXT("Head"));
-		const FCompactPoseBoneIndex HeadCompact = HeadMesh != INDEX_NONE
-			? Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(HeadMesh))
-			: FCompactPoseBoneIndex(INDEX_NONE);
-		if (!NeckCompact.IsValid())
-		{
-			if (!bLoggedMissingNeck)
-			{
-				bLoggedMissingNeck = true;
-				AstrosolLogFailure(
-					TEXT("AstrosolSuit Neck look"),
-					TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-					TEXT("Neck bone is missing, so the helmet cannot nod with look"));
-			}
-		}
-		else
-		{
-			// Walk clips lean the chest and pitch Head. Hold Neck and Head on the
-			// hold_tool rest rotations so the helmet stays on the lagged look.
-			// Keep clip translations so CameraSocket walk bob still moves the eye.
-			if (!bHaveHoldPose)
-			{
-				HoldPose.ResetToRefPose();
-				if (!bLoggedMissingHoldRest)
-				{
-					bLoggedMissingHoldRest = true;
-					AstrosolLogFailure(
-						TEXT("AstrosolSuit helmet rest"),
-						TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-						TEXT("hold_tool is missing, so the helmet rest pose falls back to the reference pose"));
-				}
-			}
-
-			if (HeadCompact.IsValid())
-			{
-				Output.Pose[HeadCompact].SetRotation(HoldPose.Pose[HeadCompact].GetRotation());
-			}
-			else if (!bLoggedMissingHead)
-			{
-				bLoggedMissingHead = true;
-				AstrosolLogFailure(
-					TEXT("AstrosolSuit Head look"),
-					TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-					TEXT("Head bone is missing, so walk Head keys cannot be held off the visor"));
-			}
-
-			FTransform& Neck = Output.Pose[NeckCompact];
-			const FCompactPoseBoneIndex ParentCompact = Bones.GetParentBoneIndex(NeckCompact);
-			const FTransform ParentCS = ParentCompact.IsValid()
-				? AstrosolSuitAnim::ComponentSpace(Output.Pose, Bones, ParentCompact)
-				: FTransform::Identity;
-			const FTransform RestNeckCS = AstrosolSuitAnim::ComponentSpace(HoldPose.Pose, Bones, NeckCompact);
-
-			// Imported Neck parent axes are not Unreal character axes: local Y is up
-			// and local Z is back. Apply the Godot helmet look in mesh space instead:
-			// yaw around component up, then nod around the lagged right axis.
-			// Build that look from the hold_tool Neck, not the walked chest, so lean
-			// cannot carry the visor.
-			const FQuat YawTurn(FVector::UpVector, FMath::DegreesToRadians(HelmetYawLagDeg));
-			FVector LaggedRight = YawTurn.RotateVector(FVector::RightVector);
-			if (!LaggedRight.Normalize())
-			{
-				if (!bLoggedDegeneratePitchAxis)
-				{
-					bLoggedDegeneratePitchAxis = true;
-					AstrosolLogFailure(
-						TEXT("AstrosolSuit helmet pitch axis"),
-						TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-						TEXT("Lagged helmet right axis is degenerate, so the helmet cannot nod"));
-				}
-			}
-			else
-			{
-				// Unreal positive pitch looks up, which is a negative turn around +Y.
-				const FQuat Nod(LaggedRight, FMath::DegreesToRadians(-HelmetPitchDeg));
-				const FQuat Nodded = (Nod * YawTurn * RestNeckCS.GetRotation()).GetNormalized();
-				Neck.SetRotation((ParentCS.GetRotation().Inverse() * Nodded).GetNormalized());
-			}
-		}
-	}
-
-	if (bConverterArmAim && bHoldTool && !bVisorBusy)
-	{
-		const FCompactPoseBoneIndex ShoulderCompact = AstrosolSuitAnim::FindCompactBone(Bones, TEXT("Shoulder_R"), TEXT("Shoulder.R"));
-		const FCompactPoseBoneIndex UpperCompact = AstrosolSuitAnim::FindCompactBone(Bones, TEXT("UpperArm_R"), TEXT("UpperArm.R"));
-		if (!ShoulderCompact.IsValid() || !UpperCompact.IsValid())
-		{
-			ShoulderAimYaw = 0.0f;
-			ShoulderAimPitch = 0.0f;
-			UpperAimYaw = 0.0f;
-			UpperAimPitch = 0.0f;
-			bConverterAimLive = false;
-			if (!bLoggedMissingAimBones)
-			{
-				bLoggedMissingAimBones = true;
-				AstrosolLogFailure(
-					TEXT("AstrosolSuit converter aim bones"),
-					TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-					TEXT("Shoulder_R or UpperArm_R is missing, so the converter cannot aim at the crosshair"));
-			}
-		}
-		else if (!bHaveToolSocket)
-		{
-			ShoulderAimYaw = 0.0f;
-			ShoulderAimPitch = 0.0f;
-			UpperAimYaw = 0.0f;
-			UpperAimPitch = 0.0f;
-			bConverterAimLive = false;
-			if (!bLoggedMissingAimSocket)
-			{
-				bLoggedMissingAimSocket = true;
-				AstrosolLogFailure(
-					TEXT("AstrosolSuit converter aim socket"),
-					TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-					TEXT("ToolSocket_R is missing, so the converter cannot aim at the crosshair"));
-			}
-		}
-		else
-		{
-			auto CurrentForward = [&]() -> FVector
-			{
-				return AstrosolSuitAnim::ToolForward(
-					Output.Pose,
-					Bones,
-					MeshWorld,
-					ToolSocketBone,
-					ToolSocketLocal,
-					ConverterMuzzleLocal);
-			};
-			auto CurrentHoldUp = [&](const FVector& Forward) -> FVector
-			{
-				return AstrosolSuitAnim::ToolHoldUp(
-					Output.Pose,
-					Bones,
-					MeshWorld,
-					ToolSocketBone,
-					ToolSocketLocal,
-					Forward,
-					bLoggedAimHoldUp);
-			};
-			auto ClampYawToRightSide = [&](const FVector& Current, float Yaw) -> float
-			{
-				FVector BodyFwd = AstrosolSuitAnim::HorizontalOn(AimBodyForward, AimYawUp);
-				if (BodyFwd.SizeSquared() < 0.000001f)
-				{
-					return Yaw;
-				}
-				BodyFwd.Normalize();
-				FVector Yawed = Current;
-				if (FMath::Abs(Yaw) > 0.00001f)
-				{
-					Yawed = FQuat(AimYawUp, Yaw).RotateVector(Current);
-				}
-				FVector Heading = AstrosolSuitAnim::HorizontalOn(Yawed, AimYawUp);
-				if (Heading.SizeSquared() < 0.000001f)
-				{
-					return Yaw;
-				}
-				Heading.Normalize();
-				const float HeadingErr = FMath::Atan2(
-					FVector::DotProduct(FVector::CrossProduct(BodyFwd, Heading), AimYawUp),
-					FMath::Clamp(FVector::DotProduct(BodyFwd, Heading), -1.0f, 1.0f));
-				const float SideLimit = FMath::DegreesToRadians(AstrosolSuitAnim::ConverterAimYawFlipDeg);
-				if (FMath::Abs(HeadingErr) <= SideLimit)
-				{
-					return Yaw;
-				}
-				if (!bLoggedAimRightSide)
-				{
-					bLoggedAimRightSide = true;
-					AstrosolLogFailure(
-						TEXT("AstrosolSuit converter aim right side"),
-						TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-						TEXT("Converter aim heading left the right side of the body, so that yaw is cut back to the look side"));
-				}
-				const float KeepErr = FMath::Clamp(HeadingErr, -SideLimit, SideLimit);
-				return Yaw + (KeepErr - HeadingErr);
-			};
-			auto StableAimYaw = [&](const FVector& Current, const FVector& Desired, float PreviousYaw) -> float
-			{
-				FVector FromP = AstrosolSuitAnim::HorizontalOn(Current, AimYawUp);
-				FVector ToP = AstrosolSuitAnim::HorizontalOn(Desired, AimYawUp);
-				if (ToP.Size() < AstrosolSuitAnim::ConverterAimHorizMin)
-				{
-					ToP = AstrosolSuitAnim::HorizontalOn(AimLookForward, AimYawUp);
-				}
-				if (ToP.Size() < AstrosolSuitAnim::ConverterAimHorizMin)
-				{
-					ToP = AstrosolSuitAnim::HorizontalOn(AimBodyForward, AimYawUp);
-				}
-				if (FromP.Size() < AstrosolSuitAnim::ConverterAimHorizMin)
-				{
-					FromP = AstrosolSuitAnim::HorizontalOn(AimBodyForward, AimYawUp);
-				}
-				if (FromP.SizeSquared() < 0.000001f || ToP.SizeSquared() < 0.000001f)
-				{
-					if (!bLoggedAimYawHoriz)
-					{
-						bLoggedAimYawHoriz = true;
-						AstrosolLogFailure(
-							TEXT("AstrosolSuit converter aim yaw horiz"),
-							TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-							TEXT("Converter aim yaw has no stable horizontal heading, so the right arm keeps the last yaw"));
-					}
-					return PreviousYaw;
-				}
-				FromP.Normalize();
-				ToP.Normalize();
-				const float Yaw = FMath::Atan2(
-					FVector::DotProduct(FVector::CrossProduct(FromP, ToP), AimYawUp),
-					FMath::Clamp(FVector::DotProduct(FromP, ToP), -1.0f, 1.0f));
-				const float FlipRad = FMath::DegreesToRadians(AstrosolSuitAnim::ConverterAimYawFlipDeg);
-				if (FMath::Abs(Yaw) > FlipRad)
-				{
-					if (!bLoggedAimYawFlip)
-					{
-						bLoggedAimYawFlip = true;
-						AstrosolLogFailure(
-							TEXT("AstrosolSuit converter aim yaw flip"),
-							TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-							TEXT("Converter aim signed yaw flipped past 90 degrees, so the right arm stays on the last stable yaw"));
-					}
-					return PreviousYaw;
-				}
-				if (bConverterAimLive && FMath::Abs(FMath::FindDeltaAngleRadians(PreviousYaw, Yaw)) > FlipRad)
-				{
-					if (!bLoggedAimYawJump)
-					{
-						bLoggedAimYawJump = true;
-						AstrosolLogFailure(
-							TEXT("AstrosolSuit converter aim yaw jump"),
-							TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-							TEXT("Converter aim signed yaw jumped across the chest, so the right arm keeps the last stable yaw"));
-					}
-					return PreviousYaw;
-				}
-				return ClampYawToRightSide(Current, Yaw);
-			};
-			auto TurnFromYawPitch = [&](float Yaw, float Pitch, const FVector& Current, const FVector& HoldUp) -> FQuat
-			{
-				FQuat YawQ = FQuat::Identity;
-				if (FMath::Abs(Yaw) > 0.00001f)
-				{
-					YawQ = FQuat(AimYawUp, Yaw);
-				}
-				const FVector Yawed = YawQ.RotateVector(Current).GetSafeNormal();
-				FVector YawedUp = YawQ.RotateVector(HoldUp);
-				YawedUp = YawedUp - Yawed * FVector::DotProduct(YawedUp, Yawed);
-				if (YawedUp.SizeSquared() < 0.000001f)
-				{
-					YawedUp = AimYawUp - Yawed * FVector::DotProduct(AimYawUp, Yawed);
-				}
-				if (YawedUp.SizeSquared() < 0.000001f)
-				{
-					YawedUp = FVector::RightVector - Yawed * FVector::DotProduct(FVector::RightVector, Yawed);
-				}
-				if (YawedUp.SizeSquared() >= 0.000001f)
-				{
-					YawedUp.Normalize();
-				}
-				else
-				{
-					YawedUp = HoldUp;
-				}
-				FVector PitchAxis = FVector::CrossProduct(YawedUp, Yawed);
-				if (PitchAxis.SizeSquared() < 0.0000001f)
-				{
-					PitchAxis = FVector::CrossProduct(AimYawUp, Yawed);
-				}
-				if (PitchAxis.SizeSquared() < 0.0000001f)
-				{
-					return YawQ.GetNormalized();
-				}
-				PitchAxis.Normalize();
-				FQuat PitchQ = FQuat::Identity;
-				if (FMath::Abs(Pitch) > 0.00001f)
-				{
-					PitchQ = FQuat(PitchAxis, Pitch);
-				}
-				return (PitchQ * YawQ).GetNormalized();
-			};
-			auto ClampYawPitch = [&](float Yaw, float Pitch, const FVector& Current, const FVector& HoldUp, float MaxDeg) -> FVector2D
-			{
-				if (Current.SizeSquared() < 0.000001f)
-				{
-					return FVector2D(Yaw, Pitch);
-				}
-				FQuat Turn = TurnFromYawPitch(Yaw, Pitch, Current, HoldUp);
-				if (Turn.W < 0.0f)
-				{
-					Turn = FQuat(-Turn.X, -Turn.Y, -Turn.Z, -Turn.W);
-				}
-				const float Angle = Turn.GetAngle();
-				const float MaxRad = FMath::DegreesToRadians(MaxDeg);
-				if (Angle <= MaxRad || Angle <= 0.00001f)
-				{
-					return FVector2D(Yaw, Pitch);
-				}
-				const float Scale = MaxRad / Angle;
-				return FVector2D(Yaw * Scale, Pitch * Scale);
-			};
-			auto TargetYawPitch = [&](float MaxDeg, float PreviousYaw) -> FVector2D
-			{
-				const FVector Current = CurrentForward();
-				if (Current.SizeSquared() < 0.000001f)
-				{
-					if (!bLoggedAimForward)
-					{
-						bLoggedAimForward = true;
-						AstrosolLogFailure(
-							TEXT("AstrosolSuit converter aim forward"),
-							TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-							TEXT("Converter muzzle forward is degenerate, so the converter cannot aim at the crosshair"));
-					}
-					return FVector2D(PreviousYaw, 0.0f);
-				}
-				const FVector From = AstrosolSuitAnim::ToolAimOrigin(
-					Output.Pose,
-					Bones,
-					MeshWorld,
-					ToolSocketBone,
-					ToolSocketLocal,
-					ConverterMuzzleLocal,
-					ConverterAimPoint);
-				const FVector ToTarget = ConverterAimPoint - From;
-				if (ToTarget.Size() < AstrosolSuitAnim::ConverterAimMinDistCm)
-				{
-					return FVector2D::ZeroVector;
-				}
-				const FVector Desired = ToTarget.GetSafeNormal();
-				if (FVector::DotProduct(Current, Desired) > 0.9995f)
-				{
-					return FVector2D::ZeroVector;
-				}
-				const FVector HoldUp = CurrentHoldUp(Current);
-				const float Yaw = StableAimYaw(Current, Desired, PreviousYaw);
-				FVector Yawed = Current;
-				if (FMath::Abs(Yaw) > 0.00001f)
-				{
-					Yawed = FQuat(AimYawUp, Yaw).RotateVector(Current).GetSafeNormal();
-				}
-				FVector YawedUp = HoldUp;
-				if (FMath::Abs(Yaw) > 0.00001f)
-				{
-					YawedUp = FQuat(AimYawUp, Yaw).RotateVector(HoldUp);
-				}
-				YawedUp = YawedUp - Yawed * FVector::DotProduct(YawedUp, Yawed);
-				if (YawedUp.SizeSquared() < 0.000001f)
-				{
-					YawedUp = AimYawUp - Yawed * FVector::DotProduct(AimYawUp, Yawed);
-				}
-				if (YawedUp.SizeSquared() < 0.000001f)
-				{
-					YawedUp = FVector::RightVector - Yawed * FVector::DotProduct(FVector::RightVector, Yawed);
-				}
-				if (YawedUp.SizeSquared() >= 0.000001f)
-				{
-					YawedUp.Normalize();
-				}
-				else
-				{
-					YawedUp = HoldUp;
-				}
-				FVector PitchAxis = FVector::CrossProduct(YawedUp, Yawed);
-				if (PitchAxis.SizeSquared() < 0.0000001f)
-				{
-					PitchAxis = FVector::CrossProduct(AimYawUp, Yawed);
-				}
-				if (PitchAxis.SizeSquared() < 0.0000001f)
-				{
-					PitchAxis = FVector::CrossProduct(Yawed, Desired);
-				}
-				float Pitch = 0.0f;
-				if (PitchAxis.SizeSquared() < 0.0000001f)
-				{
-					if (FVector::DotProduct(Yawed, Desired) < -0.9995f && !bLoggedAimAxis)
-					{
-						bLoggedAimAxis = true;
-						AstrosolLogFailure(
-							TEXT("AstrosolSuit converter aim axis"),
-							TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-							TEXT("Converter aim pitch axis is degenerate, so the right arm stays on the hold pose"));
-					}
-				}
-				else
-				{
-					Pitch = AstrosolSuitAnim::SignedAngleAround(Yawed, Desired, PitchAxis.GetSafeNormal());
-				}
-				return ClampYawPitch(Yaw, Pitch, Current, HoldUp, MaxDeg);
-			};
-			auto ApplyYawThenPitch = [&](FCompactPoseBoneIndex Bone, float Yaw, float Pitch)
-			{
-				if (FMath::Abs(Yaw) > 0.00001f)
-				{
-					AstrosolSuitAnim::ApplyBoneWorldTurnKeepHold(
-						Output,
-						Bones,
-						Bone,
-						FQuat(AimYawUp, Yaw),
-						MeshWorld,
-						bLoggedAimBoneBasis);
-				}
-				if (FMath::Abs(Pitch) <= 0.00001f)
-				{
-					return;
-				}
-				const FVector Current = CurrentForward();
-				if (Current.SizeSquared() < 0.000001f)
-				{
-					return;
-				}
-				const FVector HoldUp = CurrentHoldUp(Current);
-				FVector PitchAxis = FVector::CrossProduct(HoldUp, Current);
-				if (PitchAxis.SizeSquared() < 0.0000001f)
-				{
-					PitchAxis = FVector::CrossProduct(AimYawUp, Current);
-				}
-				if (PitchAxis.SizeSquared() < 0.0000001f)
-				{
-					if (!bLoggedAimPitchAxis)
-					{
-						bLoggedAimPitchAxis = true;
-						AstrosolLogFailure(
-							TEXT("AstrosolSuit converter aim pitch axis"),
-							TEXT("FAstrosolSuitAnimProxy::Evaluate"),
-							TEXT("Converter aim pitch axis is degenerate, so that bone keeps the yawed hold pose"));
-					}
-					return;
-				}
-				AstrosolSuitAnim::ApplyBoneWorldTurnKeepHold(
-					Output,
-					Bones,
-					Bone,
-					FQuat(PitchAxis.GetSafeNormal(), Pitch),
-					MeshWorld,
-					bLoggedAimBoneBasis);
-			};
-			auto AimBoneSmoothed = [&](FCompactPoseBoneIndex Bone, float MaxDeg, bool bShoulder)
-			{
-				const float PreviousYaw = bShoulder ? ShoulderAimYaw : UpperAimYaw;
-				const float PreviousPitch = bShoulder ? ShoulderAimPitch : UpperAimPitch;
-				const FVector2D Target = TargetYawPitch(MaxDeg, PreviousYaw);
-				float Weight = 1.0f;
-				if (ConverterAimDelta > 0.0f)
-				{
-					Weight = 1.0f - FMath::Exp(-ConverterAimDelta / AstrosolSuitAnim::ConverterAimSmoothSec);
-				}
-				else if (!bConverterAimLive)
-				{
-					Weight = 1.0f;
-				}
-				else
-				{
-					Weight = 0.0f;
-				}
-				float Yaw = AstrosolSuitAnim::LerpAngleRadians(PreviousYaw, Target.X, Weight);
-				float Pitch = FMath::Lerp(PreviousPitch, Target.Y, Weight);
-				const FVector Current = CurrentForward();
-				const FVector HoldUp = Current.SizeSquared() >= 0.000001f ? CurrentHoldUp(Current) : FVector::UpVector;
-				const FVector2D Limited = ClampYawPitch(Yaw, Pitch, Current, HoldUp, MaxDeg);
-				Yaw = Limited.X;
-				Pitch = Limited.Y;
-				if (bShoulder)
-				{
-					ShoulderAimYaw = Yaw;
-					ShoulderAimPitch = Pitch;
-				}
-				else
-				{
-					UpperAimYaw = Yaw;
-					UpperAimPitch = Pitch;
-				}
-				ApplyYawThenPitch(Bone, Yaw, Pitch);
-			};
-
-			// hold_tool is already on the pose. Aim after that so the live muzzle
-			// can follow the crosshair. Pose position and scale stay on the hold.
-			AimBoneSmoothed(ShoulderCompact, AstrosolSuitAnim::ConverterShoulderAimDeg, true);
-			AimBoneSmoothed(UpperCompact, AstrosolSuitAnim::ConverterUpperAimDeg, false);
-			bConverterAimLive = true;
-		}
-	}
-
+	Pose.NormalizeRotations();
 	return true;
 }
 
 void UAstrosolSuitAnimInstance::NativeInitializeAnimation()
 {
 	Super::NativeInitializeAnimation();
-	if (!HoldSequence)
-	{
-		HoldSequence = LoadObject<UAnimSequence>(
-			nullptr,
-			TEXT("/Game/Astrosol/Equipment/Suit/Animations/A_Suit_hold_tool.A_Suit_hold_tool"));
-		if (!HoldSequence)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolSuit helmet rest"),
-				TEXT("UAstrosolSuitAnimInstance::NativeInitializeAnimation"),
-				TEXT("hold_tool failed to load, so the helmet rest pose cannot use the standing hold"));
-		}
-	}
-}
-
-void UAstrosolSuitAnimInstance::SetBodyClip(UAnimSequence* Sequence, float Time, bool bLooping)
-{
-	BodySequence = Sequence;
-	BodyTime = Time;
-	bBodyLooping = bLooping;
-}
-
-void UAstrosolSuitAnimInstance::SetHoldTool(bool bHold, UAnimSequence* InHoldSequence)
-{
-	bHoldTool = bHold;
-	if (InHoldSequence)
-	{
-		HoldSequence = InHoldSequence;
-	}
-}
-
-void UAstrosolSuitAnimInstance::SetVisorOverlay(UAnimSequence* Sequence, float Time, bool bActive, bool bBusy)
-{
-	VisorSequence = Sequence;
-	VisorTime = Time;
-	bVisorOverlay = bActive;
-	bVisorBusy = bBusy;
-}
-
-void UAstrosolSuitAnimInstance::SetHelmetLook(float YawLagDeg, float PitchDeg, bool bInFallDamagePlaying)
-{
-	HelmetYawLagDeg = YawLagDeg;
-	HelmetPitchDeg = PitchDeg;
-	bFallDamagePlaying = bInFallDamagePlaying;
-}
-
-void UAstrosolSuitAnimInstance::SetConverterArmAim(bool bAim, const FVector& AimPoint, const FVector& MuzzleLocal, float DeltaTime)
-{
-	bConverterArmAim = bAim;
-	bResetConverterAim = !bAim;
-	ConverterAimPoint = AimPoint;
-	ConverterMuzzleLocal = MuzzleLocal;
-	ConverterAimDelta = DeltaTime;
-}
-
-void UAstrosolSuitAnimInstance::ResetConverterArmAim()
-{
-	bConverterArmAim = false;
-	bResetConverterAim = true;
-	ConverterAimDelta = 0.0f;
+	// The suit component reads the sockets in the same frame it poses them.
+	bUseMultiThreadedAnimationUpdate = false;
 }
 
 FAnimInstanceProxy* UAstrosolSuitAnimInstance::CreateAnimInstanceProxy()

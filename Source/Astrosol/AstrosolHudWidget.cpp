@@ -6,11 +6,8 @@
 #include "AstrosolInventoryComponent.h"
 #include "AstrosolItemTypes.h"
 #include "AstrosolUiIcons.h"
-#include "AstrosolSkyRig.h"
 #include "AstrosolSurvivalComponent.h"
-#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
-#include "AstrosolInventoryWidget.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -19,22 +16,20 @@
 #include "Components/Image.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
-#include "Components/ProgressBar.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
-#include "AstrosolItemDragOp.h"
 #include "Components/Widget.h"
 
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
-#include "EngineUtils.h"
-#include "Input/Events.h"
-#include "Input/DragAndDrop.h"
+#include "Rendering/DrawElements.h"
+#include "Styling/CoreStyle.h"
 #include "Styling/SlateBrush.h"
+#include "TextureResource.h"
 
 namespace AstrosolHud
 {
@@ -43,29 +38,75 @@ namespace AstrosolHud
 	const FLinearColor Muted(0.52f, 0.56f, 0.54f, 1.0f);
 	const FLinearColor Gold(0.86f, 0.68f, 0.22f, 1.0f);
 	const FLinearColor Slot(0.04f, 0.045f, 0.05f, 0.88f);
-	constexpr float RadsBarMax = 12.0f;
 	constexpr float HotbarSlot = 72.0f;
 	constexpr float HotbarIcon = 56.0f;
+	const FLinearColor Caution(1.0f, 0.72f, 0.04f, 1.0f);
+	const FLinearColor Harm(1.0f, 0.06f, 0.04f, 1.0f);
+	constexpr float WarningSize = 44.0f;
+	constexpr float JumpJetGaugeRadius = 17.0f;
+	constexpr float JumpJetGaugeThickness = 3.0f;
+	constexpr float JumpJetMarkY = 24.0f;
+	constexpr float InteractPromptY = 28.0f;
+	constexpr float InteractPromptGaugeY = 50.0f;
+	constexpr int32 JumpJetArcSteps = 28;
+	const FLinearColor JumpJetTrack(1.0f, 1.0f, 1.0f, 0.18f);
+	const FLinearColor JumpJetWhite(0.94f, 0.96f, 0.92f, 0.95f);
+	const FLinearColor JumpJetOrange(1.0f, 0.55f, 0.08f, 0.95f);
+	const FLinearColor JumpJetRed(1.0f, 0.12f, 0.08f, 0.95f);
 
-	const FLinearColor BarColors[] = {
-		FLinearColor(0.78f, 0.18f, 0.16f, 1.0f),
-		FLinearColor(0.86f, 0.48f, 0.16f, 1.0f),
-		FLinearColor(0.28f, 0.52f, 0.86f, 1.0f),
-		FLinearColor(0.45f, 0.82f, 0.86f, 1.0f),
-		FLinearColor(0.38f, 0.78f, 0.32f, 1.0f),
-		FLinearColor(0.62f, 0.86f, 0.22f, 1.0f),
-		FLinearColor(0.55f, 0.62f, 0.28f, 1.0f)
-	};
-
-	const TCHAR* BarNames[] = {
-		TEXT("Health"),
-		TEXT("Hunger"),
-		TEXT("Thirst"),
-		TEXT("Oxygen"),
-		TEXT("Suit energy"),
-		TEXT("Rads/s"),
-		TEXT("Dose")
-	};
+	/** White warning triangle with a dark rim and exclamation mark, tinted when shown. */
+	UTexture2D* MakeWarningTexture()
+	{
+		constexpr int32 Size = 128;
+		UTexture2D* Texture = UTexture2D::CreateTransient(Size, Size, PF_B8G8R8A8);
+		if (!Texture || !Texture->GetPlatformData() || Texture->GetPlatformData()->Mips.Num() == 0)
+		{
+			return nullptr;
+		}
+		Texture->CompressionSettings = TC_EditorIcon;
+		Texture->SRGB = true;
+		Texture->LODGroup = TEXTUREGROUP_UI;
+		FTexture2DMipMap& Mip = Texture->GetPlatformData()->Mips[0];
+		FColor* Pixels = static_cast<FColor*>(Mip.BulkData.Lock(LOCK_READ_WRITE));
+		if (!Pixels)
+		{
+			return nullptr;
+		}
+		const FVector2f Corners[3] = { FVector2f(64.0f, 20.0f), FVector2f(112.0f, 106.0f), FVector2f(16.0f, 106.0f) };
+		auto ToSegment = [](const FVector2f& P, const FVector2f& A, const FVector2f& B)
+		{
+			const FVector2f AB = B - A;
+			const float T = FMath::Clamp(FVector2f::DotProduct(P - A, AB) / AB.SizeSquared(), 0.0f, 1.0f);
+			return (P - (A + AB * T)).Size();
+		};
+		for (int32 Y = 0; Y < Size; ++Y)
+		{
+			for (int32 X = 0; X < Size; ++X)
+			{
+				const FVector2f P(X + 0.5f, Y + 0.5f);
+				float Edge = TNumericLimits<float>::Max();
+				bool bInside = true;
+				for (int32 I = 0; I < 3; ++I)
+				{
+					const FVector2f A = Corners[I];
+					const FVector2f B = Corners[(I + 1) % 3];
+					Edge = FMath::Min(Edge, ToSegment(P, A, B));
+					bInside &= FVector2f::CrossProduct(B - A, P - A) >= 0.0f;
+				}
+				// Signed distance to the rounded triangle, negative inside.
+				const float D = (bInside ? -Edge : Edge) - 10.0f;
+				const float Mark = FMath::Min(
+					ToSegment(P, FVector2f(64.0f, 48.0f), FVector2f(64.0f, 76.0f)) - 6.5f,
+					(P - FVector2f(64.0f, 96.0f)).Size() - 7.0f);
+				const float Fill = FMath::Clamp(0.5f - (D + 5.0f), 0.0f, 1.0f) * FMath::Clamp(0.5f + Mark, 0.0f, 1.0f);
+				const uint8 Shade = static_cast<uint8>(Fill * 255.0f);
+				Pixels[Y * Size + X] = FColor(Shade, Shade, Shade, static_cast<uint8>(FMath::Clamp(0.5f - D, 0.0f, 1.0f) * 255.0f));
+			}
+		}
+		Mip.BulkData.Unlock();
+		Texture->UpdateResource();
+		return Texture;
+	}
 }
 
 void UAstrosolHudWidget::SetOwnerCharacter(AAstrosolCharacter* InCharacter)
@@ -80,6 +121,34 @@ void UAstrosolHudWidget::NativeConstruct()
 	SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	BuildHud();
 	RefreshHud();
+}
+
+bool UAstrosolHudWidget::CrosshairIsHidden() const
+{
+	if (const AAstrosolCharacter* Character = OwnerCharacter.Get())
+	{
+		return Character->IsInventoryOpen() || Character->IsCheatMenuOpen();
+	}
+	return CrosshairRoot && CrosshairRoot->GetVisibility() == ESlateVisibility::Collapsed;
+}
+
+void UAstrosolHudWidget::PlaceInteractPrompt()
+{
+	if (!InteractPromptText)
+	{
+		return;
+	}
+	UCanvasPanelSlot* PromptSlot = Cast<UCanvasPanelSlot>(InteractPromptText->Slot);
+	if (!PromptSlot)
+	{
+		return;
+	}
+	const bool bClearGauge = bJumpJetGaugeShown && !CrosshairIsHidden();
+	const float Y = bClearGauge ? AstrosolHud::InteractPromptGaugeY : AstrosolHud::InteractPromptY;
+	if (!FMath::IsNearlyEqual(PromptSlot->GetPosition().Y, Y))
+	{
+		PromptSlot->SetPosition(FVector2D(0.0f, Y));
+	}
 }
 
 UTextBlock* UAstrosolHudWidget::MakeLabel(const FString& Text, const FLinearColor& Color, int32 Size)
@@ -256,6 +325,50 @@ void UAstrosolHudWidget::BuildHud()
 			TEXT("Failed to create the center crosshair"));
 	}
 
+	BuriedBoulderText = MakeLabel(TEXT(""), AstrosolHud::Text, 11);
+	if (BuriedBoulderText)
+	{
+		BuriedBoulderText->SetJustification(ETextJustify::Center);
+		BuriedBoulderText->SetVisibility(ESlateVisibility::Collapsed);
+		if (UCanvasPanelSlot* BuriedSlot = Root->AddChildToCanvas(BuriedBoulderText))
+		{
+			BuriedSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+			BuriedSlot->SetAlignment(FVector2D(0.5f, 1.0f));
+			BuriedSlot->SetPosition(FVector2D(0.0f, -22.0f));
+			BuriedSlot->SetAutoSize(true);
+		}
+	}
+	else
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolHud buried boulder"),
+			TEXT("UAstrosolHudWidget::BuildHud"),
+			TEXT("Failed to create the buried-boulder hint above the crosshair"));
+	}
+
+	InteractPromptText = MakeLabel(TEXT(""), AstrosolHud::Text, 14);
+	if (InteractPromptText)
+	{
+		InteractPromptText->SetJustification(ETextJustify::Center);
+		InteractPromptText->SetShadowOffset(FVector2D(1.0f, 1.0f));
+		InteractPromptText->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 0.9f));
+		InteractPromptText->SetVisibility(ESlateVisibility::Collapsed);
+		if (UCanvasPanelSlot* PromptSlot = Root->AddChildToCanvas(InteractPromptText))
+		{
+			PromptSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+			PromptSlot->SetAlignment(FVector2D(0.5f, 0.0f));
+			PromptSlot->SetPosition(FVector2D(0.0f, 28.0f));
+			PromptSlot->SetAutoSize(true);
+		}
+	}
+	else
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolHud interact prompt"),
+			TEXT("UAstrosolHudWidget::BuildHud"),
+			TEXT("Failed to create the interaction prompt below the crosshair"));
+	}
+
 	FpsText = MakeLabel(TEXT("60.0"), AstrosolHud::Text, 12);
 	if (FpsText)
 	{
@@ -265,19 +378,6 @@ void UAstrosolHudWidget::BuildHud()
 			FpsSlot->SetAnchors(FAnchors(0.0f, 0.0f));
 			FpsSlot->SetPosition(FVector2D(18.0f, 10.0f));
 			FpsSlot->SetAutoSize(true);
-		}
-	}
-
-	ClockText = MakeLabel(TEXT("06:00"), AstrosolHud::Text, 12);
-	if (ClockText)
-	{
-		ClockText->SetVisibility(ESlateVisibility::HitTestInvisible);
-		if (UCanvasPanelSlot* ClockSlot = Root->AddChildToCanvas(ClockText))
-		{
-			ClockSlot->SetAnchors(FAnchors(1.0f, 0.0f));
-			ClockSlot->SetAlignment(FVector2D(1.0f, 0.0f));
-			ClockSlot->SetPosition(FVector2D(-18.0f, 10.0f));
-			ClockSlot->SetAutoSize(true);
 		}
 	}
 
@@ -294,122 +394,25 @@ void UAstrosolHudWidget::BuildHud()
 		}
 	}
 
-	UBorder* StatsPanel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("StatsPanel"));
-	UVerticalBox* StatsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("StatsBox"));
-	if (StatsPanel && StatsBox)
+	Limits = FAstrosolVitalLimits::Load();
+	WarningTexture = AstrosolHud::MakeWarningTexture();
+	WarningIcon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("WarningIcon"));
+	if (WarningIcon && WarningTexture)
 	{
-		StatsPanel->SetBrushColor(AstrosolHud::Panel);
-		StatsPanel->SetPadding(FMargin(10.0f, 8.0f));
-		StatsPanel->SetContent(StatsBox);
-		StatsPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
-		USizeBox* StatsSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("StatsSize"));
-		if (StatsSize)
+		WarningIcon->SetBrushFromTexture(WarningTexture, false);
+		WarningIcon->SetVisibility(ESlateVisibility::Collapsed);
+		if (UCanvasPanelSlot* WarningSlot = Root->AddChildToCanvas(WarningIcon))
 		{
-			StatsSize->SetWidthOverride(280.0f);
-			StatsSize->SetContent(StatsPanel);
-			StatsSize->SetVisibility(ESlateVisibility::HitTestInvisible);
+			WarningSlot->SetAnchors(FAnchors(0.0f, 1.0f));
+			WarningSlot->SetAlignment(FVector2D(0.0f, 1.0f));
+			WarningSlot->SetPosition(FVector2D(16.0f, -36.0f));
+			WarningSlot->SetSize(FVector2D(AstrosolHud::WarningSize, AstrosolHud::WarningSize));
 		}
-		if (UCanvasPanelSlot* StatsSlot = Root->AddChildToCanvas(StatsSize ? static_cast<UWidget*>(StatsSize) : StatsPanel))
-		{
-			StatsSlot->SetAnchors(FAnchors(0.0f, 1.0f));
-			StatsSlot->SetAlignment(FVector2D(0.0f, 1.0f));
-			StatsSlot->SetPosition(FVector2D(16.0f, -36.0f));
-			StatsSlot->SetAutoSize(true);
-		}
-
-		auto MakeFixed = [&](UWidget* Child, float Width, float Height) -> USizeBox*
-		{
-			USizeBox* Box = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-			if (!Box)
-			{
-				return nullptr;
-			}
-			Box->SetWidthOverride(Width);
-			Box->SetMinDesiredWidth(Width);
-			Box->SetMaxDesiredWidth(Width);
-			if (Height > 0.0f)
-			{
-				Box->SetHeightOverride(Height);
-			}
-			Box->SetContent(Child);
-			return Box;
-		};
-
-		for (int32 Index = 0; Index < 7; ++Index)
-		{
-			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-			UTextBlock* Name = MakeLabel(AstrosolHud::BarNames[Index], AstrosolHud::Text, 11);
-			USizeBox* BarBox = MakeFixed(nullptr, 118.0f, 10.0f);
-			UProgressBar* Bar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
-			UTextBlock* Value = MakeLabel(TEXT("0"), AstrosolHud::Text, 11);
-			UTextBlock* Arrow = MakeLabel(TEXT(""), AstrosolHud::Muted, 11);
-			if (!Row || !Name || !BarBox || !Bar || !Value || !Arrow)
-			{
-				continue;
-			}
-			Bar->SetPercent(1.0f);
-			Bar->SetFillColorAndOpacity(AstrosolHud::BarColors[Index]);
-			BarBox->SetContent(Bar);
-			Value->SetJustification(ETextJustify::Right);
-			USizeBox* NameBox = MakeFixed(Name, 78.0f, 0.0f);
-			USizeBox* ValueBox = MakeFixed(Value, 36.0f, 0.0f);
-			USizeBox* ArrowBox = MakeFixed(Arrow, 16.0f, 0.0f);
-			if (!NameBox || !ValueBox || !ArrowBox)
-			{
-				continue;
-			}
-			if (UHorizontalBoxSlot* NameSlot = Row->AddChildToHorizontalBox(NameBox))
-			{
-				NameSlot->SetPadding(FMargin(0.0f, 0.0f, 8.0f, 0.0f));
-				NameSlot->SetVerticalAlignment(VAlign_Center);
-			}
-			if (UHorizontalBoxSlot* BarSlot = Row->AddChildToHorizontalBox(BarBox))
-			{
-				BarSlot->SetVerticalAlignment(VAlign_Center);
-			}
-			if (UHorizontalBoxSlot* ValueSlot = Row->AddChildToHorizontalBox(ValueBox))
-			{
-				ValueSlot->SetPadding(FMargin(8.0f, 0.0f, 0.0f, 0.0f));
-				ValueSlot->SetVerticalAlignment(VAlign_Center);
-			}
-			if (UHorizontalBoxSlot* ArrowSlot = Row->AddChildToHorizontalBox(ArrowBox))
-			{
-				ArrowSlot->SetPadding(FMargin(4.0f, 0.0f, 0.0f, 0.0f));
-				ArrowSlot->SetVerticalAlignment(VAlign_Center);
-			}
-			if (UVerticalBoxSlot* RowSlot = StatsBox->AddChildToVerticalBox(Row))
-			{
-				RowSlot->SetPadding(FMargin(0.0f, 1.0f));
-			}
-			StatBars.Add(Bar);
-			StatValues.Add(Value);
-			StatArrows.Add(Arrow);
-		}
-
-		auto AddReadout = [&](const FString& Prefix, TObjectPtr<UTextBlock>& OutText, TObjectPtr<UTextBlock>& OutArrow)
-		{
-			UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-			OutText = MakeLabel(Prefix, AstrosolHud::Text, 11);
-			OutArrow = MakeLabel(TEXT(""), AstrosolHud::Muted, 11);
-			USizeBox* TextBox = MakeFixed(OutText, 228.0f, 0.0f);
-			USizeBox* ArrowBox = MakeFixed(OutArrow, 16.0f, 0.0f);
-			if (!Row || !OutText || !OutArrow || !TextBox || !ArrowBox)
-			{
-				return;
-			}
-			Row->AddChildToHorizontalBox(TextBox);
-			if (UHorizontalBoxSlot* ArrowSlot = Row->AddChildToHorizontalBox(ArrowBox))
-			{
-				ArrowSlot->SetPadding(FMargin(4.0f, 0.0f, 0.0f, 0.0f));
-			}
-			if (UVerticalBoxSlot* RowSlot = StatsBox->AddChildToVerticalBox(Row))
-			{
-				RowSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
-			}
-		};
-		AddReadout(TEXT("Exposure  0°C"), ExposureText, ExposureArrow);
-		AddReadout(TEXT("Core  37°C"), CoreText, CoreArrow);
-		AddReadout(TEXT("Alt  0 m"), AltText, AltArrow);
+	}
+	else
+	{
+		WarningIcon = nullptr;
+		AstrosolLogFailure(TEXT("AstrosolHud warnings"), TEXT("UAstrosolHudWidget::BuildHud"), TEXT("Failed to create the warning triangle"));
 	}
 
 	UHorizontalBox* Hotbar = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("Hotbar"));
@@ -510,21 +513,36 @@ void UAstrosolHudWidget::BuildHud()
 		}
 	}
 
-	bBuilt = true;
-}
+	UOverlay* Held = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("HeldStack"));
+	HeldIcon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("HeldIcon"));
+	HeldCount = MakeLabel(TEXT(""), FLinearColor::White, 13);
+	if (Held && HeldIcon && HeldCount)
+	{
+		HeldCount->SetShadowOffset(FVector2D(1.0f, 1.0f));
+		HeldCount->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 1.0f));
+		Held->AddChildToOverlay(HeldIcon);
+		if (UOverlaySlot* CountSlot = Held->AddChildToOverlay(HeldCount))
+		{
+			CountSlot->SetHorizontalAlignment(HAlign_Right);
+			CountSlot->SetVerticalAlignment(VAlign_Bottom);
+		}
+		Held->SetVisibility(ESlateVisibility::Collapsed);
+		if (UCanvasPanelSlot* HeldSlot = Root->AddChildToCanvas(Held))
+		{
+			HeldSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+			HeldSlot->SetZOrder(100);
+		}
+		HeldRoot = Held;
+	}
+	else
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolHud held stack"),
+			TEXT("UAstrosolHudWidget::BuildHud"),
+			TEXT("Failed to create the icon for the stack on the cursor"));
+	}
 
-void UAstrosolHudWidget::SetArrow(UTextBlock* Arrow, float Current, float Previous, float Deadband)
-{
-	if (!Arrow)
-	{
-		return;
-	}
-	if (!bHavePrevious || FMath::Abs(Current - Previous) <= Deadband)
-	{
-		Arrow->SetText(FText::GetEmpty());
-		return;
-	}
-	Arrow->SetText(FText::FromString(Current > Previous ? TEXT("↑") : TEXT("↓")));
+	bBuilt = true;
 }
 
 int32 UAstrosolHudWidget::HotbarIndexAtScreenPosition(const FVector2D& ScreenPosition) const
@@ -546,91 +564,49 @@ int32 UAstrosolHudWidget::HotbarIndexAtScreenPosition(const FVector2D& ScreenPos
 	return INDEX_NONE;
 }
 
-void UAstrosolHudWidget::RefreshHotbarAssignUi()
+void UAstrosolHudWidget::SetHeldStack(EAstrosolItemId Id, int32 Count, float Size, float Opacity)
 {
-	RefreshHud();
-	TArray<UUserWidget*> InventoryWidgets;
-	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(this, InventoryWidgets, UAstrosolInventoryWidget::StaticClass(), false);
-	for (UUserWidget* Widget : InventoryWidgets)
+	if (!HeldRoot || !HeldIcon || !HeldCount)
 	{
-		if (UAstrosolInventoryWidget* InventoryWidget = Cast<UAstrosolInventoryWidget>(Widget))
-		{
-			InventoryWidget->RefreshInventory();
-		}
+		return;
 	}
-}
-
-FReply UAstrosolHudWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
-{
-	AAstrosolCharacter* Character = OwnerCharacter.Get();
-	if (Character && Character->IsInventoryOpen() && InMouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
+	if (Id == EAstrosolItemId::None || Count <= 0)
 	{
-		const int32 Index = HotbarIndexAtScreenPosition(InMouseEvent.GetScreenSpacePosition());
-		if (Index != INDEX_NONE)
-		{
-			if (UAstrosolInventoryComponent* Inventory = Character->GetInventory())
-			{
-				Inventory->ClearHotbarSlot(Index);
-				RefreshHotbarAssignUi();
-				return FReply::Handled();
-			}
-		}
+		HeldRoot->SetVisibility(ESlateVisibility::Collapsed);
+		return;
 	}
-	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
-}
-
-bool UAstrosolHudWidget::NativeOnDragOver(
-	const FGeometry& InGeometry,
-	const FDragDropEvent& InDragDropEvent,
-	UDragDropOperation* InOperation)
-{
-	return Cast<UAstrosolItemDragOp>(InOperation) != nullptr;
-}
-
-bool UAstrosolHudWidget::NativeOnDrop(
-	const FGeometry& InGeometry,
-	const FDragDropEvent& InDragDropEvent,
-	UDragDropOperation* InOperation)
-{
-	UAstrosolItemDragOp* Drag = Cast<UAstrosolItemDragOp>(InOperation);
-	AAstrosolCharacter* Character = OwnerCharacter.Get();
-	if (!Drag || !Character || !Character->IsInventoryOpen())
+	if (UTexture2D* Texture = AstrosolLoadItemIcon(Id))
 	{
-		return false;
+		HeldIcon->SetBrushFromTexture(Texture, false);
+		HeldIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
 	}
-
-	const int32 Index = HotbarIndexAtScreenPosition(InDragDropEvent.GetScreenSpacePosition());
-	if (Index == INDEX_NONE)
-	{
-		return false;
-	}
-
-	UAstrosolInventoryComponent* Inventory = Character->GetInventory();
-	if (!Inventory)
+	else
 	{
 		AstrosolLogFailure(
-			TEXT("AstrosolHud hotbar drop"),
-			TEXT("UAstrosolHudWidget::NativeOnDrop"),
-			TEXT("Hotbar drop had no inventory to assign"));
-		return false;
+			TEXT("AstrosolHud held stack"),
+			TEXT("UAstrosolHudWidget::SetHeldStack"),
+			FString::Printf(TEXT("Missing icon for %s"), AstrosolItems::DisplayName(Id)));
+		HeldIcon->SetVisibility(ESlateVisibility::Hidden);
 	}
-
-	if (Drag->SourceKind == EAstrosolSlotKind::Backpack)
+	HeldCount->SetText(FText::AsNumber(Count));
+	HeldRoot->SetRenderOpacity(Opacity);
+	HeldRoot->SetVisibility(ESlateVisibility::HitTestInvisible);
+	if (UCanvasPanelSlot* HeldSlot = Cast<UCanvasPanelSlot>(HeldRoot->Slot))
 	{
-		Inventory->AssignHotbarFromBackpack(Drag->SourceIndex, Index);
-		RefreshHotbarAssignUi();
-		return true;
+		HeldSlot->SetSize(FVector2D(Size, Size));
 	}
-	if (Drag->ItemId != EAstrosolItemId::None)
-	{
-		Inventory->AssignHotbarItem(Index, Drag->ItemId);
-		RefreshHotbarAssignUi();
-		return true;
-	}
-	return false;
 }
 
-void UAstrosolHudWidget::ApplySunGlare(const FVector2D& SunUV, float Strength, float Aspect)
+void UAstrosolHudWidget::MoveHeldStack(const FVector2D& ScreenPosition)
+{
+	UCanvasPanelSlot* HeldSlot = HeldRoot ? Cast<UCanvasPanelSlot>(HeldRoot->Slot) : nullptr;
+	if (HeldSlot && GetRootWidget())
+	{
+		HeldSlot->SetPosition(FVector2D(GetRootWidget()->GetCachedGeometry().AbsoluteToLocal(ScreenPosition)));
+	}
+}
+
+void UAstrosolHudWidget::ApplySunGlare(const FVector2D& SunUV, float Strength, float Aspect, float Look, float Size, float Peak, float RayLength, float Shade)
 {
 	if (!bBuilt)
 	{
@@ -652,6 +628,11 @@ void UAstrosolHudWidget::ApplySunGlare(const FVector2D& SunUV, float Strength, f
 	SunGlareMaterial->SetVectorParameterValue(TEXT("SunUV"), FLinearColor(SunUV.X, SunUV.Y, 0.0f, 0.0f));
 	SunGlareMaterial->SetScalarParameterValue(TEXT("Strength"), Strength);
 	SunGlareMaterial->SetScalarParameterValue(TEXT("Aspect"), Aspect);
+	SunGlareMaterial->SetScalarParameterValue(TEXT("Look"), Look);
+	SunGlareMaterial->SetScalarParameterValue(TEXT("Size"), Size);
+	SunGlareMaterial->SetScalarParameterValue(TEXT("Peak"), Peak);
+	SunGlareMaterial->SetScalarParameterValue(TEXT("RayLength"), RayLength);
+	SunGlareMaterial->SetScalarParameterValue(TEXT("Shade"), Shade);
 	SunGlareImage->SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
@@ -660,11 +641,182 @@ void UAstrosolHudWidget::HideSunGlare()
 	if (SunGlareMaterial)
 	{
 		SunGlareMaterial->SetScalarParameterValue(TEXT("Strength"), 0.0f);
+		SunGlareMaterial->SetScalarParameterValue(TEXT("Look"), 0.0f);
 	}
 	if (SunGlareImage)
 	{
 		SunGlareImage->SetVisibility(ESlateVisibility::Collapsed);
 	}
+}
+
+void UAstrosolHudWidget::SetBuriedBoulderHint(bool bShow, float Uncovered, float UncoveredNeeded)
+{
+	if (!bBuilt)
+	{
+		BuildHud();
+	}
+	if (!BuriedBoulderText)
+	{
+		return;
+	}
+
+	if (!bShow)
+	{
+		BuriedBoulderText->SetText(FText::GetEmpty());
+		BuriedBoulderText->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+
+	BuriedBoulderText->SetText(FText::FromString(FString::Printf(
+		TEXT("Too buried: %.0f%% uncovered, need %.0f%%"),
+		Uncovered * 100.0f,
+		UncoveredNeeded * 100.0f)));
+	BuriedBoulderText->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+void UAstrosolHudWidget::SetInteractPrompt(const FString& Text)
+{
+	if (!bBuilt)
+	{
+		BuildHud();
+	}
+	if (!InteractPromptText)
+	{
+		return;
+	}
+	InteractPromptText->SetText(FText::FromString(Text));
+	InteractPromptText->SetVisibility(Text.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+	PlaceInteractPrompt();
+}
+
+void UAstrosolHudWidget::SetJumpJetGauge(bool bShow, float Stamina, bool bLockedOut, float Hydrogen)
+{
+	if (!bBuilt)
+	{
+		BuildHud();
+	}
+
+	const float ClampedStamina = FMath::Clamp(Stamina, 0.0f, 1.0f);
+	const float ClampedHydrogen = FMath::Clamp(Hydrogen, 0.0f, 100.0f);
+	const bool bUnchanged = bJumpJetGaugeShown == bShow
+		&& FMath::IsNearlyEqual(JumpJetStamina, ClampedStamina, 0.001f)
+		&& bJumpJetLockedOut == bLockedOut
+		&& FMath::IsNearlyEqual(JumpJetHydrogen, ClampedHydrogen, 0.05f);
+	if (bUnchanged)
+	{
+		PlaceInteractPrompt();
+		return;
+	}
+
+	bJumpJetGaugeShown = bShow;
+	JumpJetStamina = ClampedStamina;
+	bJumpJetLockedOut = bLockedOut;
+	JumpJetHydrogen = ClampedHydrogen;
+	PlaceInteractPrompt();
+	Invalidate(EInvalidateWidgetReason::Paint);
+}
+
+int32 UAstrosolHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
+{
+	const int32 Layer = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, InWidgetStyle, bParentEnabled);
+	if (!bJumpJetGaugeShown || CrosshairIsHidden())
+	{
+		return Layer;
+	}
+
+	const FVector2D Size = AllottedGeometry.GetLocalSize();
+	const FVector2f Center(static_cast<float>(Size.X) * 0.5f, static_cast<float>(Size.Y) * 0.5f);
+	const float Radius = AstrosolHud::JumpJetGaugeRadius;
+	const float Thickness = AstrosolHud::JumpJetGaugeThickness;
+
+	auto MakeArc = [&](float Share, TArray<FVector2f>& OutPoints)
+	{
+		OutPoints.Reset();
+		const float Clamped = FMath::Clamp(Share, 0.0f, 1.0f);
+		if (Clamped <= 0.0f)
+		{
+			return;
+		}
+		const int32 Steps = FMath::Max(1, FMath::CeilToInt(AstrosolHud::JumpJetArcSteps * Clamped));
+		OutPoints.Reserve(Steps + 1);
+		for (int32 Index = 0; Index <= Steps; ++Index)
+		{
+			const float T = Clamped * (static_cast<float>(Index) / static_cast<float>(Steps));
+			const float Angle = PI + T * PI;
+			OutPoints.Add(FVector2f(
+				Center.X + Radius * FMath::Cos(Angle),
+				Center.Y - Radius * FMath::Sin(Angle)));
+		}
+	};
+
+	TArray<FVector2f> Track;
+	MakeArc(1.0f, Track);
+	if (Track.Num() >= 2)
+	{
+		FSlateDrawElement::MakeLines(
+			OutDrawElements,
+			Layer + 1,
+			AllottedGeometry.ToPaintGeometry(),
+			Track,
+			ESlateDrawEffect::None,
+			AstrosolHud::JumpJetTrack,
+			true,
+			Thickness);
+	}
+
+	FLinearColor ArcColor = AstrosolHud::JumpJetWhite;
+	const float OrangeAt = AstrosolGameConfig::GetFloat(TEXT("jet_gauge_orange"), 0.5f);
+	const float RedAt = AstrosolGameConfig::GetFloat(TEXT("jet_gauge_red"), 0.25f);
+	if (JumpJetStamina <= RedAt)
+	{
+		ArcColor = AstrosolHud::JumpJetRed;
+	}
+	else if (JumpJetStamina <= OrangeAt)
+	{
+		ArcColor = AstrosolHud::JumpJetOrange;
+	}
+	if (bJumpJetLockedOut)
+	{
+		ArcColor.A *= 0.4f;
+	}
+
+	TArray<FVector2f> Arc;
+	MakeArc(JumpJetStamina, Arc);
+	if (Arc.Num() >= 2)
+	{
+		FSlateDrawElement::MakeLines(
+			OutDrawElements,
+			Layer + 2,
+			AllottedGeometry.ToPaintGeometry(),
+			Arc,
+			ESlateDrawEffect::None,
+			ArcColor,
+			true,
+			Thickness);
+	}
+
+	const float WarnAt = AstrosolGameConfig::GetFloat(TEXT("hydrogen_warn_percent"), 20.0f);
+	const float CriticalAt = AstrosolGameConfig::GetFloat(TEXT("hydrogen_critical_percent"), 10.0f);
+	if (JumpJetHydrogen <= WarnAt)
+	{
+		FLinearColor MarkColor = JumpJetHydrogen <= CriticalAt ? AstrosolHud::JumpJetRed : AstrosolHud::JumpJetOrange;
+		if (bJumpJetLockedOut)
+		{
+			MarkColor.A *= 0.7f;
+		}
+		const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", 12);
+		const FString Mark(TEXT("!"));
+		FSlateDrawElement::MakeText(
+			OutDrawElements,
+			Layer + 3,
+			AllottedGeometry.ToPaintGeometry(FVector2f(12.0f, 14.0f), FSlateLayoutTransform(FVector2f(Center.X - 4.0f, Center.Y + AstrosolHud::JumpJetMarkY))),
+			Mark,
+			Font,
+			ESlateDrawEffect::None,
+			MarkColor);
+	}
+
+	return Layer + 3;
 }
 
 void UAstrosolHudWidget::RefreshHud()
@@ -684,6 +836,11 @@ void UAstrosolHudWidget::RefreshHud()
 	{
 		const bool bHideCrosshair = Character->IsInventoryOpen() || Character->IsCheatMenuOpen();
 		CrosshairRoot->SetVisibility(bHideCrosshair ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+		if (bHideCrosshair)
+		{
+			SetBuriedBoulderHint(false, 0.0f, 0.0f);
+		}
+		PlaceInteractPrompt();
 	}
 
 	const UAstrosolSurvivalComponent* Stats = Character->GetSurvival();
@@ -704,66 +861,18 @@ void UAstrosolHudWidget::RefreshHud()
 		{
 			FpsText->SetText(FText::FromString(FString::Printf(TEXT("%.1f"), 1.0f / Delta)));
 		}
-		for (TActorIterator<AAstrosolSkyRig> It(World); It; ++It)
-		{
-			if (ClockText)
-			{
-				ClockText->SetText(FText::FromString(It->GetClockText()));
-			}
-			break;
-		}
 	}
 
-	const float Values[7] = {
-		Stats->GetHealth(),
-		Stats->GetHunger(),
-		Stats->GetThirst(),
-		Stats->GetOxygen(),
-		Stats->GetSuitEnergy(),
-		Stats->GetRadsPerSecond(),
-		Stats->GetRadiationDose()
-	};
-	const float Maxima[7] = { 100.0f, 100.0f, 100.0f, 100.0f, 100.0f, AstrosolHud::RadsBarMax, 100.0f };
-
-	for (int32 Index = 0; Index < 7; ++Index)
+	if (WarningIcon)
 	{
-		if (StatBars.IsValidIndex(Index) && StatBars[Index])
+		const EAstrosolAlert Alert = Limits.Overall(FAstrosolVitals::Read(*Stats));
+		if (Alert != ShownAlert)
 		{
-			StatBars[Index]->SetPercent(FMath::Clamp(Values[Index] / Maxima[Index], 0.0f, 1.0f));
+			ShownAlert = Alert;
+			WarningIcon->SetColorAndOpacity(Alert == EAstrosolAlert::Harm ? AstrosolHud::Harm : AstrosolHud::Caution);
+			WarningIcon->SetVisibility(Alert == EAstrosolAlert::None ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 		}
-		if (StatValues.IsValidIndex(Index) && StatValues[Index])
-		{
-			const FString Text = Index == 5
-				? FString::Printf(TEXT("%.1f"), Values[Index])
-				: FString::Printf(TEXT("%.0f"), Values[Index]);
-			StatValues[Index]->SetText(FText::FromString(Text));
-		}
-		if (StatArrows.IsValidIndex(Index))
-		{
-			SetArrow(StatArrows[Index], Values[Index], PreviousStats[Index], Index == 5 ? 0.05f : 0.02f);
-		}
-		PreviousStats[Index] = Values[Index];
 	}
-
-	if (ExposureText)
-	{
-		ExposureText->SetText(FText::FromString(FString::Printf(TEXT("Exposure  %.0f°C"), Stats->GetExposureTempC())));
-	}
-	if (CoreText)
-	{
-		CoreText->SetText(FText::FromString(FString::Printf(TEXT("Core  %.0f°C"), Stats->GetCoreTempC())));
-	}
-	if (AltText)
-	{
-		AltText->SetText(FText::FromString(FString::Printf(TEXT("Alt  %.0f m"), Stats->GetElevationMeters())));
-	}
-	SetArrow(ExposureArrow, Stats->GetExposureTempC(), PreviousStats[7], 0.01f);
-	SetArrow(CoreArrow, Stats->GetCoreTempC(), PreviousStats[8], 0.01f);
-	SetArrow(AltArrow, Stats->GetElevationMeters(), PreviousStats[9], 0.05f);
-	PreviousStats[7] = Stats->GetExposureTempC();
-	PreviousStats[8] = Stats->GetCoreTempC();
-	PreviousStats[9] = Stats->GetElevationMeters();
-	bHavePrevious = true;
 
 	const TArray<EAstrosolItemId>& Hotbar = Inventory->GetHotbar();
 	for (int32 Index = 0; Index < HotbarBorders.Num(); ++Index)

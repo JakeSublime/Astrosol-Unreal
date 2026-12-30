@@ -4,12 +4,16 @@
 #include "GameFramework/Actor.h"
 #include "AstrosolSkyRig.generated.h"
 
+class UAstrosolDustComponent;
+class UAstrosolTerrainGlowComponent;
+class UAstrosolTerrainShadowComponent;
 class UDirectionalLightComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UPostProcessComponent;
 class UStaticMeshComponent;
 class UTexture2D;
+struct FCollisionQueryParams;
 
 /**
  * Starfield sphere, art sun disc and corona, and the gas giant.
@@ -29,10 +33,15 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	FVector GetSunDirection() const { return SunDirection; }
+	/** Direction toward the sun when play starts, read from config. Game thread. */
+	static FVector GetStartSunDirection();
 	FVector GetGiantDirection() const { return GiantDirection; }
 	float GetSunLampFraction() const { return SunLampFraction; }
 	float GetGiantLampFraction() const { return GiantLampFraction; }
+	float GetSunVisibleFraction() const { return SunVisibleFraction; }
+	float GetSunCoverFactor() const { return SunCoverFactor; }
 	FString GetClockText() const;
+	UAstrosolTerrainShadowComponent* GetTerrainShadow() const { return TerrainShadow; }
 
 protected:
 	UPROPERTY(VisibleAnywhere, Category = "Astrosol")
@@ -59,6 +68,15 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Astrosol")
 	TObjectPtr<UPostProcessComponent> Exposure;
 
+	UPROPERTY()
+	TObjectPtr<UAstrosolTerrainShadowComponent> TerrainShadow;
+
+	UPROPERTY()
+	TObjectPtr<UAstrosolDustComponent> Dust;
+
+	UPROPERTY()
+	TObjectPtr<UAstrosolTerrainGlowComponent> TerrainGlow;
+
 	UPROPERTY(EditAnywhere, Category = "Astrosol")
 	float DayLengthSeconds = 600.0f;
 
@@ -67,11 +85,27 @@ private:
 	FVector GiantDirection = FVector::ForwardVector;
 	float ElapsedSeconds = 0.0f;
 	float GiantElapsedSeconds = 0.0f;
+	float SunStartAngle = 0.0f;
+	float GiantStartAngle = 0.0f;
 	float SunLookAmount = 0.0f;
+	float SunGrowAmount = 0.0f;
+	float SunVisAmount = 0.0f;
 	float SunVisibleFraction = 0.0f;
 	float SunLampFraction = 0.0f;
 	float GiantLampFraction = 0.0f;
 	float SunCoverFactor = 1.0f;
+	float SunshadeAmount = 0.0f;
+	float SunGlarePeak = 1.0f;
+	float SunGlareRayLength = 1.0f;
+	float SunGlareExposureStops = 2.0f;
+	float SunGlareShadeFactor = 0.2f;
+	float SunGlareFadeOutside = 0.05f;
+	float SunGlareFadeDistance = 0.15f;
+	float SunGlareMinSize = 0.15f;
+	float SunGlareSkyDim = 0.25f;
+	float StarfieldBaseBrightness = 1.0f;
+	float LastStarfieldBrightness = 1.0f;
+	bool bStarfieldBrightnessWritten = false;
 	bool bLoggedMissingGiantMesh = false;
 	bool bLoggedMissingGiantMaterial = false;
 	bool bLoggedMissingGiantRingsMaterial = false;
@@ -81,13 +115,30 @@ private:
 	bool bLoggedMissingGlowMesh = false;
 	bool bLoggedMissingGlowMaterial = false;
 	bool bLoggedMissingGiantBrightness = false;
+	bool bLoggedMissingSunSurfaceBrightness = false;
+	bool bLoggedMissingStarfieldInstance = false;
+	bool bLoggedMissingStarfieldBrightness = false;
 	bool bLoggedSunTrace = false;
+	bool bLoggedMissingTerrainShadow = false;
+	bool bLoggedMissingDust = false;
+	bool bLoggedMissingTerrainGlow = false;
+	bool bLoggedMissingSunLight = false;
+	bool bLoggedMissingShadeSuit = false;
+	mutable bool bLoggedSunRimWorld = false;
+	mutable bool bLoggedSunRimDirection = false;
+	mutable bool bLoggedSunRimAxes = false;
 
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> GiantMaterialInstance;
 
 	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SunSurfaceMaterialInstance;
+
+	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> SunGlowMaterialInstance;
+
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> StarfieldMaterialInstance;
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> SunGlowTexture;
@@ -98,13 +149,24 @@ private:
 	void UpdateSky(float DeltaSeconds);
 	void UpdateSunLook(float DeltaSeconds);
 	void DriveSunGlare();
+	void DriveStarfieldBrightness(float BumpStops, float DimAmount);
 	float SunDiscVisibleFraction() const;
+	float SunDiscHorizonAreaFraction() const;
+	bool ProjectSunScreen(FVector2D& OutScreen, int32& OutSizeX, int32& OutSizeY, float& OutInward) const;
+	float SunGlareFade(float Inward) const;
+	float SunGlareGrow(float Inward) const;
+	bool SunInsideOutsideMargin() const;
+	float CurrentSunshadeMultiplier(float DeltaSeconds);
+	FVector ClampLightAim(const FVector& TowardLight) const;
+	bool SunRayVisible(const FVector& Camera, const FVector& Target, const FCollisionQueryParams& Params) const;
 	void DriveSunLight();
 	void DriveGiantLight();
 	void HideAtmosphere();
 	FVector CameraLocation() const;
 	FVector CameraForward() const;
+	void ReadStartAngles();
 	float CurrentSunAngle() const;
+	void GiantOrbitAxes(FVector& OutU, FVector& OutV) const;
 	FVector CurrentSunDirection() const;
 	FVector CurrentGiantDirection() const;
 	float CurrentSunCoverFactor() const;

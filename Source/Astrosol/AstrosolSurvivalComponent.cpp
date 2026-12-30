@@ -5,6 +5,7 @@
 #include "AstrosolGameConfig.h"
 #include "AstrosolDevFlags.h"
 #include "AstrosolFlashlightComponent.h"
+#include "AstrosolShelter.h"
 #include "AstrosolSkyRig.h"
 #include "AstrosolSoundBoard.h"
 #include "AstrosolSuitComponent.h"
@@ -18,27 +19,30 @@ namespace AstrosolSurvival
 	constexpr float DevTempMinC = -50.0f;
 	constexpr float DevTempMaxC = 80.0f;
 
-	float HungerDrain() { return AstrosolGameConfig::GetFloat(TEXT("hunger_drain"), 0.15f); }
-	float ThirstDrain() { return AstrosolGameConfig::GetFloat(TEXT("thirst_drain"), 0.22f); }
-	float OxygenDrain() { return AstrosolGameConfig::GetFloat(TEXT("oxygen_drain"), 0.35f); }
-	float IntegrityLossRate() { return AstrosolGameConfig::GetFloat(TEXT("suit_integrity_loss_rate"), 0.02f); }
-	float FlashlightDrain() { return AstrosolGameConfig::GetFloat(TEXT("helmet_energy_drain"), 0.02f); }
+	float HungerDrain() { return AstrosolGameConfig::GetFloat(TEXT("hunger_drain"), 0.075f); }
+	float ThirstDrain() { return AstrosolGameConfig::GetFloat(TEXT("thirst_drain"), 0.11f); }
+	float OxygenDrain() { return AstrosolGameConfig::GetFloat(TEXT("oxygen_drain"), 0.175f); }
+	float IntegrityLossRate() { return AstrosolGameConfig::GetFloat(TEXT("suit_integrity_loss_rate"), 0.01f); }
+	float FlashlightDrain() { return AstrosolGameConfig::GetFloat(TEXT("helmet_energy_drain"), 0.01f); }
+	float SprintDrainMultiplier() { return AstrosolGameConfig::GetFloat(TEXT("sprint_drain_multiplier"), 1.5f); }
 	float FallSpeedThresholdCms() { return AstrosolGameConfig::GetFloat(TEXT("fall_speed_threshold"), 9.0f) * 100.0f; }
 	float FallDamagePerMeter() { return AstrosolGameConfig::GetFloat(TEXT("fall_damage_scale"), 4.0f); }
 	float SuitIntegrityDamageFraction() { return AstrosolGameConfig::GetFloat(TEXT("suit_integrity_damage_fraction"), 0.05f); }
 	float SunRads() { return AstrosolGameConfig::GetFloat(TEXT("sun_rads"), 7.0f); }
 	float GiantRads() { return AstrosolGameConfig::GetFloat(TEXT("giant_rads"), 2.3f); }
 	float GiantWarmthC() { return AstrosolGameConfig::GetFloat(TEXT("giant_warmth"), 12.0f); }
-	float DoseGain() { return AstrosolGameConfig::GetFloat(TEXT("dose_gain_per_rad"), 0.10f); }
-	float DoseRecover() { return AstrosolGameConfig::GetFloat(TEXT("dose_recover_per_sec"), 0.20f); }
+	float DoseGain() { return AstrosolGameConfig::GetFloat(TEXT("dose_gain_per_rad"), 0.05f); }
+	float DoseRecover() { return AstrosolGameConfig::GetFloat(TEXT("dose_recover_per_sec"), 0.10f); }
 	float DoseLightAt() { return AstrosolGameConfig::GetFloat(TEXT("dose_light_at"), 50.0f); }
 	float DoseHeavyAt() { return AstrosolGameConfig::GetFloat(TEXT("dose_heavy_at"), 80.0f); }
 	float DoseLightDps() { return AstrosolGameConfig::GetFloat(TEXT("dose_light_dps"), 1.5f); }
 	float DoseHeavyDps() { return AstrosolGameConfig::GetFloat(TEXT("dose_heavy_dps"), 8.0f); }
 	float DayExposureC() { return AstrosolGameConfig::GetFloat(TEXT("sunlit_c"), 170.0f); }
 	float NightExposureC() { return AstrosolGameConfig::GetFloat(TEXT("night_c"), -160.0f); }
-	float CoreFollowRate() { return AstrosolGameConfig::GetFloat(TEXT("core_follow_rate"), 0.0002f); }
+	float CoreFollowRate() { return AstrosolGameConfig::GetFloat(TEXT("core_follow_rate"), 0.0000667f); }
 	float CoreRecoverMultiplier() { return AstrosolGameConfig::GetFloat(TEXT("core_recover_multiplier"), 10.0f); }
+	float ClimateRecoverRate() { return AstrosolGameConfig::GetFloat(TEXT("climate_recover_rate"), 0.1f); }
+	float ClimateEnergyPer100C() { return AstrosolGameConfig::GetFloat(TEXT("climate_energy_per_100c"), 0.05f); }
 	float CoreNeutralC() { return AstrosolGameConfig::GetFloat(TEXT("core_neutral"), 37.0f); }
 	float CoreSafeMinC() { return AstrosolGameConfig::GetFloat(TEXT("core_safe_min"), 33.0f); }
 	float CoreSafeMaxC() { return AstrosolGameConfig::GetFloat(TEXT("core_safe_max"), 41.0f); }
@@ -58,7 +62,14 @@ UAstrosolSurvivalComponent::UAstrosolSurvivalComponent()
 void UAstrosolSurvivalComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	Shelter = MakeUnique<FAstrosolShelter>();
+	Shelter->Start(GetWorld(), GetOwner());
 	UpdateEnvironment();
+
+	if (AstrosolGameConfig::GetInt(TEXT("climate_starts_on"), 0) != 0)
+	{
+		SetClimateControl(true);
+	}
 
 	if (UWorld* World = GetWorld())
 	{
@@ -83,6 +94,11 @@ void UAstrosolSurvivalComponent::EndPlay(const EEndPlayReason::Type EndPlayReaso
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(SurvivalTimer);
+	}
+	if (Shelter)
+	{
+		Shelter->Stop();
+		Shelter.Reset();
 	}
 	Super::EndPlay(EndPlayReason);
 }
@@ -176,6 +192,69 @@ void UAstrosolSurvivalComponent::RestoreSuitIntegrity(float Amount)
 	SuitIntegrity = FMath::Clamp(SuitIntegrity + Amount, 0.0f, 100.0f);
 }
 
+void UAstrosolSurvivalComponent::RestoreHydrogen(float Amount)
+{
+	Hydrogen = FMath::Clamp(Hydrogen + Amount, 0.0f, 100.0f);
+}
+
+void UAstrosolSurvivalComponent::SetHydrogenCapacitySeconds(float Seconds)
+{
+	if (!FMath::IsFinite(Seconds) || Seconds <= 0.0f)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSurvival hydrogen capacity"),
+			TEXT("UAstrosolSurvivalComponent::SetHydrogenCapacitySeconds"),
+			FString::Printf(TEXT("Hydrogen tank capacity %.3f s is not usable"), Seconds));
+		return;
+	}
+	HydrogenCapacitySeconds = Seconds;
+}
+
+float UAstrosolSurvivalComponent::DrawHydrogenSeconds(float Seconds)
+{
+	if (Seconds <= 0.0f)
+	{
+		return 0.0f;
+	}
+	// Paused hydrogen still reports the requested burn and does not empty the tank.
+	if (AstrosolDevFlags::StatIsPaused(EAstrosolDevStat::Hydrogen))
+	{
+		return Seconds;
+	}
+	if (HydrogenCapacitySeconds <= 0.0f)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSurvival hydrogen draw"),
+			TEXT("UAstrosolSurvivalComponent::DrawHydrogenSeconds"),
+			TEXT("Hydrogen tank capacity is 0, so no burn seconds can be drawn"));
+		return 0.0f;
+	}
+
+	const float AvailableSeconds = Hydrogen * 0.01f * HydrogenCapacitySeconds;
+	const float Drawn = FMath::Min(Seconds, AvailableSeconds);
+	Hydrogen = FMath::Clamp(Hydrogen - (Drawn / HydrogenCapacitySeconds) * 100.0f, 0.0f, 100.0f);
+	return Drawn;
+}
+
+void UAstrosolSurvivalComponent::SetClimateControl(bool bOn)
+{
+	if (!bOn)
+	{
+		bClimateControl = false;
+		return;
+	}
+	if (SuitEnergy <= 0.0f && !AstrosolDevFlags::StatIsPaused(EAstrosolDevStat::SuitEnergy))
+	{
+		return;
+	}
+	bClimateControl = true;
+}
+
+float UAstrosolSurvivalComponent::GetClimateEnergyPerSecond() const
+{
+	return AstrosolSurvival::ClimateEnergyPer100C() * FMath::Abs(ExposureTempC - CoreTempC) / 100.0f;
+}
+
 float UAstrosolSurvivalComponent::GetDevStat(EAstrosolDevStat Stat) const
 {
 	switch (Stat)
@@ -186,6 +265,7 @@ float UAstrosolSurvivalComponent::GetDevStat(EAstrosolDevStat Stat) const
 	case EAstrosolDevStat::Oxygen: return Oxygen;
 	case EAstrosolDevStat::SuitEnergy: return SuitEnergy;
 	case EAstrosolDevStat::SuitIntegrity: return SuitIntegrity;
+	case EAstrosolDevStat::Hydrogen: return Hydrogen;
 	case EAstrosolDevStat::Temperature: return CoreTempC;
 	case EAstrosolDevStat::Radiation: return RadiationDose;
 	default: return 0.0f;
@@ -213,6 +293,9 @@ void UAstrosolSurvivalComponent::DevSetStat(EAstrosolDevStat Stat, float Value)
 		break;
 	case EAstrosolDevStat::SuitIntegrity:
 		SuitIntegrity = FMath::Clamp(Value, 0.0f, 100.0f);
+		break;
+	case EAstrosolDevStat::Hydrogen:
+		Hydrogen = FMath::Clamp(Value, 0.0f, 100.0f);
 		break;
 	case EAstrosolDevStat::Temperature:
 		CoreTempC = FMath::Clamp(Value, AstrosolSurvival::DevTempMinC, AstrosolSurvival::DevTempMaxC);
@@ -245,6 +328,7 @@ void UAstrosolSurvivalComponent::DevRefillStat(EAstrosolDevStat Stat)
 	case EAstrosolDevStat::Oxygen:
 	case EAstrosolDevStat::SuitEnergy:
 	case EAstrosolDevStat::SuitIntegrity:
+	case EAstrosolDevStat::Hydrogen:
 		DevSetStat(Stat, 100.0f);
 		break;
 	default:
@@ -295,23 +379,43 @@ float UAstrosolSurvivalComponent::TierDamage(bool bSafe, bool bLight, float Ligh
 	return bLight ? LightDps : HeavyDps;
 }
 
+void UAstrosolSurvivalComponent::SetPodLifeSupport(bool bOn, float CabinTempC)
+{
+	bPodLifeSupport = bOn;
+	PodCabinTempC = CabinTempC;
+	UpdateEnvironment();
+}
+
 void UAstrosolSurvivalComponent::StepSurvival()
 {
 	const float Dt = AstrosolSurvival::StepSeconds;
 	UpdateEnvironment();
+	if (bPodLifeSupport)
+	{
+		return;
+	}
+
+	float DrainMul = 1.0f;
+	if (const AAstrosolCharacter* SprintCharacter = Cast<AAstrosolCharacter>(GetOwner()))
+	{
+		if (SprintCharacter->IsSprinting())
+		{
+			DrainMul = FMath::Max(AstrosolSurvival::SprintDrainMultiplier(), 1.0f);
+		}
+	}
 
 	if (!AstrosolDevFlags::StatIsPaused(EAstrosolDevStat::Hunger))
 	{
-		Hunger = FMath::Max(0.0f, Hunger - AstrosolSurvival::HungerDrain() * Dt);
+		Hunger = FMath::Max(0.0f, Hunger - AstrosolSurvival::HungerDrain() * DrainMul * Dt);
 	}
 	if (!AstrosolDevFlags::StatIsPaused(EAstrosolDevStat::Thirst))
 	{
-		Thirst = FMath::Max(0.0f, Thirst - AstrosolSurvival::ThirstDrain() * Dt);
+		Thirst = FMath::Max(0.0f, Thirst - AstrosolSurvival::ThirstDrain() * DrainMul * Dt);
 	}
 
 	if (!AstrosolDevFlags::StatIsPaused(EAstrosolDevStat::Oxygen))
 	{
-		float OxygenRate = AstrosolSurvival::OxygenDrain();
+		float OxygenRate = AstrosolSurvival::OxygenDrain() * DrainMul;
 		if (SuitIntegrity < AstrosolSurvival::IntegrityLeakBelow)
 		{
 			OxygenRate *= 2.0f;
@@ -362,7 +466,30 @@ void UAstrosolSurvivalComponent::StepSurvival()
 		SuitIntegrity = FMath::Max(0.0f, SuitIntegrity - AstrosolSurvival::IntegrityLossRate() * Dt);
 	}
 
-	if (!AstrosolDevFlags::StatIsPaused(EAstrosolDevStat::Temperature))
+	if (bClimateControl)
+	{
+		const float ClimateCost = GetClimateEnergyPerSecond() * Dt;
+		if (!ConsumeSuitEnergy(ClimateCost)
+			|| (SuitEnergy <= 0.0f && !AstrosolDevFlags::StatIsPaused(EAstrosolDevStat::SuitEnergy)))
+		{
+			bClimateControl = false;
+		}
+		else if (!AstrosolDevFlags::StatIsPaused(EAstrosolDevStat::Temperature))
+		{
+			const float Neutral = AstrosolSurvival::CoreNeutralC();
+			const float StepC = AstrosolSurvival::ClimateRecoverRate() * Dt;
+			if (CoreTempC < Neutral)
+			{
+				CoreTempC = FMath::Min(Neutral, CoreTempC + StepC);
+			}
+			else if (CoreTempC > Neutral)
+			{
+				CoreTempC = FMath::Max(Neutral, CoreTempC - StepC);
+			}
+		}
+	}
+
+	if (!bClimateControl && !AstrosolDevFlags::StatIsPaused(EAstrosolDevStat::Temperature))
 	{
 		const float Gap = ExposureTempC - CoreTempC;
 		float Follow = AstrosolSurvival::CoreFollowRate();
@@ -426,11 +553,32 @@ void UAstrosolSurvivalComponent::UpdateEnvironment()
 		ElevationMeters = Owner->GetActorLocation().Z / 100.0f;
 	}
 
+	if (bPodLifeSupport)
+	{
+		if (Shelter)
+		{
+			Shelter->UpdateFromSurvivalTimer();
+		}
+		ExposureTempC = PodCabinTempC;
+		CoreTempC = AstrosolSurvival::CoreNeutralC();
+		RadsPerSecond = 0.0f;
+		return;
+	}
+
+	if (Shelter)
+	{
+		Shelter->UpdateFromSurvivalTimer();
+	}
+
 	const float SunFactor = SunElevationFactor();
 	const float GiantFactor = GiantLampFactor();
-	ExposureTempC = FMath::Lerp(AstrosolSurvival::NightExposureC(), AstrosolSurvival::DayExposureC(), SunFactor)
-		+ AstrosolSurvival::GiantWarmthC() * GiantFactor;
-	RadsPerSecond = AstrosolSurvival::SunRads() * SunFactor + AstrosolSurvival::GiantRads() * GiantFactor;
+	const FAstrosolShelterSample Sample = Shelter ? Shelter->GetSample() : FAstrosolShelterSample();
+	const float SunGain = FMath::Clamp(Sample.SunVisibility, 0.0f, 1.0f) * SunFactor;
+	const float GiantGain = FMath::Clamp(Sample.GiantVisibility, 0.0f, 1.0f) * GiantFactor;
+	const float SurfaceC = FMath::Lerp(AstrosolSurvival::NightExposureC(), AstrosolSurvival::DayExposureC(), SunGain)
+		+ AstrosolSurvival::GiantWarmthC() * GiantGain;
+	ExposureTempC = FMath::Lerp(SurfaceC, Sample.UndergroundC, FMath::Clamp(Sample.Shelter, 0.0f, 1.0f));
+	RadsPerSecond = AstrosolSurvival::SunRads() * SunGain + AstrosolSurvival::GiantRads() * GiantGain;
 }
 
 float UAstrosolSurvivalComponent::SunElevationFactor() const

@@ -6,5 +6,9 @@
   "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_Suit.T_Icon_Suit",
   "slot": "suit",
   "suit_thermal_insulation": 0,
-  "suit_radiation_resistance": 0
+  "suit_radiation_resistance": 0,
+  "jet_burn_seconds": 2,
+  "jet_thrust": 9,
+  "jet_max_climb_speed": 4,
+  "hydrogen_tank_seconds": 60
 }

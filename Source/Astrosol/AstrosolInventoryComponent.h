@@ -5,7 +5,23 @@
 #include "AstrosolItemTypes.h"
 #include "AstrosolInventoryComponent.generated.h"
 
+class UAstrosolContainerComponent;
 class UAstrosolSurvivalComponent;
+
+/** Where a stack on the inventory screen sits. */
+enum class EAstrosolStackSide : uint8
+{
+	Backpack,
+	Container,
+	Converter
+};
+
+enum class EAstrosolStackResult : uint8
+{
+	Done,
+	Nothing,
+	Full
+};
 
 /**
  * Backpack, hotbar shortcuts, equipment, and the suit craft queue.
@@ -52,7 +68,39 @@ public:
 	EAstrosolItemId GetSelectedHotbarItem() const;
 	bool CanUseBackpackItem(int32 BackpackIndex) const;
 
+	/** Moves the starting supplies out of the backpack. Anything that does not fit stays. */
+	void StowStartingSupplies(UAstrosolContainerComponent* Container);
+
+	// The stack held on the cursor while the inventory screen is open.
+	void OpenContainer(UAstrosolContainerComponent* Container);
+	/** Returns the held stack and lets go of the open container. */
+	void CloseContainer();
+	UAstrosolContainerComponent* GetOpenContainer() const;
+	FAstrosolItemStack GetStack(EAstrosolStackSide Side, int32 Index) const;
+	const FAstrosolItemStack& GetHeld() const { return Held; }
+	bool IsHolding() const { return !Held.IsEmpty(); }
+	bool PickUp(EAstrosolStackSide Side, int32 Index, int32 Count);
+	EAstrosolStackResult PlaceHeld(EAstrosolStackSide Side, int32 Index, int32 Count, bool bAllowSwap);
+	void ReturnHeld();
+	EAstrosolStackResult QuickMove(EAstrosolStackSide From, int32 Index);
+	/** Returns how many stacks did not fit. */
+	int32 MoveAllStacks(EAstrosolStackSide From);
+	bool AssignHeldToHotbar(int32 HotbarIndex, bool bReturn);
+	bool CanUseStack(EAstrosolStackSide Side, int32 Index) const;
+	bool UseStack(EAstrosolStackSide Side, int32 Index);
+
 private:
+	UPROPERTY()
+	FAstrosolItemStack Held;
+
+	TWeakObjectPtr<UAstrosolContainerComponent> OpenedContainer;
+	EAstrosolStackSide HeldSide = EAstrosolStackSide::Backpack;
+	int32 HeldIndex = INDEX_NONE;
+	TArray<FAstrosolItemStack> StartingSupplies;
+
+	TArray<FAstrosolItemStack>* SlotsFor(EAstrosolStackSide Side);
+	void TidyHotbar();
+
 	UPROPERTY()
 	TArray<FAstrosolItemStack> Backpack;
 

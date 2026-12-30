@@ -29,9 +29,37 @@ struct FSoundQualityInfo
 
 namespace AstrosolSound
 {
+	struct FPodSound
+	{
+		const TCHAR* File;
+		const TCHAR* VolumeKey;
+		bool bLoop;
+	};
+
+	// Same order as EAstrosolPodSound.
+	const FPodSound PodSounds[] = {
+		{ TEXT("pod-alarm.ogg"), TEXT("pod_alarm_volume"), true },
+		{ TEXT("pod-rattle.ogg"), TEXT("pod_rattle_volume"), true },
+		{ TEXT("pod-thrusters.ogg"), TEXT("pod_thrusters_volume"), true },
+		{ TEXT("pod-touchdown.ogg"), TEXT("pod_touchdown_volume"), false },
+		{ TEXT("pod-hatch-blast.ogg"), TEXT("pod_hatch_blast_volume"), false },
+	};
+	static_assert(UE_ARRAY_COUNT(PodSounds) == static_cast<int32>(EAstrosolPodSound::Count), "Each pod sound needs a file");
+
+	float PodSoundVolume(int32 Index)
+	{
+		const float Master = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("pod_volume"), UAstrosolSoundBoard::PodVolume), 0.0f, 4.0f);
+		return Master * FMath::Clamp(AstrosolGameConfig::GetFloat(PodSounds[Index].VolumeKey, 1.0f), 0.0f, 4.0f);
+	}
+
 	float BedVolume()
 	{
 		return AstrosolGameConfig::GetFloat(TEXT("bed_volume"), UAstrosolSoundBoard::BedOpenVolume);
+	}
+
+	float BreathLoopVolume()
+	{
+		return FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("breath_volume"), UAstrosolSoundBoard::BreathVolume), 0.0f, 4.0f);
 	}
 
 	float CueVolume()
@@ -50,6 +78,7 @@ void UAstrosolSoundBoard::OnWorldBeginPlay(UWorld& InWorld)
 	Super::OnWorldBeginPlay(InWorld);
 	EnsureLoaded();
 	StartBed();
+	StartBreath();
 }
 
 void UAstrosolSoundBoard::Deinitialize()
@@ -67,9 +96,11 @@ void UAstrosolSoundBoard::Deinitialize()
 		}
 	};
 	StopPlayer(BedPlayer);
+	StopPlayer(BreathPlayer);
 	StopPlayer(ConverterLoopPlayer);
 	StopPlayer(ConverterBlipPlayer);
 	StopPlayer(GasLeakPlayer);
+	StopAllPodSounds();
 	for (UAudioComponent* Voice : CueVoices)
 	{
 		StopPlayer(Voice);
@@ -238,6 +269,116 @@ void UAstrosolSoundBoard::StartBed()
 	}
 }
 
+void UAstrosolSoundBoard::StartBreath()
+{
+	EnsureLoaded();
+	if (!BreathPlayer || !BreathWave)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard breath"),
+			TEXT("UAstrosolSoundBoard::StartBreath"),
+			TEXT("Breath player or breath-calm.ogg wave is missing"));
+		return;
+	}
+	const float Volume = AstrosolSound::BreathLoopVolume();
+	if (Volume <= 0.0f)
+	{
+		return;
+	}
+	BreathPlayer->SetVolumeMultiplier(Volume);
+	if (!BreathPlayer->IsPlaying())
+	{
+		BreathWave->RestartPlayback();
+		BreathPlayer->Play();
+	}
+}
+
+void UAstrosolSoundBoard::LoadPodSounds()
+{
+	EnsureLoaded();
+	if (PodWaves.Num() > 0)
+	{
+		return;
+	}
+	for (int32 Index = 0; Index < static_cast<int32>(EAstrosolPodSound::Count); ++Index)
+	{
+		const AstrosolSound::FPodSound& Info = AstrosolSound::PodSounds[Index];
+		UAstrosolPcmWave* Wave = LoadOgg(Info.File, Info.bLoop);
+		if (Wave && Index == static_cast<int32>(EAstrosolPodSound::Alarm))
+		{
+			Wave->AddLoopGap(FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("pod_alarm_gap"), 1.0f), 0.0f, 20.0f));
+		}
+		PodWaves.Add(Wave);
+		PodPlayers.Add(Wave ? MakePlayer(Wave, FMath::Max(AstrosolSound::PodSoundVolume(Index), 0.001f), false) : nullptr);
+	}
+}
+
+void UAstrosolSoundBoard::StartPodSound(EAstrosolPodSound Sound, float FadeInSeconds)
+{
+	LoadPodSounds();
+	const int32 Index = static_cast<int32>(Sound);
+	UAudioComponent* Player = PodPlayers.IsValidIndex(Index) ? PodPlayers[Index].Get() : nullptr;
+	UAstrosolPcmWave* Wave = PodWaves.IsValidIndex(Index) ? PodWaves[Index].Get() : nullptr;
+	if (!Player || !Wave)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard pod sound"),
+			TEXT("UAstrosolSoundBoard::StartPodSound"),
+			FString::Printf(TEXT("Drop pod sound %d has no player or wave"), Index));
+		return;
+	}
+	const float Volume = AstrosolSound::PodSoundVolume(Index);
+	if (Volume <= 0.0f)
+	{
+		return;
+	}
+	Player->Stop();
+	Wave->RestartPlayback();
+	Player->SetVolumeMultiplier(Volume);
+	Player->FadeIn(FMath::Max(FadeInSeconds, 0.0f));
+	PodPlaying |= 1u << Index;
+}
+
+void UAstrosolSoundBoard::StopPodSound(EAstrosolPodSound Sound, float FadeOutSeconds)
+{
+	const int32 Index = static_cast<int32>(Sound);
+	if ((PodPlaying & (1u << Index)) == 0 || !PodPlayers.IsValidIndex(Index))
+	{
+		return;
+	}
+	PodPlaying &= ~(1u << Index);
+	if (UAudioComponent* Player = PodPlayers[Index])
+	{
+		Player->FadeOut(FMath::Max(FadeOutSeconds, 0.0f), 0.0f);
+	}
+}
+
+void UAstrosolSoundBoard::EasePodSound(EAstrosolPodSound Sound, float Share, float Seconds)
+{
+	const int32 Index = static_cast<int32>(Sound);
+	if ((PodPlaying & (1u << Index)) == 0 || !PodPlayers.IsValidIndex(Index))
+	{
+		return;
+	}
+	if (UAudioComponent* Player = PodPlayers[Index])
+	{
+		// Zero would end the sound, and the stop cue still needs it.
+		Player->AdjustVolume(FMath::Max(Seconds, 0.0f), FMath::Clamp(Share, 0.01f, 1.0f));
+	}
+}
+
+void UAstrosolSoundBoard::StopAllPodSounds()
+{
+	PodPlaying = 0;
+	for (UAudioComponent* Player : PodPlayers)
+	{
+		if (Player)
+		{
+			Player->Stop();
+		}
+	}
+}
+
 void UAstrosolSoundBoard::EnsureLoaded()
 {
 	if (!bLoaded)
@@ -265,7 +406,10 @@ void UAstrosolSoundBoard::LoadAll()
 	PlaceWave = LoadOgg(TEXT("place.ogg"), false);
 	DamageWave = LoadOgg(TEXT("damage.ogg"), false);
 
+	BreathWave = LoadOgg(TEXT("breath-calm.ogg"), true);
+
 	BedPlayer = MakePlayer(BedWave, AstrosolSound::BedVolume(), false);
+	BreathPlayer = BreathWave ? MakePlayer(BreathWave, FMath::Max(AstrosolSound::BreathLoopVolume(), 0.001f), false) : nullptr;
 	ConverterLoopPlayer = MakePlayer(ConverterLoopWave, AstrosolSound::CueVolume(), false);
 	ConverterBlipPlayer = MakePlayer(ConverterBlipWave, AstrosolSound::CueVolume(), false);
 	GasLeakPlayer = MakePlayer(GasLeakWave, AstrosolSound::CueVolume(), false);
