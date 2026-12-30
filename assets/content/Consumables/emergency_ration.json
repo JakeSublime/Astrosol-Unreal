@@ -1,11 +1,12 @@
 {
-  "key": "astrosol:emergency_ration",
   "name": "Emergency ration",
-  "blurb": "Food. Use it to restore hunger. Nothing crafts it yet.",
-  "picture": "res://assets/art/items/supplies/emergency_ration/emergency_ration_item.png",
-  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_EmergencyRation.T_Icon_EmergencyRation",
-  "model": "res://assets/art/items/supplies/emergency_ration/emergency_ration.glb",
-  "placeable": false,
+  "description": "Food. Use it to restore hunger. Nothing crafts it yet.",
+  "icon": "/Game/Astrosol/Items/Supplies/EmergencyRation/Icons/T_Icon_EmergencyRation",
+  "held": {
+    "meshes": "/Game/Astrosol/Items/Supplies/EmergencyRation/Meshes",
+    "size_cm": 14,
+    "offset": [2.0, -1.5, 5.0]
+  },
   "use": "hunger",
   "use_amount": 40
 }

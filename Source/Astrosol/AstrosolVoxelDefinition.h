@@ -4,7 +4,20 @@
 #include "Engine/DataAsset.h"
 #include "AstrosolVoxelDefinition.generated.h"
 
-/** One terrain material. Built-in pieces and later mods use this class. */
+/** One point on an ore depth curve, as stored on the voxel definition. */
+USTRUCT(BlueprintType)
+struct FAstrosolVoxelCurvePoint
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	float Depth = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	float Percent = 0.0f;
+};
+
+/** One terrain material. JSON pieces in assets/content/Voxels use this class. */
 UCLASS(BlueprintType)
 class ASTROSOL_API UAstrosolVoxelDefinition : public UPrimaryDataAsset
 {
@@ -42,4 +55,36 @@ public:
 	/** Inventory piece granted when this voxel breaks. Empty when the voxel yields nothing. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
 	FName YieldItem;
+
+	/** Unreal path of the terrain material instance. Empty for air. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	FString Material;
+
+	/** Requested material slot, or INDEX_NONE when the loader assigns one. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	int32 MaterialSlot = INDEX_NONE;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	bool bHasSpawn = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	float SpawnMinDepth = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	float SpawnMaxDepth = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	FString SpawnRarity;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	int32 SpawnSiteSpan = INDEX_NONE;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	int32 SpawnSalt = INDEX_NONE;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	int32 SpawnOrder = 1000;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	TArray<FAstrosolVoxelCurvePoint> SpawnCurve;
 };

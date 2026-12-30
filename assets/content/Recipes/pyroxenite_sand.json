@@ -1,0 +1,13 @@
+{
+  "name": "Pyroxenite sand",
+  "description": "Grinds pyroxenite into sand. Kept for later crafting.",
+  "tier": 3,
+  "seconds": 8,
+  "order": 1,
+  "inputs": {
+    "pyroxenite": 2
+  },
+  "outputs": {
+    "pyroxenite_sand": 1
+  }
+}

@@ -34,6 +34,10 @@ public:
 	/** The stack on the cursor. It draws here so it stays above the hotbar. */
 	void SetHeldStack(EAstrosolItemId Id, int32 Count, float Size, float Opacity);
 	void MoveHeldStack(const FVector2D& ScreenPosition);
+	/** Debug text under the FPS counter. Empty text hides it. */
+	void SetDebugInfo(const FString& Text);
+	/** Hides the HUD for screenshots. Sun glare stays. */
+	void SetHudHidden(bool bHidden);
 
 protected:
 	virtual void NativeConstruct() override;
@@ -48,6 +52,11 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> VersionText;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> DebugInfoText;
+
+	bool bHudHidden = false;
 
 	UPROPERTY()
 	TObjectPtr<UTexture2D> VignetteTexture;
@@ -98,7 +107,7 @@ private:
 
 	bool bBuilt = false;
 	FAstrosolVitalLimits Limits;
-	EAstrosolAlert ShownAlert = EAstrosolAlert::None;
+	EAstrosolAlarm ShownAlarm = EAstrosolAlarm::None;
 
 	bool bJumpJetGaugeShown = false;
 	float JumpJetStamina = 1.0f;
@@ -108,5 +117,7 @@ private:
 	void BuildHud();
 	UTextBlock* MakeLabel(const FString& Text, const FLinearColor& Color, int32 Size);
 	void PlaceInteractPrompt();
+	void PlaceBuriedHint();
+	void PlaceWarningIcon();
 	bool CrosshairIsHidden() const;
 };

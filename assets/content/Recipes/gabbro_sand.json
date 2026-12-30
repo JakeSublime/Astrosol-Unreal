@@ -1,0 +1,13 @@
+{
+  "name": "Gabbro sand",
+  "description": "Grinds gabbro into sand. Kept for later crafting.",
+  "tier": 2,
+  "seconds": 6,
+  "order": 0,
+  "inputs": {
+    "gabbro": 2
+  },
+  "outputs": {
+    "gabbro_sand": 1
+  }
+}

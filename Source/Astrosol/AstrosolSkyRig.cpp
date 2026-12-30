@@ -533,14 +533,81 @@ void AAstrosolSkyRig::ApplySkyMaterials()
 	}
 }
 
-FString AAstrosolSkyRig::GetClockText() const
+float AAstrosolSkyRig::GetClockHours() const
 {
 	const float AngleDeg = FMath::RadiansToDegrees(CurrentSunAngle());
 	float Hours = 6.0f + AngleDeg / 15.0f;
-	Hours = FMath::Fmod(Hours + 24.0f, 24.0f);
+	return FMath::Fmod(Hours + 24.0f, 24.0f);
+}
+
+FString AAstrosolSkyRig::GetClockText() const
+{
+	const float Hours = GetClockHours();
 	const int32 Hour = FMath::FloorToInt(Hours);
 	const int32 Minute = FMath::Clamp(FMath::FloorToInt((Hours - static_cast<float>(Hour)) * 60.0f), 0, 59);
 	return FString::Printf(TEXT("%02d:%02d"), Hour, Minute);
+}
+
+void AAstrosolSkyRig::SetClockHours(float Hours)
+{
+	if (!FMath::IsFinite(Hours))
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSkyRig clock"),
+			TEXT("AAstrosolSkyRig::SetClockHours"),
+			FString::Printf(TEXT("Clock hours %.3f is not finite"), Hours));
+		return;
+	}
+
+	Hours = FMath::Fmod(Hours, 24.0f);
+	if (Hours < 0.0f)
+	{
+		Hours += 24.0f;
+	}
+
+	const float DayLength = FMath::Max(DayLengthSeconds, 1.0f);
+	const float GiantPeriod = FMath::Max(GiantPeriodSeconds(), 1.0f);
+	const float TargetAngle = FMath::DegreesToRadians((Hours - 6.0f) * 15.0f);
+	float NewElapsed = DayLength * (TargetAngle - SunStartAngle) / UE_TWO_PI;
+	NewElapsed = FMath::Fmod(NewElapsed, DayLength);
+	if (NewElapsed < 0.0f)
+	{
+		NewElapsed += DayLength;
+	}
+
+	float DeltaElapsed = NewElapsed - ElapsedSeconds;
+	if (DeltaElapsed > DayLength * 0.5f)
+	{
+		DeltaElapsed -= DayLength;
+	}
+	else if (DeltaElapsed < -DayLength * 0.5f)
+	{
+		DeltaElapsed += DayLength;
+	}
+
+	ElapsedSeconds = NewElapsed;
+	GiantElapsedSeconds = FMath::Fmod(GiantElapsedSeconds + DeltaElapsed, GiantPeriod);
+	if (GiantElapsedSeconds < 0.0f)
+	{
+		GiantElapsedSeconds += GiantPeriod;
+	}
+
+	UpdateSky(0.0f);
+	DriveSunLight();
+	DriveGiantLight();
+}
+
+void AAstrosolSkyRig::SetSkySpeed(float Multiplier)
+{
+	if (!FMath::IsFinite(Multiplier))
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSkyRig sky speed"),
+			TEXT("AAstrosolSkyRig::SetSkySpeed"),
+			FString::Printf(TEXT("Sky speed %.3f is not finite"), Multiplier));
+		return;
+	}
+	SkySpeedMultiplier = FMath::Max(Multiplier, 0.0f);
 }
 
 void AAstrosolSkyRig::ReadStartAngles()
@@ -654,8 +721,17 @@ void AAstrosolSkyRig::UpdateSky(float DeltaSeconds)
 	const float GiantPeriod = FMath::Max(GiantPeriodSeconds(), 1.0f);
 	if (DeltaSeconds > 0.0f)
 	{
-		ElapsedSeconds = FMath::Fmod(ElapsedSeconds + DeltaSeconds, DayLength);
-		GiantElapsedSeconds = FMath::Fmod(GiantElapsedSeconds + DeltaSeconds, GiantPeriod);
+		const float Step = DeltaSeconds * SkySpeedMultiplier;
+		ElapsedSeconds = FMath::Fmod(ElapsedSeconds + Step, DayLength);
+		GiantElapsedSeconds = FMath::Fmod(GiantElapsedSeconds + Step, GiantPeriod);
+		if (ElapsedSeconds < 0.0f)
+		{
+			ElapsedSeconds += DayLength;
+		}
+		if (GiantElapsedSeconds < 0.0f)
+		{
+			GiantElapsedSeconds += GiantPeriod;
+		}
 	}
 
 	SunDirection = CurrentSunDirection();

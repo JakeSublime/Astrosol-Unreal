@@ -1,0 +1,13 @@
+{
+  "name": "Hot peridotite",
+  "description": "The deepest host rock, strange and alien. Use it for structure.",
+  "icon": "assets/art/voxels/hot_peridotite/hot_peridotite.png",
+  "kind": "host",
+  "mine_seconds": 8,
+  "placeable": true,
+  "yields": "hot_peridotite",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/HotPeridotite/Materials/MI_hot_peridotite",
+  "material_slot": 10
+}

@@ -142,10 +142,6 @@ void UAstrosolItemSlotWidget::RefreshSlot(EAstrosolItemId Id, int32 Count, bool 
 		}
 		else
 		{
-			AstrosolLogFailure(
-				TEXT("AstrosolItemSlot icon"),
-				TEXT("UAstrosolItemSlotWidget::RefreshSlot"),
-				FString::Printf(TEXT("Missing icon for %s"), AstrosolItems::DisplayName(ItemId)));
 			Icon->SetVisibility(ESlateVisibility::Hidden);
 		}
 	}

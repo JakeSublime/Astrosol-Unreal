@@ -1,13 +1,13 @@
 {
-  "key": "astrosol:gabbro",
   "name": "Gabbro",
-  "blurb": "The middle host rock. Use it for structure.",
-  "picture": "res://assets/art/voxels/gabbro/gabbro.png",
-  "unreal_icon": "assets/art/voxels/gabbro/gabbro.png",
+  "description": "Host rock from 750 to 1000 m down. Use it for structure, or grind it into sand.",
+  "icon": "assets/art/voxels/gabbro/gabbro.png",
   "kind": "host",
-  "placeable": true,
   "mine_seconds": 6,
+  "placeable": true,
+  "yields": "gabbro",
   "radioactive": false,
   "volatile": false,
-  "yield_item": "astrosol:gabbro"
+  "material": "/Game/Astrosol/Terrain/Gabbro/Materials/MI_gabbro",
+  "material_slot": 6
 }

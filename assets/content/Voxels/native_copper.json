@@ -1,0 +1,21 @@
+{
+  "name": "Native copper",
+  "description": "Copper metal in breccia. Smelt it into copper ingots.",
+  "icon": "assets/art/voxels/native_copper/native_copper.png",
+  "kind": "ore",
+  "mine_seconds": 3,
+  "placeable": true,
+  "yields": "native_copper",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/NativeCopper/Materials/MI_native_copper",
+  "material_slot": 13,
+  "spawn": {
+    "min_depth": 5,
+    "max_depth": 250,
+    "rarity": "somewhat scarce",
+    "site_span": 10,
+    "salt": 3313,
+    "order": 2
+  }
+}

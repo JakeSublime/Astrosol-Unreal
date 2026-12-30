@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "AstrosolDevFlags.h"
 #include "AstrosolItemTypes.h"
 #include "AstrosolInventoryComponent.generated.h"
 
@@ -46,7 +47,10 @@ public:
 	const TArray<FAstrosolCraftJob>& GetCraftQueue() const { return CraftQueue; }
 	int32 GetSelectedHotbar() const { return SelectedHotbar; }
 	FString GetCraftStatus() const;
-	EAstrosolCraftTier GetCrafterTier() const { return EAstrosolCraftTier::Survival; }
+	/** The suit crafter is Survival. The cheat menu can raise it for testing. */
+	EAstrosolCraftTier GetCrafterTier() const { return static_cast<EAstrosolCraftTier>(FMath::Clamp(AstrosolDevFlags::CrafterTier(), 0, 4)); }
+	/** Empties the backpack and its hotbar shortcuts. Equipment stays. */
+	void ClearBackpack();
 	int32 GetMaxCrafts(EAstrosolRecipeId RecipeId) const;
 
 	void SetSelectedHotbar(int32 Index);
@@ -104,16 +108,12 @@ private:
 	UPROPERTY()
 	TArray<FAstrosolItemStack> Backpack;
 
-	UPROPERTY()
 	TArray<EAstrosolItemId> Hotbar;
 
-	UPROPERTY()
 	EAstrosolItemId SuitSlot = EAstrosolItemId::None;
 
-	UPROPERTY()
 	EAstrosolItemId ConverterSlot = EAstrosolItemId::None;
 
-	UPROPERTY()
 	TArray<EAstrosolItemId> UpgradeSlots;
 
 	UPROPERTY()

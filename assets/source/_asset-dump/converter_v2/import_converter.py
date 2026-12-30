@@ -187,8 +187,8 @@ def main():
             for i in range(len(me.get_editor_property("static_materials"))): me.set_material(i, mat)
             SMS.remove_collisions(me)
             EAL.save_asset(folder + "/" + name, False)
-        icon = "/Game/Astrosol/UI/Icons/T_Icon_MatterConverter"
-        imp(os.path.join(ART, "icon.png"), "/Game/Astrosol/UI/Icons", "T_Icon_MatterConverter")
+        icon = "/Game/Astrosol/Equipment/MatterConverter/Icons/T_Icon_MatterConverter"
+        imp(os.path.join(ART, "icon.png"), "/Game/Astrosol/Equipment/MatterConverter/Icons", "T_Icon_MatterConverter")
         a = EAL.load_asset(icon)
         a.set_editor_property("srgb", True)
         a.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_EDITOR_ICON)

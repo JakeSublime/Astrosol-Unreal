@@ -17,13 +17,15 @@ class ASTROSOL_API UAstrosolHeldItems : public UObject
 public:
 	/** SocketInView is HandSocket_R relative to the eye in the hold_item pose. */
 	void Build(USkeletalMeshComponent* Body, const FTransform& SocketInView);
-	bool Has(EAstrosolItemId Id) const { return Models.Contains(Id); }
+	bool Has(EAstrosolItemId Id) const { return ModelIndexById.Contains(static_cast<uint16>(Id)); }
 	/** Shows one model. None hides them all. */
 	void Show(EAstrosolItemId Id);
 
 private:
 	UPROPERTY()
-	TMap<EAstrosolItemId, TObjectPtr<USceneComponent>> Models;
+	TArray<TObjectPtr<USceneComponent>> ModelRoots;
+
+	TMap<uint16, int32> ModelIndexById;
 
 	EAstrosolItemId Shown = EAstrosolItemId::None;
 };

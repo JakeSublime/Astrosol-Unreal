@@ -30,6 +30,19 @@ public:
 	 */
 	void GetCoveredRects(TArray<FIntRect>& OutRects) const;
 
+	/** One built terrain chunk: voxel origin, edge length in voxels, and LOD. */
+	struct FChunk
+	{
+		int32 MinX = 0;
+		int32 MinY = 0;
+		int32 MinZ = 0;
+		int32 Size = 32;
+		int32 LOD = 0;
+	};
+
+	/** Built chunks with bounds and LOD. Empty when coverage is unavailable. Game thread only. */
+	void GetCoveredChunks(TArray<FChunk>& OutChunks) const;
+
 private:
 	TUniquePtr<FAstrosolTerrainCoverageState> State;
 };

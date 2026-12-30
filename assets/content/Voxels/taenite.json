@@ -1,0 +1,21 @@
+{
+  "name": "Taenite",
+  "description": "A nickel-iron metal in gabbro. Refine it into nickel powder and iron. Nickel toughens gear.",
+  "icon": "assets/art/voxels/taenite/taenite.png",
+  "kind": "ore",
+  "mine_seconds": 6,
+  "placeable": true,
+  "yields": "taenite",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/Taenite/Materials/MI_taenite",
+  "material_slot": 17,
+  "spawn": {
+    "min_depth": 750,
+    "max_depth": 1000,
+    "rarity": "uncommon",
+    "site_span": 8,
+    "salt": 7757,
+    "order": 6
+  }
+}

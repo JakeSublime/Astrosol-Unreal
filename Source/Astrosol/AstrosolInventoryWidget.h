@@ -112,6 +112,9 @@ private:
 	TObjectPtr<UVerticalBox> CraftingPage;
 
 	UPROPERTY()
+	TObjectPtr<UVerticalBox> RecipeHost;
+
+	UPROPERTY()
 	TObjectPtr<UTextBlock> IntegrityText;
 
 	UPROPERTY()
@@ -229,6 +232,7 @@ private:
 
 	bool bBuilt = false;
 	bool bShowingCrafting = false;
+	EAstrosolCraftTier BuiltCrafterTier = EAstrosolCraftTier::Survival;
 	int32 HoveredBackpackIndex = INDEX_NONE;
 	int32 ActionBackpackIndex = INDEX_NONE;
 	EAstrosolSlotKind SelectedSlotKind = EAstrosolSlotKind::Backpack;
@@ -237,6 +241,7 @@ private:
 
 	void BuildInventory();
 	void BuildRecipeGrid(UVerticalBox* Page);
+	void RebuildRecipeGridIfNeeded();
 	UButton* MakeTextButton(const FName& Name, const FString& Label);
 	UButton* BindCraftButton(const FName& Name, const FString& Label, int32 RecipeSlot, int32 Action);
 	void ApplyIcon(UImage* Icon, EAstrosolItemId Id, float IconSize = 68.0f);

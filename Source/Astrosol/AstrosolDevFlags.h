@@ -30,6 +30,14 @@ namespace AstrosolDevFlags
 	bool InstantCraft();
 	void SetInstantCraft(bool bOn);
 
+	bool InstantMine();
+	void SetInstantMine(bool bOn);
+	bool UnlimitedJet();
+	void SetUnlimitedJet(bool bOn);
+	/** Crafter tier the suit crafter uses, 0 to 4. */
+	int32 CrafterTier();
+	void SetCrafterTier(int32 Tier);
+
 	bool StatIsPaused(EAstrosolDevStat Stat);
 	void SetStatPaused(EAstrosolDevStat Stat, bool bPaused);
 	bool AllStatsPaused();

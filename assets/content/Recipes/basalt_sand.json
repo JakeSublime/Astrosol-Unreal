@@ -1,22 +1,13 @@
 {
-  "key": "astrosol:basalt_sand",
-  "title": "Basalt sand",
-  "blurb": "Grinds basalt into sand. The sand can be mixed with water to make electrolyte.",
-  "picture": "",
-  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_BasaltSand.T_Icon_BasaltSand",
-  "station": "suit",
+  "name": "Basalt sand",
+  "description": "Grinds basalt into sand. The sand can be mixed with water to make electrolyte.",
   "tier": 0,
-  "seconds": 5.0,
-  "inputs": [
-    {
-      "key": "astrosol:basalt",
-      "count": 2
-    }
-  ],
-  "outputs": [
-    {
-      "key": "astrosol:basalt_sand",
-      "count": 1
-    }
-  ]
+  "seconds": 5,
+  "order": 13,
+  "inputs": {
+    "basalt": 2
+  },
+  "outputs": {
+    "basalt_sand": 1
+  }
 }

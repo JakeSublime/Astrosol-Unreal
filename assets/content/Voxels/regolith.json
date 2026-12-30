@@ -1,13 +1,13 @@
 {
-  "key": "astrosol:regolith",
   "name": "Regolith",
-  "blurb": "Loose surface dust. Use it for cover, or grind it into sand.",
-  "picture": "res://assets/art/voxels/regolith/regolith.png",
-  "unreal_icon": "assets/art/voxels/regolith/regolith.png",
+  "description": "Loose surface dust. Use it for cover, or grind it into sand.",
+  "icon": "assets/art/voxels/regolith/regolith.png",
   "kind": "host",
-  "placeable": true,
   "mine_seconds": 2,
+  "placeable": true,
+  "yields": "regolith",
   "radioactive": false,
   "volatile": false,
-  "yield_item": "astrosol:regolith"
+  "material": "/Game/Astrosol/Terrain/Regolith/Materials/MI_regolith",
+  "material_slot": 0
 }

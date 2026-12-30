@@ -1,0 +1,21 @@
+{
+  "name": "Anorthite",
+  "description": "Aluminum ore in basalt. Smelt it into aluminum ingots.",
+  "icon": "assets/art/voxels/anorthite/anorthite.png",
+  "kind": "ore",
+  "mine_seconds": 5,
+  "placeable": true,
+  "yields": "anorthite",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/Anorthite/Materials/MI_anorthite",
+  "material_slot": 14,
+  "spawn": {
+    "min_depth": 250,
+    "max_depth": 500,
+    "rarity": "somewhat common",
+    "site_span": 6,
+    "salt": 4421,
+    "order": 3
+  }
+}

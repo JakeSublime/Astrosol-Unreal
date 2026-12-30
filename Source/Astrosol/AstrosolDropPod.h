@@ -52,6 +52,8 @@ public:
 	UAstrosolContainerComponent* GetLocker() const { return Locker; }
 	/** True when the locker is usable and the player is looking at it from within reach. */
 	bool IsLookingAtLocker() const;
+	/** Ground just outside the hatch. */
+	FVector GetExitGround() const { return Landing.TransformPosition(ExitGround); }
 	/** Updates the locker prompt. Called on a short timer. */
 	void UpdateLockerPrompt();
 

@@ -247,10 +247,6 @@ void UAstrosolInventoryWidget::ApplyIcon(UImage* Icon, EAstrosolItemId Id, float
 	}
 	else
 	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory icon"),
-			TEXT("UAstrosolInventoryWidget::ApplyIcon"),
-			FString::Printf(TEXT("Missing icon for %s"), AstrosolItems::DisplayName(Id)));
 		Icon->SetVisibility(ESlateVisibility::Hidden);
 	}
 }
@@ -340,7 +336,10 @@ void UAstrosolInventoryWidget::BuildInventory()
 	InventoryPage = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("InventoryPage"));
 	CraftingPage = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("CraftingPage"));
 	Pages->AddChildToVerticalBox(InventoryPage);
-	Pages->AddChildToVerticalBox(CraftingPage);
+	if (UVerticalBoxSlot* CraftingPageSlot = Pages->AddChildToVerticalBox(CraftingPage))
+	{
+		CraftingPageSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	}
 
 	if (UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("InventoryTitle")))
 	{
@@ -579,6 +578,7 @@ void UAstrosolInventoryWidget::BuildInventory()
 			RecipeColumnSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 			RecipeColumnSlot->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 0.0f));
 		}
+		RecipeHost = RecipeColumn;
 		BuildRecipeGrid(RecipeColumn);
 	}
 	else
@@ -587,6 +587,7 @@ void UAstrosolInventoryWidget::BuildInventory()
 			TEXT("AstrosolInventory craft body"),
 			TEXT("UAstrosolInventoryWidget::BuildInventory"),
 			TEXT("Failed to create the crafting recipe column"));
+		RecipeHost = CraftingPage;
 		BuildRecipeGrid(CraftingPage);
 	}
 
@@ -633,6 +634,7 @@ void UAstrosolInventoryWidget::BuildRecipeGrid(UVerticalBox* Page)
 	AAstrosolCharacter* Character = OwnerCharacter.Get();
 	UAstrosolInventoryComponent* Inventory = Character ? Character->GetInventory() : nullptr;
 	const EAstrosolCraftTier CrafterTier = Inventory ? Inventory->GetCrafterTier() : EAstrosolCraftTier::Survival;
+	BuiltCrafterTier = CrafterTier;
 	AstrosolCraft::RecipesForCrafter(CrafterTier, VisibleRecipes);
 	CraftCounts.Init(0, VisibleRecipes.Num());
 	LastCraftMax.Init(-1, VisibleRecipes.Num());
@@ -780,12 +782,28 @@ void UAstrosolInventoryWidget::BuildRecipeGrid(UVerticalBox* Page)
 		}
 	}
 
+	Scroll->SetScrollBarVisibility(ESlateVisibility::Visible);
+	Scroll->SetConsumeMouseWheel(EConsumeMouseWheel::WhenScrollingPossible);
 	Scroll->AddChild(Grid);
 	if (UVerticalBoxSlot* ScrollSlot = Page->AddChildToVerticalBox(Scroll))
 	{
 		ScrollSlot->SetPadding(FMargin(0.0f, 10.0f, 0.0f, 0.0f));
 		ScrollSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	}
+}
+
+void UAstrosolInventoryWidget::RebuildRecipeGridIfNeeded()
+{
+	UAstrosolInventoryComponent* Inventory = GetInventory();
+	const EAstrosolCraftTier CrafterTier = Inventory ? Inventory->GetCrafterTier() : EAstrosolCraftTier::Survival;
+	if (!RecipeHost || CrafterTier == BuiltCrafterTier)
+	{
+		return;
+	}
+
+	RecipeHost->ClearChildren();
+	SelectedRecipeSlot = INDEX_NONE;
+	BuildRecipeGrid(RecipeHost);
 }
 
 void UAstrosolInventoryWidget::HandleCloseInventory()
@@ -1152,6 +1170,8 @@ void UAstrosolInventoryWidget::RefreshInventory()
 	{
 		return;
 	}
+
+	RebuildRecipeGridIfNeeded();
 
 	if (bTransfer)
 	{

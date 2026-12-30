@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "AstrosolItemTypes.h"
+#include "AstrosolTerrainMaterials.h"
 #include "AstrosolContentRegistry.generated.h"
 
 class UAstrosolConsumableDefinition;
@@ -11,8 +12,8 @@ class UAstrosolRecipeDefinition;
 class UAstrosolVoxelDefinition;
 
 /**
- * Loads voxel, item, consumable, equipment, and recipe pieces at game start.
- * Prefers editor Data Assets, then the JSON piece files, then the built-in seed table.
+ * Loads voxel, item, consumable, equipment, and recipe pieces from assets/content.
+ * Runtime ids are assigned at load and stay valid for that load only.
  */
 UCLASS()
 class ASTROSOL_API UAstrosolContentRegistry : public UObject
@@ -46,11 +47,18 @@ public:
 	bool IsConsumable(EAstrosolItemId Id) const;
 	bool IsPlaceable(EAstrosolItemId Id) const;
 	bool CanEquipInConverterSlot(EAstrosolItemId Id) const;
+	bool CanEquipInSuitSlot(EAstrosolItemId Id) const;
 	float MineSeconds(EAstrosolItemId Id) const;
 	float ConsumableRestore(EAstrosolItemId Id) const;
 	FName ConsumableUseKind(EAstrosolItemId Id) const;
 	float ConverterMultiplier() const;
+	float ConverterMultiplier(EAstrosolItemId ToolId) const;
 	FName YieldItemKey(EAstrosolItemId VoxelId) const;
+	EAstrosolItemId YieldItemId(EAstrosolItemId VoxelId) const;
+
+	void GetAllItems(TArray<EAstrosolItemId>& OutIds) const;
+	const FAstrosolTerrainTable& GetTerrainTable() const;
+	int32 GetLoadGeneration() const { return LoadGeneration; }
 
 	bool IsLoaded() const { return bLoaded; }
 
@@ -67,19 +75,45 @@ private:
 	UPROPERTY()
 	TMap<FName, TObjectPtr<UAstrosolRecipeDefinition>> Recipes;
 
+	/** Previous loads stay rooted so a cached definition pointer cannot dangle. */
+	UPROPERTY()
+	TArray<TObjectPtr<UObject>> RetiredPieces;
+
 	TArray<FName> RecipeOrder;
+	TArray<FName> ItemKeys;
 	TArray<FString> DisplayNames;
 	TArray<FString> Blurbs;
 	TArray<FString> Pictures;
 	TArray<FString> VoxelPngs;
 	TArray<FString> IconPaths;
+	TArray<float> MineSecondsById;
+	TArray<float> RestoreById;
+	TArray<FName> UseKindById;
+	TArray<FName> YieldKeyById;
+	TArray<EAstrosolItemId> YieldIdById;
+	TArray<uint8> ConsumableById;
+	TArray<uint8> PlaceableById;
+	TArray<uint8> ToolById;
+	TArray<uint8> SuitById;
+	TArray<float> ToolMultiplierById;
+	TMap<FName, EAstrosolItemId> ItemIdByKey;
+	TMap<FName, EAstrosolRecipeId> RecipeIdByKey;
+	TArray<FName> RecipeKeys;
+	TArray<EAstrosolItemId> CarryableIds;
 
+	FAstrosolTerrainTable TerrainTable;
 	bool bLoaded = false;
+	int32 LoadGeneration = 0;
 
 	void LoadAll();
+	void RetireCurrentPieces();
+	void AssignItemIds();
+	void AssignRecipeIds();
 	void CacheUiStrings();
+	void BuildTerrainTable();
 	void RegisterVoxel(UAstrosolVoxelDefinition* Voxel);
 	void RegisterItem(UAstrosolItemDefinition* Item);
 	void RegisterEquipment(UAstrosolEquipmentDefinition* Piece);
 	void RegisterRecipe(UAstrosolRecipeDefinition* Recipe);
+	FName NormalizeKey(FName PieceKey) const;
 };

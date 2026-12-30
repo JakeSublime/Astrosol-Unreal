@@ -1,0 +1,21 @@
+{
+  "name": "Cristobalite",
+  "description": "A silicon mineral in breccia. Grind it into silica sand, the feedstock for glass and optics.",
+  "icon": "assets/art/voxels/cristobalite/cristobalite.png",
+  "kind": "ore",
+  "mine_seconds": 3,
+  "placeable": true,
+  "yields": "cristobalite",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/Cristobalite/Materials/MI_cristobalite",
+  "material_slot": 11,
+  "spawn": {
+    "min_depth": 5,
+    "max_depth": 250,
+    "rarity": "common",
+    "site_span": 4,
+    "salt": 1103,
+    "order": 0
+  }
+}

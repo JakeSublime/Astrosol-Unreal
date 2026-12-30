@@ -31,6 +31,8 @@ public:
 	float GetRadiationDose() const { return RadiationDose; }
 	float GetRadsPerSecond() const { return RadsPerSecond; }
 	float GetElevationMeters() const { return ElevationMeters; }
+	/** Latest shade and cover sample used by survival. */
+	FAstrosolShelterSample GetShelterSample() const;
 	/** Hydrogen tank fill, 0 to 100. */
 	float GetHydrogen() const { return Hydrogen; }
 	/** Seconds of burn a full tank holds. Set by the jump jet from the worn suit. */

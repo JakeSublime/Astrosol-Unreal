@@ -1,6 +1,7 @@
 #include "AstrosolUiIcons.h"
 
 #include "Astrosol.h"
+#include "AstrosolContentRegistry.h"
 #include "Engine/Texture2D.h"
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
@@ -11,7 +12,21 @@
 
 namespace AstrosolUiIcons
 {
-	TMap<EAstrosolItemId, TWeakObjectPtr<UTexture2D>> VoxelUiIcons;
+	TMap<uint16, TWeakObjectPtr<UTexture2D>> LoadedIcons;
+	TSet<uint16> FailedIcons;
+	int32 CachedGeneration = INDEX_NONE;
+
+	void SyncGeneration()
+	{
+		UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get();
+		const int32 Generation = Content ? Content->GetLoadGeneration() : INDEX_NONE;
+		if (Generation != CachedGeneration)
+		{
+			LoadedIcons.Reset();
+			FailedIcons.Reset();
+			CachedGeneration = Generation;
+		}
+	}
 
 	UTexture2D* MakeUiTextureFromPng(const FString& Path, EAstrosolItemId Id)
 	{
@@ -91,30 +106,46 @@ namespace AstrosolUiIcons
 
 UTexture2D* AstrosolLoadItemIcon(EAstrosolItemId Id)
 {
+	AstrosolUiIcons::SyncGeneration();
+	const uint16 Key = static_cast<uint16>(Id);
+	if (Id == EAstrosolItemId::None)
+	{
+		return nullptr;
+	}
+	if (AstrosolUiIcons::FailedIcons.Contains(Key))
+	{
+		return nullptr;
+	}
+	if (TWeakObjectPtr<UTexture2D>* Cached = AstrosolUiIcons::LoadedIcons.Find(Key))
+	{
+		if (Cached->IsValid())
+		{
+			return Cached->Get();
+		}
+	}
+
 	const TCHAR* PngRelative = AstrosolItems::VoxelAlbedoPng(Id);
 	if (PngRelative && PngRelative[0] != 0)
 	{
-		if (TWeakObjectPtr<UTexture2D>* Cached = AstrosolUiIcons::VoxelUiIcons.Find(Id))
-		{
-			if (Cached->IsValid())
-			{
-				return Cached->Get();
-			}
-		}
-
 		const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / PngRelative);
 		if (UTexture2D* UiTexture = AstrosolUiIcons::MakeUiTextureFromPng(Path, Id))
 		{
-			AstrosolUiIcons::VoxelUiIcons.Add(Id, UiTexture);
+			AstrosolUiIcons::LoadedIcons.Add(Key, UiTexture);
 			return UiTexture;
 		}
 	}
 
-	if (UTexture2D* Texture = LoadObject<UTexture2D>(nullptr, AstrosolItems::IconPath(Id)))
+	const TCHAR* IconPath = AstrosolItems::IconPath(Id);
+	if (IconPath && IconPath[0] != 0)
 	{
-		return Texture;
+		if (UTexture2D* Texture = LoadObject<UTexture2D>(nullptr, IconPath))
+		{
+			AstrosolUiIcons::LoadedIcons.Add(Key, Texture);
+			return Texture;
+		}
 	}
 
+	AstrosolUiIcons::FailedIcons.Add(Key);
 	AstrosolLogFailure(
 		TEXT("AstrosolUiIcons missing"),
 		TEXT("AstrosolLoadItemIcon"),

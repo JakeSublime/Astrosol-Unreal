@@ -1,0 +1,13 @@
+{
+  "name": "Sodium from basalt sand",
+  "description": "Refines sodium from basalt sand. Sodium is the first battery metal, kept for later power storage.",
+  "tier": 1,
+  "seconds": 8,
+  "order": 11,
+  "inputs": {
+    "basalt_sand": 2
+  },
+  "outputs": {
+    "sodium": 1
+  }
+}

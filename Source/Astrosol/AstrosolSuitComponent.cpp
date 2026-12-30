@@ -4,6 +4,7 @@
 #include "AstrosolCharacter.h"
 #include "AstrosolFlashlightComponent.h"
 #include "AstrosolGameConfig.h"
+#include "AstrosolFootprints.h"
 #include "AstrosolHeldItems.h"
 #include "AstrosolInventoryComponent.h"
 #include "AstrosolMiningComponent.h"
@@ -36,6 +37,8 @@ namespace AstrosolSuit
 
 	constexpr float BlendSpaceEdge = 600.0f;
 	constexpr float StrideEaseSec = 0.1f;
+	constexpr float SprintBlendSec = 0.25f;
+	constexpr float FootstepStrideMin = 0.3f;
 	constexpr float AirBlend = 0.1f;
 	constexpr float FallBlend = 0.08f;
 	constexpr float RecoverBlend = 0.15f;
@@ -104,6 +107,57 @@ namespace AstrosolSuit
 		}
 		return bLoop ? FMath::Fmod(Time + DeltaTime, Length) : FMath::Min(Time + DeltaTime, Length);
 	}
+
+	void CacheFootstepPhases(const UAnimSequence* Clip, float& OutLeft, float& OutRight, const TCHAR* ClipLabel)
+	{
+		OutLeft = 0.0f;
+		OutRight = 0.5f;
+		const float Length = Clip ? Clip->GetPlayLength() : 0.0f;
+		bool bLeft = false;
+		bool bRight = false;
+		if (Clip && Length > 0.0f)
+		{
+			for (const FAnimSyncMarker& Marker : Clip->AuthoredSyncMarkers)
+			{
+				const float Phase = FMath::Frac(Marker.Time / Length);
+				if (Marker.MarkerName == FName(TEXT("Footstep_L")))
+				{
+					OutLeft = Phase;
+					bLeft = true;
+				}
+				else if (Marker.MarkerName == FName(TEXT("Footstep_R")))
+				{
+					OutRight = Phase;
+					bRight = true;
+				}
+			}
+		}
+		if (!bLeft || !bRight)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolSuit footstep markers"),
+				TEXT("UAstrosolSuitComponent::LoadSuit"),
+				FString::Printf(TEXT("%s is missing Footstep_L or Footstep_R, so footsteps use phases 0 and 0.5"), ClipLabel));
+			if (!bLeft)
+			{
+				OutLeft = 0.0f;
+			}
+			if (!bRight)
+			{
+				OutRight = 0.5f;
+			}
+		}
+	}
+
+	bool CrossedMarker(float Prev, float Curr, float Marker)
+	{
+		Marker = FMath::Frac(Marker);
+		if (Curr >= Prev)
+		{
+			return Marker > Prev && Marker <= Curr;
+		}
+		return Marker > Prev || Marker <= Curr;
+	}
 }
 
 UAstrosolSuitComponent::UAstrosolSuitComponent()
@@ -122,6 +176,8 @@ void UAstrosolSuitComponent::BeginPlay()
 	HeavyFallDamage = FMath::Max(GetFloat(TEXT("fall_heavy_damage"), 20.0f), 0.0f);
 	JogRate = FMath::Clamp(GetFloat(TEXT("suit_jog_rate"), 1.3f), 0.25f, 8.0f);
 	FullStrideSpeed = FMath::Max(GetFloat(TEXT("suit_full_stride_speed"), 4.0f), 0.5f) * 100.0f;
+	StepLiftCm = FMath::Clamp(GetFloat(TEXT("step_lift_cm"), 8.0f), 0.0f, 50.0f);
+	SprintStepLiftCm = FMath::Clamp(GetFloat(TEXT("sprint_step_lift_cm"), 12.0f), 0.0f, 50.0f);
 	LoadSuit();
 }
 
@@ -184,6 +240,7 @@ USkeletalMeshComponent* UAstrosolSuitComponent::AddMesh(const TCHAR* Name, bool 
 	Mesh->bEnableUpdateRateOptimizations = false;
 	Mesh->SetCastShadow(true);
 	Mesh->SetCastContactShadow(true);
+	Mesh->SetReceivesDecals(false);
 	// Meshes this close to the eye would otherwise hide terrain at the visor edge.
 	Mesh->bUseAsOccluder = false;
 
@@ -222,6 +279,7 @@ void UAstrosolSuitComponent::AddLeak()
 	LeakMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	LeakMesh->SetGenerateOverlapEvents(false);
 	LeakMesh->SetCastShadow(false);
+	LeakMesh->SetReceivesDecals(false);
 	LeakMesh->bUseAsOccluder = false;
 	LeakMesh->SetTranslucentSortPriority(AstrosolSuit::LeakSortPriority);
 	LeakMesh->SetupAttachment(BodyMesh, TEXT("LeakSocket"));
@@ -298,8 +356,13 @@ void UAstrosolSuitComponent::LoadSuit()
 	}
 	Locomotion = LoadAsset<UBlendSpace>(TEXT("Animations"), TEXT("BS_SuitV2_Locomotion"));
 	WristLocomotion = LoadAsset<UBlendSpace>(TEXT("Animations"), TEXT("BS_SuitV2_WristLocomotion"));
+	SprintClip = LoadAsset<UAnimSequence>(TEXT("Animations"), TEXT("A_SuitV2_sprint_forward"));
+	WristSprintClip = LoadAsset<UAnimSequence>(TEXT("Animations"), TEXT("A_SuitV2_wrist_sprint_forward"));
 	Pose.Locomotion = Locomotion;
 	Pose.WristLocomotion = WristLocomotion;
+	Pose.Sprint = SprintClip;
+	Pose.WristSprint = WristSprintClip;
+	UAnimSequence* JogClip = nullptr;
 	if (Locomotion)
 	{
 		for (const FBlendSample& Sample : Locomotion->GetBlendSamples())
@@ -307,10 +370,13 @@ void UAstrosolSuitComponent::LoadSuit()
 			if (Sample.Animation && !Sample.SampleValue.IsNearlyZero() && Sample.Animation->GetPlayLength() > 0.0f)
 			{
 				StrideSeconds = Sample.Animation->GetPlayLength();
+				JogClip = Sample.Animation;
 				break;
 			}
 		}
 	}
+	CacheFootstepPhases(JogClip, JogFootL, JogFootR, TEXT("A_SuitV2 jog"));
+	CacheFootstepPhases(SprintClip, SprintFootL, SprintFootR, TEXT("A_SuitV2_sprint_forward"));
 
 	for (const TCHAR* Socket : { TEXT("CameraSocket"), TEXT("ToolSocket_R"), TEXT("FlashlightSocket") })
 	{
@@ -468,6 +534,7 @@ void UAstrosolSuitComponent::NotifyLand(float FallDamage)
 	{
 		PlayBody(EClip::Land, false, AstrosolSuit::AirBlend);
 	}
+	PlaceFootprints(false, false, true);
 }
 
 void UAstrosolSuitComponent::StartPodFall(float SecondsToGround)
@@ -561,15 +628,61 @@ void UAstrosolSuitComponent::UpdateStride(float DeltaTime)
 	Pose.Move = FMath::Lerp(Pose.Move, Target, static_cast<double>(1.0f - FMath::Exp(-DeltaTime / StrideEaseSec)));
 
 	const float Stride = FMath::Clamp(static_cast<float>(FMath::Abs(Pose.Move.X) + FMath::Abs(Pose.Move.Y)) / BlendSpaceEdge, 0.0f, 1.0f);
-	float Rate = FMath::Lerp(0.8f, JogRate, Stride);
-	if (OwnerCharacter && OwnerCharacter->IsSprinting())
+	const float Rate = FMath::Lerp(0.8f, JogRate, Stride);
+
+	const bool bOnGround = Move && Move->IsMovingOnGround();
+	const bool bBriefAir = !bFalling && !bRidingDropPod && BodyClip == EClip::Count && Move && Move->IsFalling();
+	if (!bBriefAir)
 	{
-		const float SprintMul = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("sprint_speed_multiplier"), 1.5f), 1.0f);
-		Rate *= SprintMul;
+		const float Wanted = (bOnGround && !bFalling && !bRidingDropPod && OwnerCharacter && OwnerCharacter->IsSprinting()) ? 1.0f : 0.0f;
+		SprintWeight = Approach(SprintWeight, Wanted, DeltaTime, SprintBlendSec);
 	}
-	Pose.StridePhase = FMath::Frac(Pose.StridePhase + DeltaTime * Rate / StrideSeconds);
+	Pose.SprintWeight = SprintWeight;
+	Pose.Sprint = SprintClip;
+	Pose.WristSprint = WristSprintClip;
+
+	const float SprintSeconds = (SprintClip && SprintClip->GetPlayLength() > 0.0f) ? SprintClip->GetPlayLength() : 1.5f;
+	const float CycleSeconds = FMath::Max(FMath::Lerp(StrideSeconds, SprintSeconds, SprintWeight), 0.01f);
+	const float PrevPhase = Pose.StridePhase;
+	Pose.StridePhase = FMath::Frac(Pose.StridePhase + DeltaTime * Rate / CycleSeconds);
 	Pose.IdleTime = FMath::Fmod(Pose.IdleTime + DeltaTime, 1200.0f);
 	Pose.WristHoldTime = FMath::Fmod(Pose.WristHoldTime + DeltaTime, 1200.0f);
+
+	// Lift the whole suit between footsteps, so the helmet and arms stay put around the camera.
+	const bool bStepping = bOnGround && !bFalling && !bRidingDropPod && BodyClip == EClip::Count;
+	StepLiftWeight = Approach(StepLiftWeight, bStepping ? Stride : 0.0f, DeltaTime, 0.2f);
+	// Matches the authored hop: each foot is down for the first 30 percent of its step.
+	constexpr float Contact = 0.3f;
+	const float StepU = FMath::Frac(FMath::Frac(Pose.StridePhase - JogFootL + 1.0f) * 2.0f);
+	const float Flight = FMath::Clamp((StepU - Contact) / (1.0f - Contact), 0.0f, 1.0f);
+	const float Lift = 4.0f * Flight * (1.0f - Flight) * StepLiftWeight * FMath::Lerp(StepLiftCm, SprintStepLiftCm, SprintWeight);
+	if (BodyMesh && Lift != StepLiftNow)
+	{
+		StepLiftNow = Lift;
+		BodyMesh->SetRelativeLocation(FVector(0.0, 0.0, Lift - OwnerCharacter->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
+	}
+
+	const bool bCanStep = bOnGround && !bFalling && !bRidingDropPod && BodyClip == EClip::Count && Stride > FootstepStrideMin;
+	if (bCanStep)
+	{
+		const bool bSprintMarks = SprintWeight >= 0.5f;
+		const float Left = bSprintMarks ? SprintFootL : JogFootL;
+		const float Right = bSprintMarks ? SprintFootR : JogFootR;
+		const bool bLeft = CrossedMarker(PrevPhase, Pose.StridePhase, Left);
+		const bool bRight = CrossedMarker(PrevPhase, Pose.StridePhase, Right);
+		if (UAstrosolSoundBoard* Board = UAstrosolSoundBoard::Get(this))
+		{
+			if (bLeft)
+			{
+				Board->PlayFootstep(true);
+			}
+			if (bRight)
+			{
+				Board->PlayFootstep(false);
+			}
+		}
+		PlaceFootprints(bLeft, bRight, false);
+	}
 }
 
 void UAstrosolSuitComponent::UpdateBody(float DeltaTime)
@@ -855,6 +968,10 @@ void UAstrosolSuitComponent::StartVisor()
 	bVisorDown = !bVisorDown;
 	VisorTime = 0.0f;
 	bVisorBusy = true;
+	if (UAstrosolSoundBoard* Board = UAstrosolSoundBoard::Get(this))
+	{
+		Board->PlaySunshade(bVisorDown);
+	}
 	if (Length(bVisorDown ? EClip::VisorDown : EClip::VisorUp) <= 0.0f)
 	{
 		AstrosolLogFailure(TEXT("AstrosolSuit visor"), TEXT("UAstrosolSuitComponent::StartVisor"), TEXT("The visor clip is missing, so the sunshade switches at once"));
@@ -916,9 +1033,97 @@ void UAstrosolSuitComponent::UpdateIntegrityView()
 		return;
 	}
 	CrackLevel = Level;
-	SetShown(CrackLightMesh, Level == 1);
-	SetShown(CrackHeavyMesh, Level == 2);
-	SetShown(LeakMesh, Level == 2);
+	// Helmet hide wins over the crack and leak view.
+	ApplyHelmetVisibility();
+}
+
+void UAstrosolSuitComponent::ApplyHelmetVisibility()
+{
+	using namespace AstrosolSuit;
+	const bool bShowHelmet = !bHelmetHidden;
+	for (USkeletalMeshComponent* Follower : Followers)
+	{
+		if (!Follower)
+		{
+			continue;
+		}
+		const FString Name = Follower->GetName();
+		if (Name == TEXT("SuitHelmet") || Name == TEXT("SuitVisorGlass") || Name == TEXT("SuitVisorShade"))
+		{
+			SetShown(Follower, bShowHelmet);
+		}
+	}
+	SetShown(CrackLightMesh, bShowHelmet && CrackLevel == 1);
+	SetShown(CrackHeavyMesh, bShowHelmet && CrackLevel == 2);
+	SetShown(LeakMesh, bShowHelmet && CrackLevel == 2);
+}
+
+void UAstrosolSuitComponent::SetHelmetHidden(bool bHidden)
+{
+	bHelmetHidden = bHidden;
+	ApplyHelmetVisibility();
+}
+
+bool UAstrosolSuitComponent::FootLocation(bool bLeft, FVector& OutLocation) const
+{
+	if (!BodyMesh)
+	{
+		return false;
+	}
+	const FName Ball = bLeft ? FName(TEXT("ball_l")) : FName(TEXT("ball_r"));
+	const FName Foot = bLeft ? FName(TEXT("foot_l")) : FName(TEXT("foot_r"));
+	if (BodyMesh->GetBoneIndex(Ball) != INDEX_NONE)
+	{
+		OutLocation = BodyMesh->GetBoneLocation(Ball);
+		return true;
+	}
+	if (BodyMesh->GetBoneIndex(Foot) != INDEX_NONE)
+	{
+		OutLocation = BodyMesh->GetBoneLocation(Foot);
+		return true;
+	}
+	return false;
+}
+
+void UAstrosolSuitComponent::PlaceFootprints(bool bLeft, bool bRight, bool bBoth)
+{
+	if (!bLeft && !bRight && !bBoth)
+	{
+		return;
+	}
+	UAstrosolFootprintSubsystem* Prints = UAstrosolFootprintSubsystem::Get(this);
+	AAstrosolCharacter* OwnerCharacter = Character();
+	if (!Prints || !OwnerCharacter)
+	{
+		return;
+	}
+
+	auto PlaceOne = [this, Prints, OwnerCharacter](bool bIsLeft)
+	{
+		FVector Location;
+		if (!FootLocation(bIsLeft, Location))
+		{
+			if (!bLoggedMissingFootBone)
+			{
+				bLoggedMissingFootBone = true;
+				AstrosolLogFailure(
+					TEXT("AstrosolSuit footprint bones"),
+					TEXT("UAstrosolSuitComponent::PlaceFootprints"),
+					TEXT("ball_l/ball_r and foot_l/foot_r are missing, so boot prints cannot be placed"));
+			}
+			return;
+		}
+		Prints->PlaceStep(OwnerCharacter, Location, bIsLeft);
+	};
+
+	if (bBoth || bLeft)
+	{
+		PlaceOne(true);
+	}
+	if (bBoth || bRight)
+	{
+		PlaceOne(false);
+	}
 }
 
 float UAstrosolSuitComponent::LivePitch() const
@@ -1048,6 +1253,12 @@ void UAstrosolSuitComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	}
 	UpdateBody(DeltaTime);
 	UpdateLook(DeltaTime);
+	if (UAstrosolSoundBoard* Board = UAstrosolSoundBoard::Get(this))
+	{
+		const AAstrosolCharacter* OwnerCharacter = Character();
+		Board->TrackHeadTurn(OwnerCharacter->GetControlRotation(), DeltaTime,
+			!bFalling && !OwnerCharacter->IsInventoryOpen() && !OwnerCharacter->IsCheatMenuOpen() && !OwnerCharacter->IsWristCursorActive());
+	}
 	UpdateWrist(DeltaTime);
 	UpdateVisor(DeltaTime);
 	UpdateHold(DeltaTime);

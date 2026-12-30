@@ -41,6 +41,11 @@ public:
 	float GetSunVisibleFraction() const { return SunVisibleFraction; }
 	float GetSunCoverFactor() const { return SunCoverFactor; }
 	FString GetClockText() const;
+	/** Clock hours, 0 to 24. 6 is sunrise and 18 is sunset. */
+	float GetClockHours() const;
+	void SetClockHours(float Hours);
+	float GetSkySpeed() const { return SkySpeedMultiplier; }
+	void SetSkySpeed(float Multiplier);
 	UAstrosolTerrainShadowComponent* GetTerrainShadow() const { return TerrainShadow; }
 
 protected:
@@ -79,6 +84,7 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Astrosol")
 	float DayLengthSeconds = 600.0f;
+	float SkySpeedMultiplier = 1.0f;
 
 private:
 	FVector SunDirection = FVector::ForwardVector;

@@ -5,6 +5,7 @@ import numpy as np
 import suit_common as C
 from rig import *
 from export_anim import C2U
+from clips import footsteps
 
 
 def local_ue(G):
@@ -28,8 +29,8 @@ for name, (fr, loop) in CL.items():
         if np.abs(t - t[0]).max() < 1e-4: t = t[:1]
         tr[n] = [t.round(4).tolist(), q.round(7).tolist()]
     k = len(fr) // 3
-    out[name] = {'frames': len(fr), 'tracks': tr, 'k': k,
-                 'check': {b: (C2U @ fr[k][b][1] * 100).round(3).tolist() for b in ('camera', 'hand_l', 'hand_r', 'head')}}
+    out[name] = {'frames': len(fr), 'loop': bool(loop), 'steps': footsteps(name), 'tracks': tr, 'k': k,
+                 'check': {b: (C2U @ fr[k][b][1] * 100).round(3).tolist() for b in ('camera', 'hand_l', 'hand_r', 'head', 'foot_l')}}
 json.dump(out, open(os.path.join(C.WORK, 'tracks.json'), 'w'))
 # Keep the fitted right-hand sockets in step with the clips.
 for k in ('ToolSocket_R', 'HandSocket_R'):

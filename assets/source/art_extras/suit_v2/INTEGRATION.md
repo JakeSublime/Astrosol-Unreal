@@ -14,7 +14,8 @@ These are art assets only. The game still uses the first suit in `/Game/Astrosol
 | Clip | Seconds | Loops | Starts in | Ends in |
 | --- | --- | --- | --- | --- |
 | `idle` | 4.0 | yes | standing | standing |
-| `jog_forward`, `jog_back`, `jog_left`, `jog_right` | 0.7 | yes | loop frame 0 | loop frame 0 |
+| `jog_forward`, `jog_back`, `jog_left`, `jog_right` | 1.8 | yes | loop frame 0 | loop frame 0 |
+| `sprint_forward` | 1.5 | yes | loop frame 0 | loop frame 0 |
 | `jog_<dir>_start` | 0.4 | no | standing | loop frame 0 |
 | `jog_<dir>_stop` | 0.4 | no | loop frame 0 | standing |
 | `jog_forward_to_back` | 0.4 | no | forward frame 0 | back frame 0 |
@@ -29,7 +30,8 @@ These are art assets only. The game still uses the first suit in `/Game/Astrosol
 | `wrist_raise` | 0.4 | no | standing | `wrist_hold` |
 | `wrist_hold` | 3.0 | yes | `wrist_hold` | `wrist_hold` |
 | `wrist_lower` | 0.367 | no | `wrist_hold` | standing |
-| `wrist_jog_forward`, `_back`, `_left`, `_right` | 0.7 | yes | loop frame 0 | loop frame 0 |
+| `wrist_jog_forward`, `_back`, `_left`, `_right` | 1.8 | yes | loop frame 0 | loop frame 0 |
+| `wrist_sprint_forward` | 1.5 | yes | loop frame 0 | loop frame 0 |
 | `visor_down` | 1.2 | no | standing, shade up | standing, shade down |
 | `visor_up` | 1.2 | no | standing, shade down | standing, shade up |
 
@@ -51,7 +53,28 @@ Suggested crossfades:
 
 The head stays level in every idle, jog, jump, float, and land clip. It only bobs a few centimeters. The jog clips counter-rotate the neck against the chest, so do not copy the local `head` rotation from `hold_tool` the way `FAstrosolSuitAnimProxy::Evaluate` does now. That would put the chest lean back into the helmet. Apply look in component space on the `helmet` bone instead.
 
-The feet in `jog_forward` travel about 2.4 m/s at normal speed. At the default 6 m/s walk speed they will slide somewhat. A play rate around 1.3 helps, and the feet are rarely visible in first person.
+The jog loops are a low-gravity lope. Each foot is on the ground for 15% of the cycle, and the rest is a float to the next step. At `suit_jog_rate` 1.3 one cycle lasts 1.38 s. The camera rises and falls about 10 cm per step. The clips are authored for that 1.3 rate, so leave it as it is.
+
+### Sprint
+
+`A_SuitV2_sprint_forward` and `A_SuitV2_wrist_sprint_forward` are in `/Game/Astrosol/Equipment/SuitV2/Animations`. The game code does not use them yet. Sprinting should only work while moving forward.
+
+- Limit `AAstrosolCharacter::WantsSprintSpeed` to forward movement. The clips suit straight ahead and gentle forward diagonals.
+- In `UAstrosolSuitComponent::UpdateStride`, stop multiplying `Rate` by `sprint_speed_multiplier`. While sprinting, advance `StridePhase` by `Rate / 1.5 s`, which gives a 1.15 s cycle at `suit_jog_rate` 1.3.
+- The sprint clips share the jog foot timing: the left foot lands at phase 0 and the right at 0.5. Sample them at `StridePhase * length` and blend from the locomotion pose over about 0.25 s.
+- With the wrist up, use `wrist_sprint_forward` in place of `BS_SuitV2_WristLocomotion` for the left arm.
+- The camera rises and falls about 13.5 cm per step while sprinting.
+
+### Footsteps
+
+Every jog, sprint, and wrist locomotion loop has two sync markers on a `Footsteps` track: `Footstep_L` where the left foot lands and `Footstep_R` where the right foot lands. Each one should play a random sound from `assets/audio/footsteps`.
+
+`FAstrosolSuitAnimProxy` samples poses directly, so Unreal will not fire animation events on its own. Check the markers in `UAstrosolSuitComponent::UpdateStride`:
+
+- Read `AuthoredSyncMarkers` from one clip: the one `StrideSeconds` came from, or `A_SuitV2_sprint_forward` while that clip is playing. All jog loops share the same timing, so one clip covers diagonals without double steps. Do not also fire from the wrist clips.
+- Turn each marker into a phase with `Marker.Time / Clip->GetPlayLength()`. Fire when `StridePhase` passes it this frame, including when the phase wraps from 1 back to 0. `Footstep_L` sits at phase 0, so use a range that is closed on one end only.
+- Only fire while the character is moving on the ground and `Stride` is above about 0.3, so steps stay quiet when standing or easing to a stop.
+- In `UAstrosolSoundBoard`, list `assets/audio/footsteps/*.ogg` once at load and decode each with `LoadOgg(TEXT("footsteps/<file>"), false)`. Pick at random and avoid repeating the previous sound. `PlayCue` shares four voices with the other cues.
 
 ## Layering
 

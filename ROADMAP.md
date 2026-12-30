@@ -4,22 +4,10 @@ Features that are not in the game yet. `Astrosol_Design_Diagram.drawio` is the f
 
 ## Arrival
 
-### Escape pod
-A new game starts as the pod door opens and pushes the player out. Grox boots on a damaged backup core with survival protocols only. Both start with broken memory.
-
-### Pod supplies
-The emergency ration and water come from the pod and get used. Suit diagnostics and an emergency repair follow.
-
 ### Memory fragments
 New materials, first-time damage, research, and set experiences surface corrupted memories. Grox tries to reconstruct them. Upgrading Grox makes fragments easier to notice and read. Full recovery stays optional.
 
 ## World
-
-### Sun arc
-The sun stays lower in its arc over the sky, so craters always keep dark, shaded spots. The gas giant's angle may need the same pass so an eclipse can still happen.
-
-### Ice in shade
-Ice sits in the dark areas of craters. Only craters at or above a set size hold ice. A smaller crater does not shade enough to keep ice frozen.
 
 ### Radiation events
 Rare environmental events spike radiation above the normal sun and gas-giant rates, then fade.
@@ -47,23 +35,11 @@ Rare finds on an otherwise empty surface. They are not buildings.
 
 ## Deep moon layers
 
-### Layers still ahead
-The 2000 m column, diagram host rocks, caves, and diagram ore pockets are in the game. Still ahead in those layers: cave life, lithium brine, meteors, and Layer 8 contents.
-
-Layer 3, Dark basalt: some fungus, moss, or algae in pockets and caves. No brine yet.
-
-Layer 4, Gabbro: denser growth. Very low chance of small insects. Lithium brine starts here.
-
-Layer 5, Norite: growth always present. Higher chance of small insects. Low chance of small biters. Brine continues.
-
-Layer 6, Pyroxenite: lots of earlier life. Very low chance of large biters.
-
-Layer 7, Peridotite: same life as above. High chance of biters.
-
-Layer 8, Hot peridotite: hellish reward layer. Strange and alien. Answers the crash and the memory loss. No ore yet. Contents still open.
-
 ### Meteorites
-Crater sizes, smallest to largest: micro, small, medium, large, huge, wide, basin. From the chosen crater size upward, half the impact sites hold a meteor. The meteor is a sphere about 25% of the crater width, half buried. 97% are graphite. 3% are native gold. Graphite exists only in meteors.
+From the chosen crater size upward, half the impact sites hold a meteor. The meteor is a sphere about 25% of the crater width, half buried. 97% are graphite. 3% are native gold. Graphite exists only in meteors.
+
+### Radioactive deposits
+Thorite and zircon give off radiation that can be detected nearby while mining.
 
 ### Lithium brine
 Lithium is not a mined crystal. Brine starts in gabbro, not dark basalt, sits in caves that have the greenery, and gets more common as that greenery gets thicker. Exact rates are not set.
@@ -81,7 +57,7 @@ Later, the companion can be an insect.
 
 ## Suit
 
-Survival drain, the HUD, inventory, the survival suit recipes, climate control, the survival jump jet, and the sprint cost are in the game. The suit work below is still ahead.
+Survival drain, the wrist display, inventory, the survival suit recipes, climate control, the survival jump jet, and the sprint cost are in the game. The suit work below is still ahead.
 
 ### Modular plates
 External plates have their own integrity and set how well the suit takes hits. Plates are swapped, crafted, and repaired.
@@ -93,15 +69,15 @@ Internal slots hold life support, shielding, thrusters, inventory, and tools. Mo
 Installed modules give the suit real thermal insulation and radiation resistance.
 
 ### Hydrogen thrusters
-A higher suit tier gives the jump jet more thrust and a longer burn. These stay short hops, not sustained flight. The jet gets a sound and an exhaust effect.
+A higher suit tier gives the jump jet more thrust and a longer burn. These stay short hops, not sustained flight. The jet gets an exhaust effect.
 
 ### Sprint dust
 Sprinting kicks dust up behind you and adds a little extra dust to the suit, including at night.
 
-### Suit and helmet
-The player wears the suit and the helmet. Shadows fall across them. The camera looks out through the visor.
-
 ## Grox
+
+### Basic lines
+Grox names the cause when health starts dropping: cold, heat, radiation, fall, hunger, thirst, or oxygen. One-time lines mark the first mine, first place, a damaging fall, shade, and sunrise.
 
 ### Steady presence
 Grox stays with you, so the moon feels less empty.
@@ -126,30 +102,29 @@ There is no minimap. From the wrist, set a waypoint and Grox remembers it. Choos
 
 ## Inventory
 
-The 24-slot backpack, 9-slot hotbar, equipment slots, starting med kits and repair kits, and the survival suit recipes are in the game. The inventory work below is still ahead.
+The 30-slot backpack, 9-slot hotbar, equipment slots, and the survival suit recipes are in the game. Starting supplies, including med kits and repair kits, begin in the drop pod locker. The inventory work below is still ahead.
 
 ### Material energy
-Mined blocks become type-specific energy in the backpack. That energy converts back only into the same material or its refined forms. It has no physical bulk, which is why the pack can hold so much.
+Mined material becomes type-specific energy in the backpack. That energy converts back only into the same material or its refined forms. It has no physical bulk, which is why the pack can hold so much.
 
 ### Backpack mass
-The backpack uses mass. There is no limit on how many of one block or item you can hold, and no need for separate stacks of the same block. The pack is full when the mass in use reaches its limit. The most entries the backpack can hold is still open. A different suit, or a suit upgrade, can raise the mass limit.
-
-### Volatile uses
-Ice and other volatiles expand from oxygen and water into coolant, chemical feedstock, and propellant.
+The backpack uses mass. There is no limit on how many of one material or item you can hold, and no need for separate stacks of the same material. The pack is full when the mass in use reaches its limit. The most entries the backpack can hold is still open. A different suit, or a suit upgrade, can raise the mass limit.
 
 ## Crafting
+
+Refining recipes for every ore and rock layer are in the game, from tier 0 to tier 4, along with the suit repair kit. The crafting work below is still ahead.
 
 ### Food production
 Food grows past emergency rations, from simple production up to crops.
 
 ### Fabrication chains
-Recipes extend from raw ore through components and finished parts to higher tiers.
+Recipes extend from refined materials through components and finished parts to higher tiers.
 
 ### Sodium
-Sodium is refined from basalt or regolith sand. It is the first battery metal. Lithium comes later, from the deep brine.
+Sodium becomes the first battery metal. Lithium comes later, from the deep brine.
 
 ### Rare earths
-Rare earths are one resource, the family that includes neodymium. They come from merrillite. Neodymium is the laser metal refined from that resource.
+Rare earth concentrate gets uses of its own. Neodymium oxide becomes the laser metal.
 
 ### Steel
 Steel is iron and carbon. Chromium hardens gear. Nickel toughens it. Hardened steel is steel, chromium, and nickel.
@@ -157,12 +132,18 @@ Steel is iron and carbon. Chromium hardens gear. Nickel toughens it. Hardened st
 ### Plutonium
 Plutonium is refined from uranium. It is never mined.
 
+### Refined materials
+Lithium carbonate, graphite powder, and gold ingots get sources and uses. Art for these already exists in `Content/Astrosol/Items`.
+
+### Material uses
+Every refined material gets a use, such as glass and optics from silica sand.
+
+### Kits
+Med kits get a recipe.
+
 ## Tiers
 
-Gear, tools, the suit, machines, crafters, and compute cards share one ladder.
-
-### Survival
-Level 0. This is the crash-landing kit. The survival crafter is the one built into the suit.
+Gear, tools, the suit, machines, crafters, and compute cards share one ladder. Level 0, Survival, is in the game. Recipes for levels 1 to 4 exist and wait for their crafters.
 
 ### Basic
 Level 1. The basic crafter is the first machine you place.
@@ -199,7 +180,7 @@ Research, automation, and base machines need power.
 Compute cards sit in farms and use the same five levels as the other gear. A higher level finishes work faster and draws more power.
 
 ### Research ideas
-Finding a new block, or crafting a new item, can give Grox an idea.
+Finding a new material, or crafting a new item, can give Grox an idea.
 
 ### Sending Grox
 If the compute is there, you can send Grox to work that idea. One project runs at a time.
@@ -238,7 +219,7 @@ Weapons, turrets, barriers, and suit armor are researched and built for the deep
 One rolling autosave, about every 5 to 10 minutes, plus as many manual saves as you want. A save keeps the player, inventory, suit configuration, research progress, explored space, and edits. Continue and Load read it.
 
 ### Death
-If you die, you reload. There is no respawn. Death does not drop the backpack and does not reset stats.
+Reaching 0 health kills the player. If you die, you reload. There is no respawn. Death does not drop the backpack and does not reset stats.
 
 ### Settings
 Display, audio, and controls from the main menu. Some balance values can be changed here too.
@@ -248,11 +229,17 @@ Display, audio, and controls from the main menu. Some balance values can be chan
 ### Splash
 A splash screen comes before the main menu.
 
+### Main menu
+The game opens on a main menu with New Game, Continue, Load, Settings, and Exit.
+
+### Pause menu
+A pause menu stops play.
+
 ### Readouts
-Grox keeps a dialogue log. The pack can show its energy list. Research status stays on a readout. Suit vitals now sit on a permanent HUD. Later they move to the arm device.
+Grox keeps a dialogue log. The pack can show its energy list. Research status stays on a readout.
 
 ### Pressure gauge
-A pressure gauge reads out on the HUD or the arm device.
+A pressure gauge reads out on the HUD or the wrist display.
 
 ## Progression
 
@@ -269,27 +256,15 @@ Grow power and compute, refine materials, automate, dig deeper, and handle threa
 Extreme depths, the ultimate compute level, and advanced fabrication. Full memory recovery stays optional.
 
 ### Leave
-Around 1000 to 1200 blocks down, in a column about 2000 deep, you have the resources and technology to leave the moon. Leaving ends the game.
+Around 1000 to 1200 m down, in a column about 2000 m deep, you have the resources and technology to leave the moon. Leaving ends the game.
 
 ### Stay
 You can stay instead. The crash came from an anomaly, and going deeper is how you learn what it was. Leaving and staying each have their own cost.
 
 ## Feel
 
-### Helmet and visor
-The player wears the suit and the helmet. Shadows fall across them. The camera looks out through the visor. A soft helmet edge darkens the corners and the top. The center stays clear. The visor is clear glass with faint fixed scratches and smudges that catch the light. At some angles the sun glints and flares on it. The shade flips down over the glass, cuts glare, plays a short mechanical sound, and can tint the view. Below 50% suit integrity a crack shows on the visor. Below 20% the glass is smashed and oxygen starts leaking.
-
-### Suit audio
-Helmet breathing is close-mic. It is slow and calm at rest, faster and labored under exertion or low oxygen, and strained when oxygen is very low. A quick head turn rubs fabric. Life support hums faintly. The interface clicks now and then. Thirst brings a dry mouth. Hunger growls. Low health grunts. A strange noise grows as radiation rises. Below 20% suit integrity, the oxygen leak hisses.
-
 ### Suit state
 A soft light runs along the inside edge of the helmet. Past about half power, it dims as power falls. Low power, or a falling temperature, forms ice on the inside of the visor. Oxygen and power are felt through the suit, not through bars left on screen.
-
-### World feel
-Walking and jumping kick small puffs that hang in the low gravity. The sun and the landscape are brighter during the day. Sunlit ground is bright and shadows are nearly black. The visor is what cuts that glare. The camera looks out through the helmet visor. Moving has a light bob. A fast look or jump lags a little, so the camera feels attached to the suit.
-
-### Arm device
-A button raises a device on the arm. It shows oxygen, radiation, health, power, and the rest. No permanent stat HUD. A wave on that device is green and large when healthy. As health falls it shifts yellow, then orange, then red, beats faster, and shrinks. A percentage is shown. Near the radiation damage threshold the view shifts yellow and shimmers. When a resource runs low, or a harmful stat runs high, the arm device sounds a minor, major, or critical alarm.
 
 ### Look
 Equipment, tools, and other items are high quality. The galaxies in the sky are much smaller. There are more of them, small enough that a hard look shows a galaxy where a star seemed to be. A streak of the galaxy runs across the sky.
@@ -298,19 +273,6 @@ Equipment, tools, and other items are high quality. The galaxies in the sky are 
 
 ### Timed tick
 An internal tick runs on game time. It is not tied to the frame rate. Electricity, machines, crop growth, and slow buildup such as water or dust on machines advance on that tick.
-
-## Content
-
-### Mod folders
-A dropped-in folder can add terrain materials, items, tools, and crafting recipes.
-
-### Content classes
-Terrain materials, items, and tools and equipment are each a class. A new piece is an instance of that class. Built-in content and mods use the same classes.
-
-## Technical
-
-### Unreal world
-Unreal Engine 5.9 C++. Voxel Plugin Free Legacy. C++ generators. Smooth density terrain. LOD streaming. Nanite is not required for terrain. Saves keep edits and explored space. The surface is drawn farther. Fallback: custom C++ voxel system if Free Legacy fails.
 
 ## Still open
 

@@ -1,9 +1,5 @@
 {
-  "key": "astrosol:regolith_sand",
   "name": "Regolith sand",
-  "blurb": "Ground regolith. Combine it with water to make electrolyte.",
-  "picture": "res://assets/art/items/sands/regolith_sand/regolith_sand_item.png",
-  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_RegolithSand.T_Icon_RegolithSand",
-  "model": "res://assets/art/items/sands/regolith_sand/regolith_sand.glb",
-  "placeable": false
+  "description": "Ground regolith. Combine it with water to make electrolyte.",
+  "icon": "/Game/Astrosol/Items/Sands/RegolithSand/Icons/T_Icon_RegolithSand"
 }

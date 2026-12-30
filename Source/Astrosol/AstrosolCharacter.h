@@ -16,6 +16,7 @@ class UAstrosolJumpJetComponent;
 class UAstrosolMiningComponent;
 class UAstrosolSuitComponent;
 class UAstrosolSurvivalComponent;
+class UAstrosolDevToolsComponent;
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
@@ -60,6 +61,9 @@ class ASTROSOL_API AAstrosolCharacter : public ACharacter
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Astrosol", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UAstrosolJumpJetComponent> JumpJet;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Astrosol", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UAstrosolDevToolsComponent> DevTools;
+
 	UPROPERTY()
 	TObjectPtr<UInputAction> MoveAction;
 
@@ -101,8 +105,10 @@ public:
 	UAstrosolSuitComponent* GetSuit() const { return Suit; }
 	UAstrosolHudWidget* GetHudWidget() const { return HudWidget; }
 	UAstrosolJumpJetComponent* GetJumpJet() const { return JumpJet; }
+	UAstrosolDevToolsComponent* GetDevTools() const { return DevTools; }
 	/** False while spawn hold, the drop pod, or a fall reaction has the controls. */
 	bool CanUseJumpJet() const;
+	bool IsSpawnHeld() const { return bSpawnHeld; }
 	/** True while the player is sprinting and actually moving on the ground. */
 	bool IsSprinting() const;
 	/** True while the raised wrist display owns the mouse cursor. */
@@ -186,6 +192,7 @@ protected:
 	bool SprintControlsAvailable() const;
 	bool SprintKeyDown() const;
 	bool WantsSprintSpeed() const;
+	bool HasForwardSprintInput() const;
 	void SelectHotbar(int32 Index);
 
 	void MoveInput(const FInputActionValue& Value);
@@ -236,6 +243,7 @@ private:
 	float BaseWalkSpeedCms = 0.0f;
 	bool bSprintHeld = false;
 	float SprintSpeedMultiplier = 1.5f;
+	float SprintMaxAngleDeg = 50.0f;
 	FKey SprintKey;
 	float LedgeDropSpeedShare = 0.25f;
 	float LedgeMinDropCm = 100.0f;

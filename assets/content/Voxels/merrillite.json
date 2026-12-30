@@ -1,0 +1,21 @@
+{
+  "name": "Merrillite",
+  "description": "A rare-earth ore in norite. Rare earths are one resource. Refine it into rare earth concentrate.",
+  "icon": "assets/art/voxels/merrillite/merrillite.png",
+  "kind": "ore",
+  "mine_seconds": 3,
+  "placeable": true,
+  "yields": "merrillite",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/Merrillite/Materials/MI_merrillite",
+  "material_slot": 20,
+  "spawn": {
+    "min_depth": 1000,
+    "max_depth": 1250,
+    "rarity": "scarce",
+    "site_span": 14,
+    "salt": 11003,
+    "order": 9
+  }
+}

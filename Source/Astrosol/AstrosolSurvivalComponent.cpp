@@ -33,6 +33,8 @@ namespace AstrosolSurvival
 	float GiantWarmthC() { return AstrosolGameConfig::GetFloat(TEXT("giant_warmth"), 12.0f); }
 	float DoseGain() { return AstrosolGameConfig::GetFloat(TEXT("dose_gain_per_rad"), 0.05f); }
 	float DoseRecover() { return AstrosolGameConfig::GetFloat(TEXT("dose_recover_per_sec"), 0.10f); }
+	float DoseGainFromRads() { return AstrosolGameConfig::GetFloat(TEXT("dose_gain_from_rads"), 0.5f); }
+	float DoseRecoverBelowRads() { return AstrosolGameConfig::GetFloat(TEXT("dose_recover_below_rads"), 0.1f); }
 	float DoseLightAt() { return AstrosolGameConfig::GetFloat(TEXT("dose_light_at"), 50.0f); }
 	float DoseHeavyAt() { return AstrosolGameConfig::GetFloat(TEXT("dose_heavy_at"), 80.0f); }
 	float DoseLightDps() { return AstrosolGameConfig::GetFloat(TEXT("dose_light_dps"), 1.5f); }
@@ -370,6 +372,11 @@ void UAstrosolSurvivalComponent::DevEmptyAll()
 	}
 }
 
+FAstrosolShelterSample UAstrosolSurvivalComponent::GetShelterSample() const
+{
+	return Shelter ? Shelter->GetSample() : FAstrosolShelterSample();
+}
+
 float UAstrosolSurvivalComponent::TierDamage(bool bSafe, bool bLight, float LightDps, float HeavyDps)
 {
 	if (bSafe)
@@ -456,8 +463,15 @@ void UAstrosolSurvivalComponent::StepSurvival()
 
 	if (!AstrosolDevFlags::StatIsPaused(EAstrosolDevStat::Radiation))
 	{
-		RadiationDose += RadsPerSecond * AstrosolSurvival::DoseGain() * Dt;
-		RadiationDose -= AstrosolSurvival::DoseRecover() * Dt;
+		// Between the two thresholds the dose holds steady.
+		if (RadsPerSecond >= AstrosolSurvival::DoseGainFromRads())
+		{
+			RadiationDose += RadsPerSecond * AstrosolSurvival::DoseGain() * Dt;
+		}
+		else if (RadsPerSecond < AstrosolSurvival::DoseRecoverBelowRads())
+		{
+			RadiationDose -= AstrosolSurvival::DoseRecover() * Dt;
+		}
 		RadiationDose = FMath::Clamp(RadiationDose, 0.0f, 100.0f);
 	}
 
@@ -531,7 +545,7 @@ void UAstrosolSurvivalComponent::StepSurvival()
 	}
 	Damage += TierDamage(
 		RadiationDose < AstrosolSurvival::DoseLightAt(),
-		RadiationDose <= AstrosolSurvival::DoseHeavyAt(),
+		RadiationDose < AstrosolSurvival::DoseHeavyAt(),
 		AstrosolSurvival::DoseLightDps(),
 		AstrosolSurvival::DoseHeavyDps()) * Dt;
 	Damage += TierDamage(

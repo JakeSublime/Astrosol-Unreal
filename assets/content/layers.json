@@ -1,0 +1,42 @@
+{
+  "layers": [
+    {
+      "voxel": "regolith",
+      "end_depth": 5,
+      "ores": false
+    },
+    {
+      "voxel": "breccia",
+      "end_depth": 250
+    },
+    {
+      "voxel": "basalt",
+      "end_depth": 500
+    },
+    {
+      "voxel": "dark_basalt",
+      "end_depth": 750
+    },
+    {
+      "voxel": "gabbro",
+      "end_depth": 1000
+    },
+    {
+      "voxel": "norite",
+      "end_depth": 1250
+    },
+    {
+      "voxel": "pyroxenite",
+      "end_depth": 1500
+    },
+    {
+      "voxel": "peridotite",
+      "end_depth": 1750
+    },
+    {
+      "voxel": "hot_peridotite",
+      "end_depth": 2000,
+      "ores": false
+    }
+  ]
+}

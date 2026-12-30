@@ -3,54 +3,13 @@
 #include "CoreMinimal.h"
 #include "AstrosolItemTypes.generated.h"
 
-UENUM(BlueprintType)
-enum class EAstrosolItemId : uint8
+/**
+ * Runtime handle for one piece of content. The content registry hands these out when it
+ * loads assets/content, so the number means nothing between runs. Use the piece key for that.
+ */
+enum class EAstrosolItemId : uint16
 {
-	None,
-	Suit,
-	Converter,
-	Oxygen,
-	Water,
-	Recharger,
-	Ration,
-	Ice,
-	MedKit,
-	RepairKit,
-	Hydrogen,
-	Regolith,
-	Basalt,
-	RegolithSand,
-	BasaltSand,
-	CopperOre,
-	IronOre,
-	Bauxite,
-	CopperIngot,
-	IronIngot,
-	AluminumIngot,
-	Electrolyte,
-	Gabbro,
-	Peridotite,
-	Bedrock,
-	Ilmenite,
-	Breccia,
-	DarkBasalt,
-	Norite,
-	Pyroxenite,
-	HotPeridotite,
-	Cristobalite,
-	NativeIron,
-	NativeCopper,
-	Anorthite,
-	Troilite,
-	Taenite,
-	Chromite,
-	Thorite,
-	Merrillite,
-	Olivine,
-	Diamond,
-	Zircon,
-	Wolframite,
-	Rock
+	None = 0
 };
 
 UENUM(BlueprintType)
@@ -63,20 +22,10 @@ enum class EAstrosolCraftTier : uint8
 	Ultimate = 4
 };
 
-UENUM(BlueprintType)
-enum class EAstrosolRecipeId : uint8
+/** Runtime handle for one recipe, handed out by the content registry. */
+enum class EAstrosolRecipeId : uint16
 {
-	None,
-	Water,
-	OxygenHydrogen,
-	RegolithSand,
-	BasaltSand,
-	CopperIngots,
-	IronIngots,
-	AluminumIngots,
-	Electrolyte,
-	ElectrolyteFromBasaltSand,
-	BasicSuitRecharger
+	None = 0
 };
 
 USTRUCT(BlueprintType)
@@ -87,7 +36,6 @@ struct FAstrosolItemStack
 	UPROPERTY()
 	FName Key;
 
-	UPROPERTY()
 	EAstrosolItemId Id = EAstrosolItemId::None;
 
 	UPROPERTY()
@@ -101,10 +49,8 @@ struct FAstrosolCraftJob
 {
 	GENERATED_BODY()
 
-	UPROPERTY()
 	EAstrosolRecipeId RecipeId = EAstrosolRecipeId::None;
 
-	UPROPERTY()
 	EAstrosolItemId OutputId = EAstrosolItemId::None;
 
 	UPROPERTY()
@@ -142,7 +88,10 @@ namespace AstrosolItems
 	bool IsPlaceable(EAstrosolItemId Id);
 	bool CanEquipInConverterSlot(EAstrosolItemId Id);
 	float MineSeconds(EAstrosolItemId Id);
-	float ConverterMultiplier();
+	/** Mining time multiplier of that tool. 1 when ToolId is not a tool. */
+	float ConverterMultiplier(EAstrosolItemId ToolId);
+	/** Every piece a player can carry, sorted by display name. Air and bedrock are left out. */
+	void GetAllItems(TArray<EAstrosolItemId>& OutIds);
 	float ConsumableRestore(EAstrosolItemId Id);
 	FName ConsumableUseKind(EAstrosolItemId Id);
 	EAstrosolItemId YieldItemId(EAstrosolItemId VoxelId);

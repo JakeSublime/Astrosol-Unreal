@@ -6,6 +6,7 @@
 #include "AstrosolMoonGenerator.h"
 #include "AstrosolWorldLayout.h"
 #include "AstrosolDevFlags.h"
+#include "AstrosolDevTools.h"
 #include "AstrosolDropPod.h"
 #include "AstrosolFlashlightComponent.h"
 #include "AstrosolHudWidget.h"
@@ -315,12 +316,13 @@ AAstrosolCharacter::AAstrosolCharacter()
 	Flashlight = CreateDefaultSubobject<UAstrosolFlashlightComponent>(TEXT("Flashlight"));
 	Suit = CreateDefaultSubobject<UAstrosolSuitComponent>(TEXT("Suit"));
 	JumpJet = CreateDefaultSubobject<UAstrosolJumpJetComponent>(TEXT("JumpJet"));
-	if (!Survival || !Inventory || !Mining || !Flashlight || !Suit || !JumpJet)
+	DevTools = CreateDefaultSubobject<UAstrosolDevToolsComponent>(TEXT("DevTools"));
+	if (!Survival || !Inventory || !Mining || !Flashlight || !Suit || !JumpJet || !DevTools)
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolCharacter suit components"),
 			TEXT("AAstrosolCharacter::AAstrosolCharacter"),
-			TEXT("Failed to create survival, inventory, mining, flashlight, suit, or jump jet"));
+			TEXT("Failed to create survival, inventory, mining, flashlight, suit, jump jet, or dev tools"));
 	}
 }
 
@@ -352,6 +354,7 @@ void AAstrosolCharacter::BeginPlay()
 		}
 		ApplyWalkSlope();
 		SprintSpeedMultiplier = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("sprint_speed_multiplier"), 1.5f), 1.0f);
+		SprintMaxAngleDeg = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("sprint_max_angle"), 50.0f), 0.0f, 180.0f);
 		SprintKey = AstrosolGameConfig::GetBind(TEXT("sprint"), EKeys::LeftShift);
 		LedgeDropSpeedShare = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("ledge_drop_speed_share"), 0.25f), 0.0f);
 		LedgeMinDropCm = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("ledge_min_drop"), 1.0f), 0.0f) * 100.0f;
@@ -384,6 +387,10 @@ void AAstrosolCharacter::BeginPlay()
 		}
 	}
 	LogSpawnViewIfUnexpected();
+	if (DevTools)
+	{
+		DevTools->DisableEngineWireframeBind();
+	}
 	EnsureHud();
 	if (UWorld* World = GetWorld())
 	{
@@ -561,8 +568,12 @@ void AAstrosolCharacter::EjectOrInteractPressed()
 void AAstrosolCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	TrackFallSpeed();
-	CheckLedgeLaunch(DeltaSeconds);
+	const bool bFlying = DevTools && DevTools->IsFlying();
+	if (!bFlying)
+	{
+		TrackFallSpeed();
+		CheckLedgeLaunch(DeltaSeconds);
+	}
 	ClampLookPitch();
 	ApplyUphillWalkSpeed();
 }
@@ -594,10 +605,47 @@ void AAstrosolCharacter::RefreshSprintHeld()
 	bSprintHeld = SprintKeyDown();
 }
 
+bool AAstrosolCharacter::HasForwardSprintInput() const
+{
+	const UCharacterMovementComponent* Movement = GetCharacterMovement();
+	FVector Dir = FVector::ZeroVector;
+	if (Movement)
+	{
+		Dir = Movement->GetCurrentAcceleration();
+		Dir.Z = 0.0;
+	}
+	if (Dir.IsNearlyZero())
+	{
+		Dir = GetPendingMovementInputVector();
+		Dir.Z = 0.0;
+	}
+	if (Dir.IsNearlyZero())
+	{
+		Dir = GetVelocity();
+		Dir.Z = 0.0;
+	}
+	if (Dir.IsNearlyZero())
+	{
+		return false;
+	}
+
+	FVector Facing = GetActorForwardVector();
+	Facing.Z = 0.0;
+	if (Facing.IsNearlyZero())
+	{
+		return false;
+	}
+
+	Dir.Normalize();
+	Facing.Normalize();
+	const float Limit = FMath::Cos(FMath::DegreesToRadians(SprintMaxAngleDeg));
+	return FVector::DotProduct(Dir, Facing) >= Limit;
+}
+
 bool AAstrosolCharacter::WantsSprintSpeed() const
 {
 	const UCharacterMovementComponent* Movement = GetCharacterMovement();
-	return SprintKeyDown() && SprintControlsAvailable() && Movement && Movement->IsMovingOnGround();
+	return SprintKeyDown() && SprintControlsAvailable() && Movement && Movement->IsMovingOnGround() && HasForwardSprintInput();
 }
 
 bool AAstrosolCharacter::IsSprinting() const
@@ -725,7 +773,8 @@ void AAstrosolCharacter::CheckLedgeLaunch(float DeltaSeconds)
 	{
 		LedgeAirSeconds += DeltaSeconds;
 	}
-	if (!Movement->IsMovingOnGround() || bSpawnHeld || bDropPodControlsLocked || IsFallDamageLocked())
+	if (!Movement->IsMovingOnGround() || bSpawnHeld || bDropPodControlsLocked || IsFallDamageLocked()
+		|| (DevTools && DevTools->ShouldSkipLedgeLaunch()))
 	{
 		bLedgeHasLastZ = false;
 		LedgeCarriedZ = 0.0f;
@@ -843,6 +892,10 @@ void AAstrosolCharacter::TrackFallSpeed()
 void AAstrosolCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
+	if (DevTools)
+	{
+		DevTools->DisableEngineWireframeBind();
+	}
 	if (bSpawnHeld)
 	{
 		BeginSpawnHold();
@@ -1428,6 +1481,7 @@ void AAstrosolCharacter::EnsureRuntimeInput()
 	DefaultMappingContext->MapKey(InventoryAction, AstrosolGameConfig::GetBind(TEXT("toggle_inventory"), EKeys::Tab));
 	DefaultMappingContext->MapKey(UseAction, AstrosolGameConfig::GetBind(TEXT("mine"), EKeys::LeftMouseButton));
 	DefaultMappingContext->MapKey(CheatAction, AstrosolGameConfig::GetBind(TEXT("toggle_cheat"), EKeys::Slash));
+	DefaultMappingContext->MapKey(CheatAction, AstrosolGameConfig::GetBind(TEXT("toggle_cheat_alt"), EKeys::F1));
 }
 
 void AAstrosolCharacter::AddDefaultMappingContext()
@@ -1493,6 +1547,13 @@ void AAstrosolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	FInputKeyBinding& CheatKeyBind = PlayerInputComponent->BindKey(CheatKey, IE_Pressed, this, &AAstrosolCharacter::ToggleCheatMenu);
 	CheatKeyBind.bConsumeInput = true;
 	CheatKeyBind.bExecuteWhenPaused = true;
+	const FKey CheatAltKey = AstrosolGameConfig::GetBind(TEXT("toggle_cheat_alt"), EKeys::F1);
+	if (CheatAltKey != CheatKey)
+	{
+		FInputKeyBinding& CheatAltBind = PlayerInputComponent->BindKey(CheatAltKey, IE_Pressed, this, &AAstrosolCharacter::ToggleCheatMenu);
+		CheatAltBind.bConsumeInput = true;
+		CheatAltBind.bExecuteWhenPaused = true;
+	}
 
 	const FKey WristKey = AstrosolGameConfig::GetBind(TEXT("wrist_display"), EKeys::Q);
 	FInputKeyBinding& WristPressBind = PlayerInputComponent->BindKey(WristKey, IE_Pressed, this, &AAstrosolCharacter::WristPressed);
@@ -1519,6 +1580,10 @@ void AAstrosolCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 	}
 
 	EnhancedInputComponent->BindDebugKey(CheatKey, IE_Pressed, this, &AAstrosolCharacter::HandleCheatMenuDebugKey, true);
+	if (CheatAltKey != CheatKey)
+	{
+		EnhancedInputComponent->BindDebugKey(CheatAltKey, IE_Pressed, this, &AAstrosolCharacter::HandleCheatMenuDebugKey, true);
+	}
 
 	if (!MoveAction || !LookAction || !JumpAction || !InventoryAction || !UseAction || !CheatAction)
 	{
@@ -1638,6 +1703,10 @@ void AAstrosolCharacter::RefreshOpenUi()
 	{
 		Suit->RefreshWrist();
 	}
+	if (UAstrosolSoundBoard* Board = UAstrosolSoundBoard::Get(this))
+	{
+		Board->UpdateSuitSounds(*this);
+	}
 	if (bInventoryOpen && InventoryWidget)
 	{
 		InventoryWidget->RefreshInventory();
@@ -1753,7 +1822,9 @@ void AAstrosolCharacter::ToggleCheatMenu()
 void AAstrosolCharacter::HandleCheatMenuDebugKey(FKey Key, FInputActionValue Value)
 {
 	(void)Value;
-	if (Key != AstrosolGameConfig::GetBind(TEXT("toggle_cheat"), EKeys::Slash))
+	const FKey CheatKey = AstrosolGameConfig::GetBind(TEXT("toggle_cheat"), EKeys::Slash);
+	const FKey CheatAltKey = AstrosolGameConfig::GetBind(TEXT("toggle_cheat_alt"), EKeys::F1);
+	if (Key != CheatKey && Key != CheatAltKey)
 	{
 		return;
 	}
@@ -1762,7 +1833,8 @@ void AAstrosolCharacter::HandleCheatMenuDebugKey(FKey Key, FInputActionValue Val
 
 bool AAstrosolCharacter::CanUseJumpJet() const
 {
-	if (bSpawnHeld || bDropPodControlsLocked || IsFallDamageLocked() || bInventoryOpen || bCheatMenuOpen)
+	if (bSpawnHeld || bDropPodControlsLocked || IsFallDamageLocked() || bInventoryOpen || bCheatMenuOpen
+		|| (DevTools && DevTools->IsFlying()))
 	{
 		return false;
 	}
@@ -2133,7 +2205,8 @@ void AAstrosolCharacter::Hotbar9() { SelectHotbar(8); }
 
 void AAstrosolCharacter::MoveInput(const FInputActionValue& Value)
 {
-	if (bInventoryOpen || bCheatMenuOpen || bDropPodControlsLocked || IsFallDamageLocked())
+	if (bInventoryOpen || bCheatMenuOpen || bDropPodControlsLocked || IsFallDamageLocked()
+		|| (DevTools && DevTools->IsFlying()))
 	{
 		return;
 	}
@@ -2177,7 +2250,7 @@ void AAstrosolCharacter::LookInput(const FInputActionValue& Value)
 
 void AAstrosolCharacter::JumpStarted()
 {
-	if (bDropPodControlsLocked || IsFallDamageLocked())
+	if (bDropPodControlsLocked || IsFallDamageLocked() || (DevTools && DevTools->ShouldSkipJump()))
 	{
 		return;
 	}
@@ -2192,6 +2265,10 @@ void AAstrosolCharacter::JumpStarted()
 
 void AAstrosolCharacter::JumpCompleted()
 {
+	if (DevTools && DevTools->IsFlying())
+	{
+		return;
+	}
 	StopJumping();
 	if (JumpJet)
 	{
@@ -2266,6 +2343,15 @@ void AAstrosolCharacter::Landed(const FHitResult& Hit)
 	if (bIgnoreSpawnLand)
 	{
 		bIgnoreSpawnLand = false;
+		if (Suit)
+		{
+			Suit->NotifyLand(0.0f);
+		}
+		return;
+	}
+
+	if (DevTools && (DevTools->IsFlying() || DevTools->ConsumeIgnoreFallDamage()))
+	{
 		if (Suit)
 		{
 			Suit->NotifyLand(0.0f);

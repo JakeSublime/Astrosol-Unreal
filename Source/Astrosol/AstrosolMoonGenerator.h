@@ -6,6 +6,7 @@
 #include "VoxelQueryZone.h"
 #include "VoxelValue.h"
 #include "HAL/CriticalSection.h"
+#include "AstrosolTerrainMaterials.h"
 #include "AstrosolMoonGenerator.generated.h"
 
 class UAstrosolMoonGenerator;
@@ -95,31 +96,8 @@ public:
 
 	enum
 	{
-		MatRegolith = 0,
 		MatIce = 1,
-		MatBedrock = 2,
-		MatBreccia = 3,
-		MatBasalt = 4,
-		MatDarkBasalt = 5,
-		MatGabbro = 6,
-		MatNorite = 7,
-		MatPyroxenite = 8,
-		MatPeridotite = 9,
-		MatHotPeridotite = 10,
-		MatCristobalite = 11,
-		MatNativeIron = 12,
-		MatNativeCopper = 13,
-		MatAnorthite = 14,
-		MatTroilite = 15,
-		MatIlmenite = 16,
-		MatTaenite = 17,
-		MatChromite = 18,
-		MatThorite = 19,
-		MatMerrillite = 20,
-		MatOlivine = 21,
-		MatDiamond = 22,
-		MatZircon = 23,
-		MatWolframite = 24
+		MatBedrock = 2
 	};
 
 private:
@@ -176,23 +154,6 @@ private:
 		{
 			return HashCombine(GetTypeHash(Key.XBits), GetTypeHash(Key.YBits));
 		}
-	};
-
-	struct FCurvePoint
-	{
-		float Depth = 0.0f;
-		float Percent = 0.0f;
-	};
-
-	struct FOreDef
-	{
-		FString Section;
-		int32 MaterialIndex = 0;
-		float MinDepth = 0.0f;
-		float MaxDepth = 0.0f;
-		int32 SiteSpan = 7;
-		int32 Salt = 0;
-		TArray<FCurvePoint> Points;
 	};
 
 	FColumnSample SampleColumn(v_flt X, v_flt Y) const;
@@ -258,12 +219,15 @@ private:
 	float Noise3(int32 X, int32 Y, int32 Z, int32 Period) const;
 	float SeedPhase() const;
 	void LoadTier(int32 Index, const TCHAR* Name, int32 Cell, int32 RadiusMin, int32 RadiusMax, float Rarity, int32 Salt, bool bBasin, int32 BasinRim);
-	void LoadOres();
+	void CopyTerrainTable();
+	int32 HostLayerIndexForDepth(float Depth) const;
 	int32 HostIndexForDepth(float Depth) const;
+	bool HostLayerHasOres(float Depth) const;
+	bool IsOreIndex(int32 Index) const;
 	void AddHostJoinMaterials(class FVoxelMaterialBuilder& Builder, float Depth, float Scale) const;
 	int32 OreIndexAt(int32 X, int32 Y, int32 Z, float Depth) const;
-	float CurvePercent(const FOreDef& Ore, float Depth) const;
-	bool OreSiteHit(int32 X, int32 Y, int32 Z, const FOreDef& Ore, float CurvePercent) const;
+	float CurvePercent(const FAstrosolOreSpawn& Ore, float Depth) const;
+	bool OreSiteHit(int32 X, int32 Y, int32 Z, const FAstrosolOreSpawn& Ore, float CurvePercent) const;
 	float TerrainDensity(v_flt X, v_flt Y, v_flt Z, const FColumnSample& Sample) const;
 	int32 MaterialIndexAt(v_flt X, v_flt Y, v_flt Z, int32 LOD, const FColumnSample& Sample) const;
 
@@ -296,11 +260,12 @@ private:
 	mutable TMap<FIntVector, FCraterDef> CraterDefCache;
 	mutable FRWLock ColumnCacheLock;
 	mutable TMap<FColumnCacheKey, FColumnSample> ColumnCache;
-	float LayerEnds[8];
 	int32 OreSiteSize = 10;
 	int32 OrePocketPeriod = 3;
 	float OrePocketThreshold = 0.82f;
-	TArray<FOreDef> Ores;
+	TArray<FAstrosolHostLayer> HostLayers;
+	TArray<FAstrosolOreSpawn> Ores;
+	TArray<FAstrosolTerrainTable::EKind> MaterialKinds;
 	EVoxelMaterialConfig MaterialConfig = EVoxelMaterialConfig::MultiIndex;
 	TSharedPtr<FAstrosolWorldLayout, ESPMode::ThreadSafe> WorldLayout;
 };

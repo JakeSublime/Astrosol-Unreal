@@ -17,6 +17,7 @@
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
+#include "Components/PanelWidget.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
@@ -40,9 +41,13 @@ namespace AstrosolHud
 	const FLinearColor Slot(0.04f, 0.045f, 0.05f, 0.88f);
 	constexpr float HotbarSlot = 72.0f;
 	constexpr float HotbarIcon = 56.0f;
-	const FLinearColor Caution(1.0f, 0.72f, 0.04f, 1.0f);
+	const FLinearColor Caution(1.0f, 0.38f, 0.03f, 1.0f);
 	const FLinearColor Harm(1.0f, 0.06f, 0.04f, 1.0f);
-	constexpr float WarningSize = 44.0f;
+	const FLinearColor Minor(0.96f, 0.97f, 0.95f, 1.0f);
+	constexpr float WarningSize = 22.0f;
+	constexpr float WarningAboveCrosshair = 16.0f;
+	constexpr float BuriedHintY = -22.0f;
+	constexpr float BuriedHintClearY = -44.0f;
 	constexpr float JumpJetGaugeRadius = 17.0f;
 	constexpr float JumpJetGaugeThickness = 3.0f;
 	constexpr float JumpJetMarkY = 24.0f;
@@ -148,6 +153,45 @@ void UAstrosolHudWidget::PlaceInteractPrompt()
 	if (!FMath::IsNearlyEqual(PromptSlot->GetPosition().Y, Y))
 	{
 		PromptSlot->SetPosition(FVector2D(0.0f, Y));
+	}
+}
+
+void UAstrosolHudWidget::PlaceBuriedHint()
+{
+	if (!BuriedBoulderText)
+	{
+		return;
+	}
+	UCanvasPanelSlot* BuriedSlot = Cast<UCanvasPanelSlot>(BuriedBoulderText->Slot);
+	if (!BuriedSlot)
+	{
+		return;
+	}
+	const bool bClearWarning = WarningIcon
+		&& WarningIcon->GetVisibility() != ESlateVisibility::Collapsed
+		&& !CrosshairIsHidden();
+	const float Y = bClearWarning ? AstrosolHud::BuriedHintClearY : AstrosolHud::BuriedHintY;
+	if (!FMath::IsNearlyEqual(BuriedSlot->GetPosition().Y, Y))
+	{
+		BuriedSlot->SetPosition(FVector2D(0.0f, Y));
+	}
+}
+
+void UAstrosolHudWidget::PlaceWarningIcon()
+{
+	if (!WarningIcon)
+	{
+		return;
+	}
+	UCanvasPanelSlot* WarningSlot = Cast<UCanvasPanelSlot>(WarningIcon->Slot);
+	if (!WarningSlot)
+	{
+		return;
+	}
+	const FVector2D Wanted(0.0f, -AstrosolHud::WarningAboveCrosshair);
+	if (!WarningSlot->GetPosition().Equals(Wanted))
+	{
+		WarningSlot->SetPosition(Wanted);
 	}
 }
 
@@ -334,7 +378,7 @@ void UAstrosolHudWidget::BuildHud()
 		{
 			BuriedSlot->SetAnchors(FAnchors(0.5f, 0.5f));
 			BuriedSlot->SetAlignment(FVector2D(0.5f, 1.0f));
-			BuriedSlot->SetPosition(FVector2D(0.0f, -22.0f));
+			BuriedSlot->SetPosition(FVector2D(0.0f, AstrosolHud::BuriedHintY));
 			BuriedSlot->SetAutoSize(true);
 		}
 	}
@@ -381,6 +425,18 @@ void UAstrosolHudWidget::BuildHud()
 		}
 	}
 
+	DebugInfoText = MakeLabel(TEXT(""), AstrosolHud::Text, 11);
+	if (DebugInfoText)
+	{
+		DebugInfoText->SetVisibility(ESlateVisibility::Collapsed);
+		if (UCanvasPanelSlot* DebugSlot = Root->AddChildToCanvas(DebugInfoText))
+		{
+			DebugSlot->SetAnchors(FAnchors(0.0f, 0.0f));
+			DebugSlot->SetPosition(FVector2D(18.0f, 34.0f));
+			DebugSlot->SetAutoSize(true);
+		}
+	}
+
 	VersionText = MakeLabel(AstrosolGameConfig::GetDisplayVersion(), AstrosolHud::Muted, 11);
 	if (VersionText)
 	{
@@ -403,9 +459,9 @@ void UAstrosolHudWidget::BuildHud()
 		WarningIcon->SetVisibility(ESlateVisibility::Collapsed);
 		if (UCanvasPanelSlot* WarningSlot = Root->AddChildToCanvas(WarningIcon))
 		{
-			WarningSlot->SetAnchors(FAnchors(0.0f, 1.0f));
-			WarningSlot->SetAlignment(FVector2D(0.0f, 1.0f));
-			WarningSlot->SetPosition(FVector2D(16.0f, -36.0f));
+			WarningSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+			WarningSlot->SetAlignment(FVector2D(0.5f, 1.0f));
+			WarningSlot->SetPosition(FVector2D(0.0f, -AstrosolHud::WarningAboveCrosshair));
 			WarningSlot->SetSize(FVector2D(AstrosolHud::WarningSize, AstrosolHud::WarningSize));
 		}
 	}
@@ -672,6 +728,7 @@ void UAstrosolHudWidget::SetBuriedBoulderHint(bool bShow, float Uncovered, float
 		Uncovered * 100.0f,
 		UncoveredNeeded * 100.0f)));
 	BuriedBoulderText->SetVisibility(ESlateVisibility::HitTestInvisible);
+	PlaceBuriedHint();
 }
 
 void UAstrosolHudWidget::SetInteractPrompt(const FString& Text)
@@ -719,7 +776,7 @@ void UAstrosolHudWidget::SetJumpJetGauge(bool bShow, float Stamina, bool bLocked
 int32 UAstrosolHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
 {
 	const int32 Layer = Super::NativePaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, InWidgetStyle, bParentEnabled);
-	if (!bJumpJetGaugeShown || CrosshairIsHidden())
+	if (bHudHidden || !bJumpJetGaugeShown || CrosshairIsHidden())
 	{
 		return Layer;
 	}
@@ -819,6 +876,51 @@ int32 UAstrosolHudWidget::NativePaint(const FPaintArgs& Args, const FGeometry& A
 	return Layer + 3;
 }
 
+void UAstrosolHudWidget::SetDebugInfo(const FString& Text)
+{
+	if (!bBuilt)
+	{
+		BuildHud();
+	}
+	if (!DebugInfoText)
+	{
+		return;
+	}
+	if (Text.IsEmpty())
+	{
+		DebugInfoText->SetText(FText::GetEmpty());
+		DebugInfoText->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+	DebugInfoText->SetText(FText::FromString(Text));
+	DebugInfoText->SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+void UAstrosolHudWidget::SetHudHidden(bool bHidden)
+{
+	if (!bBuilt)
+	{
+		BuildHud();
+	}
+	bHudHidden = bHidden;
+	UPanelWidget* Root = Cast<UPanelWidget>(GetRootWidget());
+	if (!Root)
+	{
+		return;
+	}
+	const int32 Count = Root->GetChildrenCount();
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		UWidget* Child = Root->GetChildAt(Index);
+		if (!Child || Child == SunGlareImage)
+		{
+			continue;
+		}
+		// Opacity leaves each widget's own show and hide state alone.
+		Child->SetRenderOpacity(bHidden ? 0.0f : 1.0f);
+	}
+}
+
 void UAstrosolHudWidget::RefreshHud()
 {
 	if (!bBuilt)
@@ -839,8 +941,14 @@ void UAstrosolHudWidget::RefreshHud()
 		if (bHideCrosshair)
 		{
 			SetBuriedBoulderHint(false, 0.0f, 0.0f);
+			if (WarningIcon)
+			{
+				WarningIcon->SetVisibility(ESlateVisibility::Collapsed);
+			}
 		}
 		PlaceInteractPrompt();
+		PlaceWarningIcon();
+		PlaceBuriedHint();
 	}
 
 	const UAstrosolSurvivalComponent* Stats = Character->GetSurvival();
@@ -865,13 +973,25 @@ void UAstrosolHudWidget::RefreshHud()
 
 	if (WarningIcon)
 	{
-		const EAstrosolAlert Alert = Limits.Overall(FAstrosolVitals::Read(*Stats));
-		if (Alert != ShownAlert)
+		const bool bHide = CrosshairIsHidden();
+		const EAstrosolAlarm Alarm = bHide ? EAstrosolAlarm::None : Limits.WorstAlarm(FAstrosolVitals::Read(*Stats));
+		if (Alarm != ShownAlarm || (bHide && WarningIcon->GetVisibility() != ESlateVisibility::Collapsed))
 		{
-			ShownAlert = Alert;
-			WarningIcon->SetColorAndOpacity(Alert == EAstrosolAlert::Harm ? AstrosolHud::Harm : AstrosolHud::Caution);
-			WarningIcon->SetVisibility(Alert == EAstrosolAlert::None ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
+			ShownAlarm = Alarm;
+			FLinearColor Color = AstrosolHud::Minor;
+			if (Alarm == EAstrosolAlarm::Critical)
+			{
+				Color = AstrosolHud::Harm;
+			}
+			else if (Alarm == EAstrosolAlarm::Major)
+			{
+				Color = AstrosolHud::Caution;
+			}
+			WarningIcon->SetColorAndOpacity(Color);
+			WarningIcon->SetVisibility(Alarm == EAstrosolAlarm::None ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 		}
+		PlaceWarningIcon();
+		PlaceBuriedHint();
 	}
 
 	const TArray<EAstrosolItemId>& Hotbar = Inventory->GetHotbar();

@@ -1,6 +1,8 @@
 #include "AstrosolHeldItems.h"
 
 #include "Astrosol.h"
+#include "AstrosolContentRegistry.h"
+#include "AstrosolItemDefinition.h"
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -11,27 +13,6 @@
 
 namespace AstrosolHeld
 {
-	struct FFit
-	{
-		EAstrosolItemId Id;
-		const TCHAR* Folder;
-		/** Longest side in the hand, in cm. */
-		float SizeCm;
-		/** Center of the model from the palm, in view axes: forward, right, up. */
-		FVector Offset;
-	};
-
-	// Every model stands along +Z with its label on +Y.
-	const FFit Fits[] = {
-		{ EAstrosolItemId::Oxygen, TEXT("Rechargers/Oxygen"), 17.0f, FVector(2.0, -1.5, 5.5) },
-		{ EAstrosolItemId::Hydrogen, TEXT("Rechargers/Hydrogen"), 17.0f, FVector(2.0, -1.5, 5.5) },
-		{ EAstrosolItemId::Water, TEXT("Supplies/Water"), 15.0f, FVector(2.0, -1.5, 5.0) },
-		{ EAstrosolItemId::Recharger, TEXT("Rechargers/BasicSuitRecharger"), 13.0f, FVector(2.5, -1.5, 4.0) },
-		{ EAstrosolItemId::Ration, TEXT("Supplies/EmergencyRation"), 14.0f, FVector(2.0, -1.5, 5.0) },
-		{ EAstrosolItemId::MedKit, TEXT("Supplies/MedKit"), 14.0f, FVector(2.0, -1.5, 5.0) },
-		{ EAstrosolItemId::RepairKit, TEXT("Rechargers/SuitRepairKit"), 15.0f, FVector(3.0, -2.0, 5.0) },
-	};
-
 	void SetShown(USceneComponent* Root, bool bShow)
 	{
 		Root->SetVisibility(bShow, true);
@@ -50,15 +31,35 @@ void UAstrosolHeldItems::Build(USkeletalMeshComponent* Body, const FTransform& S
 		return;
 	}
 
+	ModelRoots.Reset();
+	ModelIndexById.Reset();
+	Shown = EAstrosolItemId::None;
+
 	// Turn the label toward the eye and lean the top slightly away.
 	const FVector ToEye = (-SocketInView.GetLocation()).GetSafeNormal();
 	const FVector Up = FVector(0.25, -0.12, 1.0).GetSafeNormal();
 	const FQuat InView = FRotationMatrix::MakeFromZY(Up, ToEye).ToQuat();
 	const FQuat SocketRotation = SocketInView.GetRotation();
 
-	for (const AstrosolHeld::FFit& Fit : AstrosolHeld::Fits)
+	UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get();
+	if (!Content)
 	{
-		const FString Path = FString::Printf(TEXT("/Game/Astrosol/Items/%s/Meshes"), Fit.Folder);
+		AstrosolLogFailure(TEXT("AstrosolHeldItems content"), TEXT("UAstrosolHeldItems::Build"),
+			TEXT("Content registry is missing, so held models cannot be built"));
+		return;
+	}
+
+	TArray<EAstrosolItemId> Ids;
+	Content->GetAllItems(Ids);
+	for (const EAstrosolItemId Id : Ids)
+	{
+		const UAstrosolItemDefinition* Item = Content->FindItem(Content->KeyForItemId(Id));
+		if (!Item || !Item->bHasHeld)
+		{
+			continue;
+		}
+
+		const FString Path = Item->HeldMeshes;
 		TArray<FAssetData> Assets;
 		Registry->GetAssetsByPath(FName(*Path), Assets, false);
 		if (Assets.IsEmpty())
@@ -82,14 +83,14 @@ void UAstrosolHeldItems::Build(USkeletalMeshComponent* Body, const FTransform& S
 		if (Longest <= UE_KINDA_SMALL_NUMBER)
 		{
 			AstrosolLogFailure(TEXT("AstrosolHeldItems model"), TEXT("UAstrosolHeldItems::Build"),
-				FString::Printf(TEXT("No meshes in %s, so %s cannot be held"), *Path, AstrosolItems::DisplayName(Fit.Id)));
+				FString::Printf(TEXT("No meshes in %s, so %s cannot be held"), *Path, AstrosolItems::DisplayName(Id)));
 			continue;
 		}
 
 		USceneComponent* Root = NewObject<USceneComponent>(Owner);
 		Root->SetupAttachment(Body, TEXT("HandSocket_R"));
-		Root->SetRelativeLocationAndRotation(SocketRotation.UnrotateVector(Fit.Offset), SocketRotation.Inverse() * InView);
-		Root->SetRelativeScale3D(FVector(Fit.SizeCm / Longest));
+		Root->SetRelativeLocationAndRotation(SocketRotation.UnrotateVector(Item->HeldOffset), SocketRotation.Inverse() * InView);
+		Root->SetRelativeScale3D(FVector(Item->HeldSizeCm / Longest));
 		Root->RegisterComponent();
 
 		for (UStaticMesh* Mesh : Meshes)
@@ -105,7 +106,8 @@ void UAstrosolHeldItems::Build(USkeletalMeshComponent* Body, const FTransform& S
 			Part->RegisterComponent();
 		}
 		AstrosolHeld::SetShown(Root, false);
-		Models.Add(Fit.Id, Root);
+		ModelIndexById.Add(static_cast<uint16>(Id), ModelRoots.Num());
+		ModelRoots.Add(Root);
 	}
 }
 
@@ -115,13 +117,19 @@ void UAstrosolHeldItems::Show(EAstrosolItemId Id)
 	{
 		return;
 	}
-	if (const TObjectPtr<USceneComponent>* Old = Models.Find(Shown))
+	if (const int32* OldIndex = ModelIndexById.Find(static_cast<uint16>(Shown)))
 	{
-		AstrosolHeld::SetShown(*Old, false);
+		if (ModelRoots.IsValidIndex(*OldIndex) && ModelRoots[*OldIndex])
+		{
+			AstrosolHeld::SetShown(ModelRoots[*OldIndex], false);
+		}
 	}
-	if (const TObjectPtr<USceneComponent>* Next = Models.Find(Id))
+	if (const int32* NextIndex = ModelIndexById.Find(static_cast<uint16>(Id)))
 	{
-		AstrosolHeld::SetShown(*Next, true);
+		if (ModelRoots.IsValidIndex(*NextIndex) && ModelRoots[*NextIndex])
+		{
+			AstrosolHeld::SetShown(ModelRoots[*NextIndex], true);
+		}
 	}
 	Shown = Id;
 }

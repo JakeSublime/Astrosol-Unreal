@@ -1,11 +1,12 @@
 {
-  "key": "astrosol:suit_repair_kit",
   "name": "Suit repair kit",
-  "blurb": "Restores suit integrity. Nothing crafts it yet.",
-  "picture": "res://assets/art/items/rechargers/suit_repair_kit/suit_repair_kit_item.png",
-  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_SuitRepairKit.T_Icon_SuitRepairKit",
-  "model": "res://assets/art/items/rechargers/suit_repair_kit/suit_repair_kit.glb",
-  "placeable": false,
+  "description": "Restores suit integrity. Craft it from iron, copper, and silica sand.",
+  "icon": "/Game/Astrosol/Items/Rechargers/SuitRepairKit/Icons/T_Icon_SuitRepairKit",
+  "held": {
+    "meshes": "/Game/Astrosol/Items/Rechargers/SuitRepairKit/Meshes",
+    "size_cm": 15,
+    "offset": [3.0, -2.0, 5.0]
+  },
   "use": "suit_integrity",
   "use_amount": 40
 }

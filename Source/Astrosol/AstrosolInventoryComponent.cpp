@@ -1,6 +1,7 @@
 #include "AstrosolInventoryComponent.h"
 
 #include "Astrosol.h"
+#include "AstrosolContentRegistry.h"
 #include "AstrosolCraftRecipes.h"
 #include "AstrosolDevFlags.h"
 #include "AstrosolGameConfig.h"
@@ -103,12 +104,6 @@ int32 UAstrosolInventoryComponent::CountAffordableCrafts(const FAstrosolCraftRec
 			continue;
 		}
 		Affordable = FMath::Min(Affordable, CountItem(Input.Id) / Input.Count);
-	}
-
-	if (Recipe.bEitherSand)
-	{
-		const int32 Sands = CountItem(EAstrosolItemId::RegolithSand) + CountItem(EAstrosolItemId::BasaltSand);
-		Affordable = FMath::Min(Affordable, Sands);
 	}
 
 	return Affordable == MAX_int32 ? 0 : FMath::Max(0, Affordable);
@@ -511,7 +506,7 @@ bool UAstrosolInventoryComponent::MoveBackpackSlots(int32 FromIndex, int32 ToInd
 
 bool UAstrosolInventoryComponent::HasConverterEquipped() const
 {
-	return ConverterSlot == EAstrosolItemId::Converter;
+	return AstrosolItems::CanEquipInConverterSlot(ConverterSlot);
 }
 
 EAstrosolItemId UAstrosolInventoryComponent::GetSelectedHotbarItem() const
@@ -538,16 +533,17 @@ bool UAstrosolInventoryComponent::UnequipConverterToBackpack(int32 BackpackIndex
 		return false;
 	}
 
+	const EAstrosolItemId ToolId = ConverterSlot;
 	FAstrosolItemStack& Target = Backpack[BackpackIndex];
 	if (Target.IsEmpty())
 	{
-		Target.Id = EAstrosolItemId::Converter;
-		Target.Key = AstrosolItems::PieceKey(EAstrosolItemId::Converter);
+		Target.Id = ToolId;
+		Target.Key = AstrosolItems::PieceKey(ToolId);
 		Target.Count = 1;
 		ConverterSlot = EAstrosolItemId::None;
 		return true;
 	}
-	if (Target.Id == EAstrosolItemId::Converter)
+	if (Target.Id == ToolId)
 	{
 		Target.Count += 1;
 		ConverterSlot = EAstrosolItemId::None;
@@ -557,7 +553,7 @@ bool UAstrosolInventoryComponent::UnequipConverterToBackpack(int32 BackpackIndex
 	AstrosolLogFailure(
 		TEXT("AstrosolInventory unequip converter"),
 		TEXT("UAstrosolInventoryComponent::UnequipConverterToBackpack"),
-		TEXT("Converter can leave the tool slot only into an empty backpack cell or a converter stack"));
+		TEXT("A tool can leave the tool slot only into an empty backpack cell or a stack of that same tool"));
 	return false;
 }
 
@@ -567,17 +563,35 @@ bool UAstrosolInventoryComponent::EquipConverterFromBackpack(int32 BackpackIndex
 	{
 		return false;
 	}
-	if (!AstrosolItems::CanEquipInConverterSlot(Backpack[BackpackIndex].Id))
+	const EAstrosolItemId Incoming = Backpack[BackpackIndex].Id;
+	if (!AstrosolItems::CanEquipInConverterSlot(Incoming))
 	{
 		return false;
 	}
 
 	if (HasConverterEquipped())
 	{
-		Backpack[BackpackIndex].Id = EAstrosolItemId::Converter;
-		Backpack[BackpackIndex].Key = AstrosolItems::PieceKey(EAstrosolItemId::Converter);
-		Backpack[BackpackIndex].Count = 1;
-		ConverterSlot = EAstrosolItemId::Converter;
+		const EAstrosolItemId Previous = ConverterSlot;
+		if (Backpack[BackpackIndex].Count > 1)
+		{
+			Backpack[BackpackIndex].Count -= 1;
+			if (!AddItem(Previous, 1))
+			{
+				Backpack[BackpackIndex].Count += 1;
+				AstrosolLogFailure(
+					TEXT("AstrosolInventory equip converter"),
+					TEXT("UAstrosolInventoryComponent::EquipConverterFromBackpack"),
+					TEXT("No room to put the previously equipped tool back in the backpack"));
+				return false;
+			}
+		}
+		else
+		{
+			Backpack[BackpackIndex].Id = Previous;
+			Backpack[BackpackIndex].Key = AstrosolItems::PieceKey(Previous);
+			Backpack[BackpackIndex].Count = 1;
+		}
+		ConverterSlot = Incoming;
 		return true;
 	}
 
@@ -589,21 +603,97 @@ bool UAstrosolInventoryComponent::EquipConverterFromBackpack(int32 BackpackIndex
 	{
 		Backpack[BackpackIndex] = FAstrosolItemStack();
 	}
-	ConverterSlot = EAstrosolItemId::Converter;
+	ConverterSlot = Incoming;
 	return true;
 }
 
 void UAstrosolInventoryComponent::GiveStartingKit()
 {
-	SuitSlot = EAstrosolItemId::Suit;
-	ConverterSlot = EAstrosolItemId::Converter;
-	AddItem(EAstrosolItemId::Oxygen, AstrosolGameConfig::GetInt(TEXT("oxygen"), 1));
-	AddItem(EAstrosolItemId::Water, AstrosolGameConfig::GetInt(TEXT("water"), 1));
-	AddItem(EAstrosolItemId::Recharger, AstrosolGameConfig::GetInt(TEXT("basic_suit_recharger"), 1));
-	AddItem(EAstrosolItemId::Ration, AstrosolGameConfig::GetInt(TEXT("emergency_ration"), 3));
-	AddItem(EAstrosolItemId::MedKit, AstrosolGameConfig::GetInt(TEXT("med_kit"), 3));
-	AddItem(EAstrosolItemId::RepairKit, AstrosolGameConfig::GetInt(TEXT("suit_repair_kit"), 3));
+	SuitSlot = EAstrosolItemId::None;
+	ConverterSlot = EAstrosolItemId::None;
+
+	TArray<TPair<FString, FString>> BackpackEntries;
+	AstrosolGameConfig::GetSection(TEXT("new_game.cfg"), TEXT("backpack"), BackpackEntries);
+	if (BackpackEntries.Num() == 0)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolInventory starting kit"),
+			TEXT("UAstrosolInventoryComponent::GiveStartingKit"),
+			TEXT("Config/new_game.cfg [backpack] has no entries"));
+	}
+	for (const TPair<FString, FString>& Entry : BackpackEntries)
+	{
+		const EAstrosolItemId Id = AstrosolItems::ItemIdFromKey(FName(*Entry.Key));
+		const int32 Count = FCString::Atoi(*Entry.Value);
+		if (Id == EAstrosolItemId::None)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolInventory starting kit"),
+				TEXT("UAstrosolInventoryComponent::GiveStartingKit"),
+				FString::Printf(TEXT("Config/new_game.cfg [backpack] names unknown item %s"), *Entry.Key));
+			continue;
+		}
+		if (Count <= 0)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolInventory starting kit"),
+				TEXT("UAstrosolInventoryComponent::GiveStartingKit"),
+				FString::Printf(TEXT("Config/new_game.cfg [backpack] %s has count %s"), *Entry.Key, *Entry.Value));
+			continue;
+		}
+		AddItem(Id, Count);
+	}
+
+	TArray<TPair<FString, FString>> EquipmentEntries;
+	AstrosolGameConfig::GetSection(TEXT("new_game.cfg"), TEXT("equipment"), EquipmentEntries);
+	for (const TPair<FString, FString>& Entry : EquipmentEntries)
+	{
+		const EAstrosolItemId Id = AstrosolItems::ItemIdFromKey(FName(*Entry.Value));
+		if (Entry.Key.Equals(TEXT("suit"), ESearchCase::IgnoreCase))
+		{
+			UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get();
+			if (Id == EAstrosolItemId::None || !Content || !Content->CanEquipInSuitSlot(Id))
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolInventory starting kit"),
+					TEXT("UAstrosolInventoryComponent::GiveStartingKit"),
+					FString::Printf(TEXT("Config/new_game.cfg [equipment] suit '%s' is not a known suit"), *Entry.Value));
+				continue;
+			}
+			SuitSlot = Id;
+		}
+		else if (Entry.Key.Equals(TEXT("tool"), ESearchCase::IgnoreCase))
+		{
+			if (Id == EAstrosolItemId::None || !AstrosolItems::CanEquipInConverterSlot(Id))
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolInventory starting kit"),
+					TEXT("UAstrosolInventoryComponent::GiveStartingKit"),
+					FString::Printf(TEXT("Config/new_game.cfg [equipment] tool '%s' is not a known tool"), *Entry.Value));
+				continue;
+			}
+			ConverterSlot = Id;
+		}
+	}
+
 	StartingSupplies = Backpack.FilterByPredicate([](const FAstrosolItemStack& Stack) { return !Stack.IsEmpty(); });
+}
+
+void UAstrosolInventoryComponent::ClearBackpack()
+{
+	if (IsHolding() && HeldSide == EAstrosolStackSide::Backpack)
+	{
+		Held = FAstrosolItemStack();
+		HeldIndex = INDEX_NONE;
+	}
+	for (FAstrosolItemStack& Stack : Backpack)
+	{
+		Stack = FAstrosolItemStack();
+	}
+	for (EAstrosolItemId& Slot : Hotbar)
+	{
+		Slot = EAstrosolItemId::None;
+	}
 }
 
 void UAstrosolInventoryComponent::StowStartingSupplies(UAstrosolContainerComponent* Container)
@@ -674,6 +764,7 @@ FAstrosolItemStack UAstrosolInventoryComponent::GetStack(EAstrosolStackSide Side
 		if (ConverterSlot != EAstrosolItemId::None)
 		{
 			Stack.Id = ConverterSlot;
+			Stack.Key = AstrosolItems::PieceKey(ConverterSlot);
 			Stack.Count = 1;
 		}
 		return Stack;
@@ -981,13 +1072,6 @@ bool UAstrosolInventoryComponent::HasRecipeInputs(const FAstrosolCraftRecipe& Re
 		}
 	}
 
-	if (Recipe.bEitherSand
-		&& CountItem(EAstrosolItemId::RegolithSand) < 1
-		&& CountItem(EAstrosolItemId::BasaltSand) < 1)
-	{
-		return false;
-	}
-
 	return true;
 }
 
@@ -1006,21 +1090,6 @@ bool UAstrosolInventoryComponent::ConsumeRecipeInputs(const FAstrosolCraftRecipe
 				TEXT("AstrosolInventory craft consume"),
 				TEXT("UAstrosolInventoryComponent::ConsumeRecipeInputs"),
 				TEXT("Could not take a listed recipe ingredient"));
-			return false;
-		}
-	}
-
-	if (Recipe.bEitherSand)
-	{
-		const EAstrosolItemId SandId = CountItem(EAstrosolItemId::RegolithSand) > 0
-			? EAstrosolItemId::RegolithSand
-			: EAstrosolItemId::BasaltSand;
-		if (!RemoveItem(SandId, 1))
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolInventory craft sand"),
-				TEXT("UAstrosolInventoryComponent::ConsumeRecipeInputs"),
-				TEXT("Electrolyte craft could not take either sand"));
 			return false;
 		}
 	}

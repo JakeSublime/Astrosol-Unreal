@@ -1,8 +1,11 @@
 #include "AstrosolMoonGenerator.h"
 #include "Astrosol.h"
 #include "AstrosolGameConfig.h"
+#include "AstrosolTerrainMaterials.h"
 #include "AstrosolWorldLayout.h"
 #include "Engine/World.h"
+#include "HAL/CriticalSection.h"
+#include "Misc/ScopeLock.h"
 #include "Misc/ScopeRWLock.h"
 #include "VoxelGenerators/VoxelGeneratorInit.h"
 #include "VoxelMaterialBuilder.h"
@@ -10,78 +13,21 @@
 
 const FColor FAstrosolMoonGeneratorInstance::IceColor(186, 214, 230);
 
-namespace
+namespace AstrosolMoonGeneratorPrivate
 {
-	const TCHAR* OreSections[] = {
-		TEXT("cristobalite"),
-		TEXT("native_iron"),
-		TEXT("native_copper"),
-		TEXT("anorthite"),
-		TEXT("troilite"),
-		TEXT("ilmenite"),
-		TEXT("taenite"),
-		TEXT("chromite"),
-		TEXT("thorite"),
-		TEXT("merrillite"),
-		TEXT("olivine"),
-		TEXT("diamond"),
-		TEXT("zircon"),
-		TEXT("wolframite")
-	};
+	bool bLoggedEmptyTable = false;
 
-	const int32 OreMaterialIndices[] = {
-		FAstrosolMoonGeneratorInstance::MatCristobalite,
-		FAstrosolMoonGeneratorInstance::MatNativeIron,
-		FAstrosolMoonGeneratorInstance::MatNativeCopper,
-		FAstrosolMoonGeneratorInstance::MatAnorthite,
-		FAstrosolMoonGeneratorInstance::MatTroilite,
-		FAstrosolMoonGeneratorInstance::MatIlmenite,
-		FAstrosolMoonGeneratorInstance::MatTaenite,
-		FAstrosolMoonGeneratorInstance::MatChromite,
-		FAstrosolMoonGeneratorInstance::MatThorite,
-		FAstrosolMoonGeneratorInstance::MatMerrillite,
-		FAstrosolMoonGeneratorInstance::MatOlivine,
-		FAstrosolMoonGeneratorInstance::MatDiamond,
-		FAstrosolMoonGeneratorInstance::MatZircon,
-		FAstrosolMoonGeneratorInstance::MatWolframite
-	};
-
-	int32 SiteSpanForRarity(const FString& Rarity)
+	void LogEmptyTableOnce()
 	{
-		const FString Word = Rarity.ToLower();
-		if (Word == TEXT("common"))
+		if (bLoggedEmptyTable)
 		{
-			return 4;
+			return;
 		}
-		if (Word == TEXT("fairly common"))
-		{
-			return 5;
-		}
-		if (Word == TEXT("somewhat common"))
-		{
-			return 6;
-		}
-		if (Word == TEXT("uncommon"))
-		{
-			return 8;
-		}
-		if (Word == TEXT("somewhat scarce"))
-		{
-			return 10;
-		}
-		if (Word == TEXT("scarce"))
-		{
-			return 14;
-		}
-		if (Word == TEXT("fairly rare"))
-		{
-			return 20;
-		}
-		if (Word == TEXT("rare"))
-		{
-			return 28;
-		}
-		return 7;
+		bLoggedEmptyTable = true;
+		AstrosolLogFailure(
+			TEXT("AstrosolMoonGenerator terrain table"),
+			TEXT("FAstrosolMoonGeneratorInstance::CopyTerrainTable"),
+			TEXT("The terrain material table has no host layers, so generation uses ice, bedrock, and slot 0 only"));
 	}
 }
 
@@ -138,19 +84,10 @@ FAstrosolMoonGeneratorInstance::FAstrosolMoonGeneratorInstance(UAstrosolMoonGene
 	}
 	MaxCraterDepth = Large + Nested;
 
-	LayerEnds[0] = static_cast<float>(AstrosolGameConfig::GetInt(TEXT("regolith_end"), 5));
-	LayerEnds[1] = static_cast<float>(AstrosolGameConfig::GetInt(TEXT("layer1_end"), 250));
-	LayerEnds[2] = static_cast<float>(AstrosolGameConfig::GetInt(TEXT("layer2_end"), 500));
-	LayerEnds[3] = static_cast<float>(AstrosolGameConfig::GetInt(TEXT("layer3_end"), 750));
-	LayerEnds[4] = static_cast<float>(AstrosolGameConfig::GetInt(TEXT("layer4_end"), 1000));
-	LayerEnds[5] = static_cast<float>(AstrosolGameConfig::GetInt(TEXT("layer5_end"), 1250));
-	LayerEnds[6] = static_cast<float>(AstrosolGameConfig::GetInt(TEXT("layer6_end"), 1500));
-	LayerEnds[7] = static_cast<float>(AstrosolGameConfig::GetInt(TEXT("layer7_end"), 1750));
-
 	OreSiteSize = FMath::Max(AstrosolGameConfig::GetInt(TEXT("ore_site_size"), 10), 1);
 	OrePocketPeriod = FMath::Max(AstrosolGameConfig::GetInt(TEXT("ore_pocket_period"), 3), 1);
 	OrePocketThreshold = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("ore_pocket_threshold"), 0.82f), 0.0f, 1.0f);
-	LoadOres();
+	CopyTerrainTable();
 }
 
 void FAstrosolMoonGeneratorInstance::LoadTier(
@@ -176,70 +113,31 @@ void FAstrosolMoonGeneratorInstance::LoadTier(
 	Tier.BasinRim = bBasin ? FMath::Max(AstrosolGameConfig::GetInt(*(Prefix + TEXT("rim")), BasinRim), 0) : 0;
 }
 
-void FAstrosolMoonGeneratorInstance::LoadOres()
+void FAstrosolMoonGeneratorInstance::CopyTerrainTable()
 {
+	HostLayers.Reset();
 	Ores.Reset();
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(OreSections); ++Index)
+	MaterialKinds.Reset();
+
+	const FAstrosolTerrainTable& Table = AstrosolTerrainMaterials::Get();
+	HostLayers = Table.Layers;
+	Ores = Table.Ores;
+	MaterialKinds = Table.Kinds;
+
+	if (HostLayers.Num() == 0)
 	{
-		const FString Section = OreSections[Index];
-		const FString MinKey = Section + TEXT(".min_depth");
-		const FString MaxKey = Section + TEXT(".max_depth");
-		const FString MinText = AstrosolGameConfig::GetString(*MinKey, FString());
-		const FString MaxText = AstrosolGameConfig::GetString(*MaxKey, FString());
-		if (MinText.IsEmpty() || MaxText.IsEmpty())
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMoonGenerator ore window"),
-				TEXT("FAstrosolMoonGeneratorInstance::LoadOres"),
-				FString::Printf(TEXT("Config/ores.cfg [%s] is missing min_depth or max_depth"), *Section));
-			continue;
-		}
-
-		FOreDef Ore;
-		Ore.Section = Section;
-		Ore.MaterialIndex = OreMaterialIndices[Index];
-		Ore.MinDepth = FCString::Atof(*MinText);
-		Ore.MaxDepth = FCString::Atof(*MaxText);
-		const FString Rarity = AstrosolGameConfig::GetString(*(Section + TEXT(".rarity")), FString());
-		Ore.SiteSpan = FMath::Max(AstrosolGameConfig::GetInt(*(Section + TEXT(".site_span")), SiteSpanForRarity(Rarity)), 1);
-		Ore.Salt = AstrosolGameConfig::GetInt(*(Section + TEXT(".salt")), 10007 + Index * 97);
-
-		const FString PointsText = AstrosolGameConfig::GetString(*(Section + TEXT(".points")), FString());
-		TArray<FString> Parts;
-		PointsText.ParseIntoArray(Parts, TEXT(","), true);
-		for (FString Part : Parts)
-		{
-			Part.TrimStartAndEndInline();
-			FString DepthText;
-			FString PercentText;
-			if (!Part.Split(TEXT(":"), &DepthText, &PercentText))
-			{
-				AstrosolLogFailure(
-					TEXT("AstrosolMoonGenerator ore points"),
-					TEXT("FAstrosolMoonGeneratorInstance::LoadOres"),
-					FString::Printf(TEXT("[%s] point '%s' is not depth:percent"), *Section, *Part));
-				continue;
-			}
-			FCurvePoint Point;
-			Point.Depth = FCString::Atof(*DepthText);
-			Point.Percent = FCString::Atof(*PercentText);
-			Ore.Points.Add(Point);
-		}
-		if (Ore.Points.Num() < 2)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolMoonGenerator ore curve"),
-				TEXT("FAstrosolMoonGeneratorInstance::LoadOres"),
-				FString::Printf(TEXT("[%s] needs two curve points or more after expand"), *Section));
-			continue;
-		}
-		Ores.Add(Ore);
+		AstrosolMoonGeneratorPrivate::LogEmptyTableOnce();
 	}
 }
 
 
 void FAstrosolMoonGeneratorInstance::Init(const FVoxelGeneratorInit& InitStruct)
 {
+	if (HostLayers.Num() == 0)
+	{
+		CopyTerrainTable();
+	}
+
 	MaterialConfig = InitStruct.MaterialConfig;
 	if (MaterialConfig != EVoxelMaterialConfig::MultiIndex && MaterialConfig != EVoxelMaterialConfig::RGB)
 	{
@@ -1600,41 +1498,43 @@ float FAstrosolMoonGeneratorInstance::HashUnit(int32 Hash) const
 	return static_cast<float>(PosMod(Hash, 1000)) / 1000.0f;
 }
 
+int32 FAstrosolMoonGeneratorInstance::HostLayerIndexForDepth(float Depth) const
+{
+	const int32 Count = HostLayers.Num();
+	if (Count <= 0)
+	{
+		return INDEX_NONE;
+	}
+	for (int32 Index = 0; Index < Count - 1; ++Index)
+	{
+		if (Depth < HostLayers[Index].EndDepth)
+		{
+			return Index;
+		}
+	}
+	return Count - 1;
+}
+
 int32 FAstrosolMoonGeneratorInstance::HostIndexForDepth(float Depth) const
 {
-	if (Depth < LayerEnds[0])
+	const int32 LayerIndex = HostLayerIndexForDepth(Depth);
+	if (!HostLayers.IsValidIndex(LayerIndex))
 	{
-		return MatRegolith;
+		return 0;
 	}
-	if (Depth < LayerEnds[1])
-	{
-		return MatBreccia;
-	}
-	if (Depth < LayerEnds[2])
-	{
-		return MatBasalt;
-	}
-	if (Depth < LayerEnds[3])
-	{
-		return MatDarkBasalt;
-	}
-	if (Depth < LayerEnds[4])
-	{
-		return MatGabbro;
-	}
-	if (Depth < LayerEnds[5])
-	{
-		return MatNorite;
-	}
-	if (Depth < LayerEnds[6])
-	{
-		return MatPyroxenite;
-	}
-	if (Depth < LayerEnds[7])
-	{
-		return MatPeridotite;
-	}
-	return MatHotPeridotite;
+	const int32 MaterialIndex = HostLayers[LayerIndex].MaterialIndex;
+	return MaterialIndex == INDEX_NONE ? 0 : MaterialIndex;
+}
+
+bool FAstrosolMoonGeneratorInstance::HostLayerHasOres(float Depth) const
+{
+	const int32 LayerIndex = HostLayerIndexForDepth(Depth);
+	return HostLayers.IsValidIndex(LayerIndex) && HostLayers[LayerIndex].bOres;
+}
+
+bool FAstrosolMoonGeneratorInstance::IsOreIndex(int32 Index) const
+{
+	return MaterialKinds.IsValidIndex(Index) && MaterialKinds[Index] == FAstrosolTerrainTable::EKind::Ore;
 }
 
 void FAstrosolMoonGeneratorInstance::AddHostJoinMaterials(FVoxelMaterialBuilder& Builder, float Depth, float Scale) const
@@ -1646,10 +1546,11 @@ void FAstrosolMoonGeneratorInstance::AddHostJoinMaterials(FVoxelMaterialBuilder&
 
 	constexpr float JoinBlendM = 1.0f;
 	const float Half = 0.5f * JoinBlendM;
-	for (int32 Index = 0; Index < 8; ++Index)
+	const int32 JoinCount = FMath::Max(HostLayers.Num() - 1, 0);
+	for (int32 Index = 0; Index < JoinCount; ++Index)
 	{
-		const float Join = LayerEnds[Index];
-		if (Index > 0 && Join + 0.001f < LayerEnds[Index - 1])
+		const float Join = HostLayers[Index].EndDepth;
+		if (Index > 0 && Join + 0.001f < HostLayers[Index - 1].EndDepth)
 		{
 			static bool bLoggedLayerOrder = false;
 			if (!bLoggedLayerOrder)
@@ -1662,7 +1563,7 @@ void FAstrosolMoonGeneratorInstance::AddHostJoinMaterials(FVoxelMaterialBuilder&
 						TEXT("Host layer ends are out of order at index %d (%.2f after %.2f). That join stayed a hard switch."),
 						Index,
 						Join,
-						LayerEnds[Index - 1]));
+						HostLayers[Index - 1].EndDepth));
 			}
 			continue;
 		}
@@ -1687,25 +1588,25 @@ void FAstrosolMoonGeneratorInstance::AddHostJoinMaterials(FVoxelMaterialBuilder&
 	Builder.AddMultiIndex(HostIndexForDepth(FMath::Max(Depth, 0.0f)), Scale);
 }
 
-float FAstrosolMoonGeneratorInstance::CurvePercent(const FOreDef& Ore, float Depth) const
+float FAstrosolMoonGeneratorInstance::CurvePercent(const FAstrosolOreSpawn& Ore, float Depth) const
 {
-	const int32 Count = Ore.Points.Num();
+	const int32 Count = Ore.Curve.Num();
 	if (Count == 0)
 	{
 		return 0.0f;
 	}
-	if (Depth < Ore.Points[0].Depth || Depth > Ore.Points[Count - 1].Depth)
+	if (Depth < Ore.Curve[0].Depth || Depth > Ore.Curve[Count - 1].Depth)
 	{
 		return 0.0f;
 	}
 	if (Count == 1)
 	{
-		return FMath::Clamp(Ore.Points[0].Percent, 0.0f, 100.0f);
+		return FMath::Clamp(Ore.Curve[0].Percent, 0.0f, 100.0f);
 	}
 	for (int32 Index = 0; Index < Count - 1; ++Index)
 	{
-		const FCurvePoint& A = Ore.Points[Index];
-		const FCurvePoint& B = Ore.Points[Index + 1];
+		const FAstrosolOreCurvePoint& A = Ore.Curve[Index];
+		const FAstrosolOreCurvePoint& B = Ore.Curve[Index + 1];
 		if (Depth > B.Depth)
 		{
 			continue;
@@ -1721,7 +1622,7 @@ float FAstrosolMoonGeneratorInstance::CurvePercent(const FOreDef& Ore, float Dep
 	return 0.0f;
 }
 
-bool FAstrosolMoonGeneratorInstance::OreSiteHit(int32 X, int32 Y, int32 Z, const FOreDef& Ore, float Curve) const
+bool FAstrosolMoonGeneratorInstance::OreSiteHit(int32 X, int32 Y, int32 Z, const FAstrosolOreSpawn& Ore, float Curve) const
 {
 	if (Ore.SiteSpan <= 0 || Curve <= 0.0f)
 	{
@@ -1741,9 +1642,9 @@ bool FAstrosolMoonGeneratorInstance::OreSiteHit(int32 X, int32 Y, int32 Z, const
 
 int32 FAstrosolMoonGeneratorInstance::OreIndexAt(int32 X, int32 Y, int32 Z, float Depth) const
 {
-	int32 Passed[16];
+	int32 Passed[FAstrosolTerrainTable::MaxMaterials];
 	int32 Count = 0;
-	for (const FOreDef& Ore : Ores)
+	for (const FAstrosolOreSpawn& Ore : Ores)
 	{
 		if (Depth < Ore.MinDepth || Depth > Ore.MaxDepth)
 		{
@@ -1762,7 +1663,7 @@ int32 FAstrosolMoonGeneratorInstance::OreIndexAt(int32 X, int32 Y, int32 Z, floa
 		{
 			continue;
 		}
-		if (Count < 16)
+		if (Count < FAstrosolTerrainTable::MaxMaterials)
 		{
 			Passed[Count++] = Ore.MaterialIndex;
 		}
@@ -1831,8 +1732,9 @@ int32 FAstrosolMoonGeneratorInstance::MaterialIndexAt(v_flt X, v_flt Y, v_flt Z,
 	{
 		return MatIce;
 	}
-	const int32 Host = HostIndexForDepth(FMath::Max(Depth, 0.0f));
-	if (Host == MatRegolith || Depth >= LayerEnds[7])
+	const float HostDepth = FMath::Max(Depth, 0.0f);
+	const int32 Host = HostIndexForDepth(HostDepth);
+	if (!HostLayerHasOres(HostDepth))
 	{
 		return Host;
 	}
@@ -1877,7 +1779,7 @@ FVoxelMaterial FAstrosolMoonGeneratorInstance::MaterialFromColumn(
 				AddHostJoinMaterials(Builder, FMath::Max(Depth, 0.0f), 1.0f - IceW);
 			}
 		}
-		else if (Index >= MatCristobalite)
+		else if (IsOreIndex(Index))
 		{
 			const int32 Host = HostIndexForDepth(FMath::Max(Depth, 0.0f));
 			Builder.AddMultiIndex(Host, 0.55f);

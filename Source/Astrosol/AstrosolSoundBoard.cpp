@@ -79,6 +79,7 @@ void UAstrosolSoundBoard::OnWorldBeginPlay(UWorld& InWorld)
 	EnsureLoaded();
 	StartBed();
 	StartBreath();
+	StartSuitHum();
 }
 
 void UAstrosolSoundBoard::Deinitialize()
@@ -86,6 +87,7 @@ void UAstrosolSoundBoard::Deinitialize()
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().ClearTimer(ConverterBlipTimer);
+		World->GetTimerManager().ClearTimer(SunshadeTimer);
 	}
 
 	auto StopPlayer = [](UAudioComponent* Player)
@@ -96,7 +98,6 @@ void UAstrosolSoundBoard::Deinitialize()
 		}
 	};
 	StopPlayer(BedPlayer);
-	StopPlayer(BreathPlayer);
 	StopPlayer(ConverterLoopPlayer);
 	StopPlayer(ConverterBlipPlayer);
 	StopPlayer(GasLeakPlayer);
@@ -105,6 +106,7 @@ void UAstrosolSoundBoard::Deinitialize()
 	{
 		StopPlayer(Voice);
 	}
+	StopSuitSounds();
 
 	Super::Deinitialize();
 }
@@ -246,7 +248,31 @@ void UAstrosolSoundBoard::PlayConverterBlip()
 void UAstrosolSoundBoard::SetGasLeakLoop(bool bActive)
 {
 	EnsureLoaded();
-	SetLoopPlaying(GasLeakPlayer, GasLeakWave, bActive, TEXT("gas leak"));
+	if (!GasLeakPlayer || !GasLeakWave)
+	{
+		if (bActive)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolSoundBoard loop"),
+				TEXT("UAstrosolSoundBoard::SetGasLeakLoop"),
+				TEXT("gas leak loop player or wave is missing"));
+		}
+		return;
+	}
+
+	if (bActive)
+	{
+		GasLeakPlayer->SetVolumeMultiplier(FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("gas_leak_volume"), GasLeakVolume), 0.0f, 4.0f));
+		if (!GasLeakPlayer->IsPlaying())
+		{
+			GasLeakWave->RestartPlayback();
+			GasLeakPlayer->Play();
+		}
+	}
+	else if (GasLeakPlayer->IsPlaying())
+	{
+		GasLeakPlayer->Stop();
+	}
 }
 
 void UAstrosolSoundBoard::StartBed()
@@ -272,12 +298,14 @@ void UAstrosolSoundBoard::StartBed()
 void UAstrosolSoundBoard::StartBreath()
 {
 	EnsureLoaded();
-	if (!BreathPlayer || !BreathWave)
+	UAstrosolPcmWave* Wave = BreathWaves.IsValidIndex(0) ? BreathWaves[0].Get() : nullptr;
+	UAudioComponent* Player = BreathPlayers.IsValidIndex(0) ? BreathPlayers[0].Get() : nullptr;
+	if (!Player || !Wave)
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolSoundBoard breath"),
 			TEXT("UAstrosolSoundBoard::StartBreath"),
-			TEXT("Breath player or breath-calm.ogg wave is missing"));
+			TEXT("Breath player or breathing/breath-calm.ogg wave is missing"));
 		return;
 	}
 	const float Volume = AstrosolSound::BreathLoopVolume();
@@ -285,12 +313,14 @@ void UAstrosolSoundBoard::StartBreath()
 	{
 		return;
 	}
-	BreathPlayer->SetVolumeMultiplier(Volume);
-	if (!BreathPlayer->IsPlaying())
+	Player->SetVolumeMultiplier(Volume);
+	if (!Player->IsPlaying())
 	{
-		BreathWave->RestartPlayback();
-		BreathPlayer->Play();
+		Wave->RestartPlayback();
+		Player->Play();
 	}
+	CurrentBreath = 0;
+	BreathPlaying |= 1u;
 }
 
 void UAstrosolSoundBoard::LoadPodSounds()
@@ -406,13 +436,13 @@ void UAstrosolSoundBoard::LoadAll()
 	PlaceWave = LoadOgg(TEXT("place.ogg"), false);
 	DamageWave = LoadOgg(TEXT("damage.ogg"), false);
 
-	BreathWave = LoadOgg(TEXT("breath-calm.ogg"), true);
-
 	BedPlayer = MakePlayer(BedWave, AstrosolSound::BedVolume(), false);
-	BreathPlayer = BreathWave ? MakePlayer(BreathWave, FMath::Max(AstrosolSound::BreathLoopVolume(), 0.001f), false) : nullptr;
 	ConverterLoopPlayer = MakePlayer(ConverterLoopWave, AstrosolSound::CueVolume(), false);
 	ConverterBlipPlayer = MakePlayer(ConverterBlipWave, AstrosolSound::CueVolume(), false);
-	GasLeakPlayer = MakePlayer(GasLeakWave, AstrosolSound::CueVolume(), false);
+	GasLeakPlayer = MakePlayer(
+		GasLeakWave,
+		FMath::Max(FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("gas_leak_volume"), GasLeakVolume), 0.0f, 4.0f), 0.001f),
+		false);
 
 	UAstrosolPcmWave* CueSeed = JumpWave ? JumpWave.Get() : MineWave.Get();
 	CueVoices.Reset();
@@ -429,6 +459,8 @@ void UAstrosolSoundBoard::LoadAll()
 		}
 		CueVoices.Add(Voice);
 	}
+
+	LoadSuitSounds();
 }
 
 UAstrosolPcmWave* UAstrosolSoundBoard::LoadOgg(const TCHAR* FileName, bool bLoop)

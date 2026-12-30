@@ -44,6 +44,24 @@ struct FAstrosolVitalTrends
 /** Ordered so the worse level compares higher. */
 enum class EAstrosolAlert : uint8 { None, Caution, Harm };
 
+/** Ordered so the worse alarm compares higher. */
+enum class EAstrosolAlarm : uint8 { None, Minor, Major, Critical };
+
+/** Stats that can raise an alarm. */
+enum class EAstrosolAlarmStat : uint8
+{
+	Health,
+	Oxygen,
+	Water,
+	Food,
+	Energy,
+	Integrity,
+	Hydrogen,
+	Dose,
+	Core,
+	Count
+};
+
 struct FAstrosolVitalLimits
 {
 	float LowHealth = 25.0f;
@@ -54,6 +72,7 @@ struct FAstrosolVitalLimits
 	float LowIntegrity = 20.0f;
 	float DoseCaution = 35.0f;
 	float DoseWarn = 50.0f;
+	float DoseHeavy = 80.0f;
 	float CoreCautionMinC = 34.5f;
 	float CoreCautionMaxC = 39.5f;
 	float CoreMinC = 33.0f;
@@ -66,10 +85,16 @@ struct FAstrosolVitalLimits
 	static EAstrosolAlert Supply(float Value, float Low);
 	EAstrosolAlert Dose(float Value) const;
 	EAstrosolAlert Core(float Value) const;
-	/** Orange at or below warn, red at or below critical. Does not feed Overall. */
+	/** Orange at or below warn, red at or below critical. */
 	EAstrosolAlert Hydrogen(float Value) const;
-	/** The worst level across every stat. Hydrogen is left out on purpose. */
-	EAstrosolAlert Overall(const FAstrosolVitals& Vitals) const;
+	/** Health stays Caution below warn_health_below, and Harm at or below 0. */
+	EAstrosolAlert Health(float Value) const;
+	EAstrosolAlert StatAlert(EAstrosolAlarmStat Stat, const FAstrosolVitals& Vitals) const;
+	/** Maps Caution and Harm onto Minor/Major or Major/Critical. */
+	EAstrosolAlarm AlarmFromAlert(EAstrosolAlert Alert, bool bCriticalStat) const;
+	EAstrosolAlarm StatAlarm(EAstrosolAlarmStat Stat, const FAstrosolVitals& Vitals) const;
+	/** The worst alarm across every stat, hydrogen included. */
+	EAstrosolAlarm WorstAlarm(const FAstrosolVitals& Vitals) const;
 };
 
 /** Draws live vitals onto the screen on the suit's left forearm. */

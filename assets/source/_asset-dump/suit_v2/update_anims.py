@@ -20,6 +20,19 @@ def fail(what, why):
 def pose(a, k): return EXT.get_anim_pose_at_time(a, k / 30.0, unreal.AnimPoseEvaluationOptions())
 
 
+def mark_steps(a, steps):
+    """Put a sync marker wherever a foot lands. Game code reads these from AuthoredSyncMarkers."""
+    L = unreal.AnimationLibrary; track = "Footsteps"
+    L.remove_all_animation_sync_markers(a)
+    if not steps: return
+    if not L.is_valid_anim_notify_track_name(a, track): L.add_animation_notify_track(a, track, unreal.LinearColor(0.2, 0.6, 1, 1))
+    length = a.get_play_length()
+    for name, ph in steps: L.add_animation_sync_marker(a, name, ph * length, track)
+    got = L.get_animation_sync_markers(a)
+    if len(got) != len(steps): raise RuntimeError("footstep markers missing on " + a.get_name())
+    OUT.append("{} {}".format(a.get_name(), [(str(m.get_editor_property("marker_name")), round(m.get_editor_property("time"), 3)) for m in got]))
+
+
 def main():
     data = json.load(open(os.path.join(WORK, "tracks.json")))
     # Confirm the track axes match what the importer produced before touching anything.
@@ -33,13 +46,19 @@ def main():
         if dt > .05 or dq > 1e-4: raise RuntimeError("track axes differ on " + b)
     one = unreal.Vector(1, 1, 1); worst = 0
     for name, c in data.items():
-        a = EAL.load_asset(FOLDER + "/A_SuitV2_" + name)
-        if a is None: raise RuntimeError("missing clip " + name)
+        path = FOLDER + "/A_SuitV2_" + name
+        if not EAL.does_asset_exist(path):
+            # A new clip starts as a copy of idle, so it shares the skeleton and settings.
+            if not EAL.duplicate_asset(FOLDER + "/A_SuitV2_idle", path): raise RuntimeError("could not create clip " + name)
+            OUT.append("created " + name)
+        a = EAL.load_asset(path)
         n = c["frames"]
-        if abs(a.get_play_length() - (n - 1) / 30.0) > .01: raise RuntimeError("length changed for " + name)
         ctl = a.get_editor_property("controller")
         have = {str(x).lower() for x in unreal.AnimationLibrary.get_animation_track_names(a)}
         ctl.open_bracket("Update suit clip", False)
+        if abs(a.get_play_length() - (n - 1) / 30.0) > .01:
+            ctl.set_number_of_frames(unreal.FrameNumber(n - 1), False); OUT.append("resized {} to {:.3f}s".format(name, (n - 1) / 30.0))
+        if "loop" in c: a.set_editor_property("loop", bool(c["loop"]))
         for b, (t, q) in c["tracks"].items():
             if b.lower() not in have:
                 ctl.add_bone_curve(b, False); OUT.append("added track {} {}".format(name, b))
@@ -48,6 +67,8 @@ def main():
             if len(Q) == 1: Q = Q * n
             if not ctl.set_bone_track_keys(b, T, Q, [one] * n, False): raise RuntimeError("keys refused {} {}".format(name, b))
         ctl.close_bracket(False)
+        if abs(a.get_play_length() - (n - 1) / 30.0) > .01: raise RuntimeError("could not resize " + name)
+        if "steps" in c: mark_steps(a, c["steps"])
         p = pose(a, c["k"])
         err = max(max(abs(u - v) for u, v in zip(EXT.get_bone_pose(p, b, unreal.AnimPoseSpaces.WORLD).translation.to_tuple(), w)) for b, w in c["check"].items())
         worst = max(worst, err)

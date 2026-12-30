@@ -1,0 +1,13 @@
+{
+  "name": "Basalt sand from dark basalt",
+  "description": "Grinds dark basalt into basalt sand. The sand can be mixed with water to make electrolyte, or refined into sodium.",
+  "tier": 1,
+  "seconds": 5,
+  "order": 20,
+  "inputs": {
+    "dark_basalt": 2
+  },
+  "outputs": {
+    "basalt_sand": 1
+  }
+}

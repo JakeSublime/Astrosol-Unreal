@@ -1,26 +1,14 @@
 {
-  "key": "astrosol:electrolyte_from_regolith_sand",
-  "title": "Electrolyte from regolith sand",
-  "blurb": "Mixes water with regolith sand to make electrolyte. Electrolyte is used to craft the basic suit recharger.",
-  "picture": "",
-  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_Electrolyte.T_Icon_Electrolyte",
-  "station": "suit",
+  "name": "Electrolyte from regolith sand",
+  "description": "Mixes water with regolith sand to make electrolyte. Electrolyte is used to craft the basic suit recharger.",
   "tier": 0,
-  "seconds": 3.0,
-  "inputs": [
-    {
-      "key": "astrosol:regolith_sand",
-      "count": 1
-    },
-    {
-      "key": "astrosol:water",
-      "count": 1
-    }
-  ],
-  "outputs": [
-    {
-      "key": "astrosol:electrolyte",
-      "count": 1
-    }
-  ]
+  "seconds": 3,
+  "order": 30,
+  "inputs": {
+    "regolith_sand": 1,
+    "water": 1
+  },
+  "outputs": {
+    "electrolyte": 1
+  }
 }

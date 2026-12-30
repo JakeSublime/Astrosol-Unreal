@@ -7,7 +7,7 @@ Content layout:
   /Game/Astrosol/Items/<Group>/<Item>
   /Game/Astrosol/Terrain/<Block>
   /Game/Astrosol/Sky
-  /Game/Astrosol/UI/Icons
+  <owner folder>/Icons
 """
 import os
 import traceback
@@ -587,7 +587,7 @@ def import_suit(opaque, glass):
         "SK_Suit",
     )
     assign_mesh_materials(mesh, mapping)
-    import_texture(os.path.join(ART, "equipment", "suit", "suit_item.png"), "/Game/Astrosol/UI/Icons", "T_Icon_Suit", "ui")
+    import_texture(os.path.join(ART, "equipment", "suit", "suit_item.png"), "/Game/Astrosol/Equipment/SuitV2/Icons", "T_Icon_Suit", "ui")
 
 
 def import_converter(opaque):
@@ -617,7 +617,7 @@ def import_converter(opaque):
     assign_mesh_materials(mesh, mapping)
     import_texture(
         os.path.join(ART, "equipment", "matter converter", "matter_converter_item.png"),
-        "/Game/Astrosol/UI/Icons",
+        folder + "/Icons",
         "T_Icon_MatterConverter",
         "ui",
     )
@@ -685,7 +685,7 @@ def import_items(opaque, glass):
                 if chosen is not None:
                     mesh.set_material(index, chosen)
             EDITOR_ASSET.save_asset(mesh.get_path_name())
-        import_texture(icon, "/Game/Astrosol/UI/Icons", "T_Icon_" + item_name, "ui")
+        import_texture(icon, folder + "/Icons", "T_Icon_" + item_name, "ui")
         if stem == "emergency_ration":
             import_texture(os.path.join(tex_src, "ration_emblem.png"), folder + "/Textures", "T_RationEmblem_A", "color")
 
@@ -735,7 +735,6 @@ def main():
             "/Game/Astrosol/Items",
             "/Game/Astrosol/Terrain",
             "/Game/Astrosol/Sky",
-            "/Game/Astrosol/UI/Icons",
         ):
             ensure_dir(path)
         opaque = make_opaque_master()

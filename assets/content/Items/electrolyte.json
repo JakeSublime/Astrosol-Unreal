@@ -1,9 +1,5 @@
 {
-  "key": "astrosol:electrolyte",
   "name": "Electrolyte",
-  "blurb": "A suit-craft chemical. Used to craft the basic suit recharger.",
-  "picture": "res://assets/art/items/supplies/electrolyte/electrolyte_item.png",
-  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_Electrolyte.T_Icon_Electrolyte",
-  "model": "res://assets/art/items/supplies/electrolyte/electrolyte.glb",
-  "placeable": false
+  "description": "A suit-craft chemical. Used to craft the basic suit recharger.",
+  "icon": "/Game/Astrosol/Items/Supplies/Electrolyte/Icons/T_Icon_Electrolyte"
 }

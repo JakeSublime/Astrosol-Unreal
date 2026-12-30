@@ -3,6 +3,7 @@
 #include "Astrosol.h"
 #include "AstrosolGameConfig.h"
 #include "AstrosolSkyRig.h"
+#include "AstrosolSoundBoard.h"
 #include "AstrosolSurvivalComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -259,6 +260,7 @@ FAstrosolVitalLimits FAstrosolVitalLimits::Load()
 	L.LowIntegrity = GetFloat(TEXT("warn_integrity_below"), L.LowIntegrity);
 	L.DoseCaution = GetFloat(TEXT("warn_dose_at"), L.DoseCaution);
 	L.DoseWarn = GetFloat(TEXT("dose_light_at"), L.DoseWarn);
+	L.DoseHeavy = GetFloat(TEXT("dose_heavy_at"), L.DoseHeavy);
 	L.CoreCautionMinC = GetFloat(TEXT("warn_core_below"), L.CoreCautionMinC);
 	L.CoreCautionMaxC = GetFloat(TEXT("warn_core_above"), L.CoreCautionMaxC);
 	L.CoreMinC = GetFloat(TEXT("core_safe_min"), L.CoreMinC);
@@ -292,14 +294,70 @@ EAstrosolAlert FAstrosolVitalLimits::Hydrogen(float Value) const
 	return Value <= HydrogenWarn ? EAstrosolAlert::Caution : EAstrosolAlert::None;
 }
 
-EAstrosolAlert FAstrosolVitalLimits::Overall(const FAstrosolVitals& V) const
+EAstrosolAlert FAstrosolVitalLimits::Health(float Value) const
 {
-	EAstrosolAlert Worst = V.Health < LowHealth ? EAstrosolAlert::Caution : EAstrosolAlert::None;
-	for (const EAstrosolAlert Alert : {
-		Supply(V.Oxygen, LowOxygen), Supply(V.Thirst, LowThirst), Supply(V.Hunger, LowHunger),
-		Supply(V.Energy, LowEnergy), Supply(V.Integrity, LowIntegrity), Dose(V.Dose), Core(V.CoreC) })
+	if (Value <= 0.0f) return EAstrosolAlert::Harm;
+	return Value < LowHealth ? EAstrosolAlert::Caution : EAstrosolAlert::None;
+}
+
+EAstrosolAlert FAstrosolVitalLimits::StatAlert(EAstrosolAlarmStat Stat, const FAstrosolVitals& V) const
+{
+	switch (Stat)
 	{
-		Worst = FMath::Max(Worst, Alert);
+	case EAstrosolAlarmStat::Health: return Health(V.Health);
+	case EAstrosolAlarmStat::Oxygen: return Supply(V.Oxygen, LowOxygen);
+	case EAstrosolAlarmStat::Water: return Supply(V.Thirst, LowThirst);
+	case EAstrosolAlarmStat::Food: return Supply(V.Hunger, LowHunger);
+	case EAstrosolAlarmStat::Energy: return Supply(V.Energy, LowEnergy);
+	case EAstrosolAlarmStat::Integrity: return Supply(V.Integrity, LowIntegrity);
+	case EAstrosolAlarmStat::Hydrogen: return Hydrogen(V.Hydrogen);
+	case EAstrosolAlarmStat::Dose: return Dose(V.Dose);
+	case EAstrosolAlarmStat::Core: return Core(V.CoreC);
+	default: return EAstrosolAlert::None;
+	}
+}
+
+EAstrosolAlarm FAstrosolVitalLimits::AlarmFromAlert(EAstrosolAlert Alert, bool bCriticalStat) const
+{
+	if (Alert == EAstrosolAlert::None)
+	{
+		return EAstrosolAlarm::None;
+	}
+	if (bCriticalStat)
+	{
+		return Alert == EAstrosolAlert::Harm ? EAstrosolAlarm::Critical : EAstrosolAlarm::Major;
+	}
+	return Alert == EAstrosolAlert::Harm ? EAstrosolAlarm::Major : EAstrosolAlarm::Minor;
+}
+
+EAstrosolAlarm FAstrosolVitalLimits::StatAlarm(EAstrosolAlarmStat Stat, const FAstrosolVitals& V) const
+{
+	if (Stat == EAstrosolAlarmStat::Dose)
+	{
+		// Dose has three steps: an early warning, light damage, and heavy damage.
+		if (V.Dose >= DoseHeavy) return EAstrosolAlarm::Critical;
+		if (V.Dose >= DoseWarn) return EAstrosolAlarm::Major;
+		return V.Dose >= DoseCaution ? EAstrosolAlarm::Minor : EAstrosolAlarm::None;
+	}
+	const bool bCritical =
+		Stat == EAstrosolAlarmStat::Health
+		|| Stat == EAstrosolAlarmStat::Oxygen
+		|| Stat == EAstrosolAlarmStat::Water
+		|| Stat == EAstrosolAlarmStat::Integrity
+		|| Stat == EAstrosolAlarmStat::Core;
+	return AlarmFromAlert(StatAlert(Stat, V), bCritical);
+}
+
+EAstrosolAlarm FAstrosolVitalLimits::WorstAlarm(const FAstrosolVitals& V) const
+{
+	EAstrosolAlarm Worst = EAstrosolAlarm::None;
+	for (int32 Index = 0; Index < static_cast<int32>(EAstrosolAlarmStat::Count); ++Index)
+	{
+		const EAstrosolAlarm Alarm = StatAlarm(static_cast<EAstrosolAlarmStat>(Index), V);
+		if (static_cast<uint8>(Alarm) > static_cast<uint8>(Worst))
+		{
+			Worst = Alarm;
+		}
 	}
 	return Worst;
 }
@@ -425,12 +483,14 @@ private:
 		P.Text(FString::Printf(TEXT("%.1f rad/s"), Vitals.Rads), Right, 64.0f, 18.0f, Ink, 1.0f);
 		P.Bar(Left, 80.0f, Span, 10.0f, Vitals.Rads / RadsBarMax, Lime);
 
-		const EAstrosolAlert DoseAlert = Limits.Dose(Vitals.Dose);
-		const FLinearColor DoseLabel = AlertColor(DoseAlert, Ink);
+		const EAstrosolAlarm DoseAlarm = Limits.StatAlarm(EAstrosolAlarmStat::Dose, Vitals);
+		const FLinearColor DoseTint = DoseAlarm == EAstrosolAlarm::Critical ? Red : (DoseAlarm == EAstrosolAlarm::Major ? Orange : Yellow);
+		const FLinearColor DoseLabel = DoseAlarm == EAstrosolAlarm::None ? Ink : DoseTint;
 		P.Text(TEXT("DOSE"), Left, 114.0f, 16.0f, DoseLabel);
 		P.Text(FString::Printf(TEXT("%.0f"), Vitals.Dose), Right, 114.0f, 18.0f, DoseLabel, 1.0f);
-		P.Bar(Left, 130.0f, Span, 10.0f, Vitals.Dose / 100.0f, AlertColor(DoseAlert, Lime));
+		P.Bar(Left, 130.0f, Span, 10.0f, Vitals.Dose / 100.0f, DoseAlarm == EAstrosolAlarm::None ? Lime : DoseTint);
 		P.Box(Left + Span * FMath::Clamp(Limits.DoseWarn / 100.0f, 0.0f, 1.0f), 126.0f, 2.0f, 18.0f, Ink, 3);
+		P.Box(Left + Span * FMath::Clamp(Limits.DoseHeavy / 100.0f, 0.0f, 1.0f), 126.0f, 2.0f, 18.0f, Ink, 3);
 
 		auto Cell = [&P](int32 Column, int32 RowIndex, const TCHAR* Name, const FString& Value, const FLinearColor& Color, int8 Dir)
 		{
@@ -734,12 +794,24 @@ void UAstrosolWristDisplay::HandleClick(APlayerController* PC, UAstrosolSurvival
 	else if (Screen->Page == 2)
 	{
 		const int32 SwitchIndex = AstrosolWrist::SwitchAt(Layout.X, Layout.Y);
-		if (SwitchIndex != INDEX_NONE && Survival)
+		if (SwitchIndex != INDEX_NONE)
 		{
-			const AstrosolWrist::FSwitchRow& Row = AstrosolWrist::SwitchRows[SwitchIndex];
-			if (Row.Id == AstrosolWrist::ESwitch::Climate)
+			UAstrosolSoundBoard* Board = UAstrosolSoundBoard::Get(this);
+			if (!Board)
 			{
-				Survival->SetClimateControl(!Survival->IsClimateControlOn());
+				Board = UAstrosolSoundBoard::Get(PC);
+			}
+			if (Board)
+			{
+				Board->PlaySuitClick();
+			}
+			if (Survival)
+			{
+				const AstrosolWrist::FSwitchRow& Row = AstrosolWrist::SwitchRows[SwitchIndex];
+				if (Row.Id == AstrosolWrist::ESwitch::Climate)
+				{
+					Survival->SetClimateControl(!Survival->IsClimateControlOn());
+				}
 			}
 		}
 	}

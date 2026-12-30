@@ -1,9 +1,5 @@
 {
-  "key": "astrosol:iron_ingot",
   "name": "Iron ingot",
-  "blurb": "Smelted iron. Used to craft the basic suit recharger.",
-  "picture": "res://assets/art/items/ingots/iron_ingot/iron_ingot_item.png",
-  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_IronIngot.T_Icon_IronIngot",
-  "model": "res://assets/art/items/ingots/iron_ingot/iron_ingot.glb",
-  "placeable": false
+  "description": "Smelted iron. Used to craft the basic suit recharger and the suit repair kit.",
+  "icon": "/Game/Astrosol/Items/Ingots/IronIngot/Icons/T_Icon_IronIngot"
 }

@@ -1,22 +1,13 @@
 {
-  "key": "astrosol:water",
-  "title": "Water",
-  "blurb": "Melts ice into drinking water. Use the water to restore thirst.",
-  "picture": "",
-  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_Water.T_Icon_Water",
-  "station": "suit",
+  "name": "Water",
+  "description": "Melts ice into drinking water. Use the water to restore thirst.",
   "tier": 0,
-  "seconds": 3.0,
-  "inputs": [
-    {
-      "key": "astrosol:ice",
-      "count": 2
-    }
-  ],
-  "outputs": [
-    {
-      "key": "astrosol:water",
-      "count": 1
-    }
-  ]
+  "seconds": 3,
+  "order": 0,
+  "inputs": {
+    "ice": 2
+  },
+  "outputs": {
+    "water": 1
+  }
 }

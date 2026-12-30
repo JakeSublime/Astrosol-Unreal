@@ -7,6 +7,8 @@
 #include "AstrosolGameConfig.h"
 #include "AstrosolHudWidget.h"
 #include "AstrosolInventoryComponent.h"
+#include "AstrosolSoundBoard.h"
+#include "AstrosolDevFlags.h"
 #include "AstrosolSurvivalComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
@@ -19,7 +21,6 @@ namespace AstrosolJumpJet
 	constexpr float DefaultUnlockShare = 0.5f;
 	constexpr float DefaultAirControl = 0.6f;
 	constexpr float DefaultSteerAirControl = 0.35f;
-	constexpr float DefaultSteerDrain = 0.2f;
 	constexpr float FallbackThrust = 9.0f;
 	constexpr float FallbackClimbMs = 4.0f;
 	constexpr float FallbackTankSeconds = 60.0f;
@@ -109,6 +110,7 @@ void UAstrosolJumpJetComponent::BeginPlay()
 
 void UAstrosolJumpJetComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	bOn = false;
 	StopFiring();
 	if (UWorld* World = GetWorld())
 	{
@@ -152,11 +154,6 @@ void UAstrosolJumpJetComponent::ReadConfig()
 		AstrosolJumpJet::DefaultSteerAirControl,
 		TEXT("AstrosolJumpJet steer control"),
 		TEXT("UAstrosolJumpJetComponent::ReadConfig")), 0.0f, 1.0f);
-	SteerDrain = FMath::Max(AstrosolJumpJet::FiniteOr(
-		AstrosolGameConfig::GetFloat(TEXT("jet_steer_drain"), AstrosolJumpJet::DefaultSteerDrain),
-		AstrosolJumpJet::DefaultSteerDrain,
-		TEXT("AstrosolJumpJet steer drain"),
-		TEXT("UAstrosolJumpJetComponent::ReadConfig")), 0.0f);
 }
 
 void UAstrosolJumpJetComponent::ResolveSuit()
@@ -280,7 +277,12 @@ void UAstrosolJumpJetComponent::Toggle()
 bool UAstrosolJumpJetComponent::CanFireNow() const
 {
 	AAstrosolCharacter* Character = GetAstrosolCharacter();
-	if (!Character || !bOn || !HasJet() || !bAirborne || bLockedOut || Stamina <= 0.0f || bNeedNewPress)
+	const bool bUnlimited = AstrosolDevFlags::UnlimitedJet();
+	if (!Character || !bOn || !HasJet() || !bAirborne || bNeedNewPress)
+	{
+		return false;
+	}
+	if (!bUnlimited && (bLockedOut || Stamina <= 0.0f))
 	{
 		return false;
 	}
@@ -294,7 +296,7 @@ void UAstrosolJumpJetComponent::JumpPressed(bool bInAirborne)
 	bAirborne = bInAirborne;
 	bNeedNewPress = false;
 
-	if (bLockedOut || Stamina <= 0.0f)
+	if (!AstrosolDevFlags::UnlimitedJet() && (bLockedOut || Stamina <= 0.0f))
 	{
 		bNeedNewPress = true;
 		bWaitForApex = false;
@@ -372,6 +374,20 @@ void UAstrosolJumpJetComponent::StopFiring()
 	UpdateSteering();
 }
 
+void UAstrosolJumpJetComponent::SetJetSound(uint8 Mode)
+{
+	if (Mode == JetSoundMode)
+	{
+		return;
+	}
+	JetSoundMode = Mode;
+	if (UAstrosolSoundBoard* Board = UAstrosolSoundBoard::Get(this))
+	{
+		const float SteerShare = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("jump_jet_steer_share"), 0.2f), 0.0f, 1.0f);
+		Board->SetJumpJetSound(Mode == 1 ? 1.0f : (Mode == 2 ? SteerShare : 0.0f));
+	}
+}
+
 void UAstrosolJumpJetComponent::UpdateSteering()
 {
 	bSteering = false;
@@ -384,10 +400,11 @@ void UAstrosolJumpJetComponent::UpdateSteering()
 	if (bFiring)
 	{
 		Movement->AirControl = JetAirControl;
+		SetJetSound(1);
 		return;
 	}
-	// Only a working jet can steer in the air. A lockout takes steering away too.
-	const bool bCanSteer = bOn && HasJet() && bAirborne && !bLockedOut && Stamina > 0.0f
+	// Steering in the air needs the jet switched on. It costs no stamina.
+	const bool bCanSteer = bOn && HasJet() && bAirborne
 		&& SteerAirControl > 0.0f && Character->CanUseJumpJet();
 	Movement->AirControl = bCanSteer ? SteerAirControl : 0.0f;
 	if (bCanSteer)
@@ -396,6 +413,7 @@ void UAstrosolJumpJetComponent::UpdateSteering()
 		const FVector Input = Character->GetPendingMovementInputVector() + Movement->GetCurrentAcceleration().GetSafeNormal2D();
 		bSteering = Input.SizeSquared2D() > KINDA_SMALL_NUMBER;
 	}
+	SetJetSound(bSteering ? 2 : 0);
 }
 
 void UAstrosolJumpJetComponent::ApplyThrust(float DeltaTime)
@@ -423,12 +441,18 @@ void UAstrosolJumpJetComponent::ApplyThrust(float DeltaTime)
 
 void UAstrosolJumpJetComponent::DrainStamina(float DeltaTime)
 {
+	if (AstrosolDevFlags::UnlimitedJet())
+	{
+		Stamina = 1.0f;
+		bLockedOut = false;
+		return;
+	}
 	if (JetBurnSeconds <= 0.0f || DeltaTime <= 0.0f)
 	{
 		return;
 	}
 
-	Stamina -= DeltaTime / JetBurnSeconds * (bFiring ? 1.0f : SteerDrain);
+	Stamina -= DeltaTime / JetBurnSeconds;
 	if (Stamina <= 0.0f)
 	{
 		Stamina = 0.0f;
@@ -441,7 +465,7 @@ void UAstrosolJumpJetComponent::DrainStamina(float DeltaTime)
 
 void UAstrosolJumpJetComponent::RechargeStamina(float DeltaTime)
 {
-	if (bFiring || bSteering || Stamina >= 1.0f || JetBurnSeconds <= 0.0f || DeltaTime <= 0.0f)
+	if (bFiring || Stamina >= 1.0f || JetBurnSeconds <= 0.0f || DeltaTime <= 0.0f)
 	{
 		RefreshLockout();
 		return;
@@ -470,6 +494,12 @@ void UAstrosolJumpJetComponent::RechargeStamina(float DeltaTime)
 
 void UAstrosolJumpJetComponent::RefreshLockout()
 {
+	if (AstrosolDevFlags::UnlimitedJet())
+	{
+		bLockedOut = false;
+		Stamina = 1.0f;
+		return;
+	}
 	if (bLockedOut && Stamina + KINDA_SMALL_NUMBER >= UnlockShare)
 	{
 		bLockedOut = false;
@@ -581,11 +611,7 @@ void UAstrosolJumpJetComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 	}
 
 	UpdateSteering();
-	if (bSteering)
-	{
-		DrainStamina(DeltaTime);
-	}
-	else if (!bFiring)
+	if (!bFiring)
 	{
 		RechargeStamina(DeltaTime);
 	}

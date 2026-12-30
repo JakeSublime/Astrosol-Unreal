@@ -1,11 +1,12 @@
 {
-  "key": "astrosol:med_kit",
   "name": "Med kit",
-  "blurb": "Medical kit. Use it to restore health. Nothing crafts it yet.",
-  "picture": "res://assets/art/items/supplies/med_kit/med_kit_item.png",
-  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_MedKit.T_Icon_MedKit",
-  "model": "res://assets/art/items/supplies/med_kit/med_kit.glb",
-  "placeable": false,
+  "description": "Medical kit. Use it to restore health. Nothing crafts it yet.",
+  "icon": "/Game/Astrosol/Items/Supplies/MedKit/Icons/T_Icon_MedKit",
+  "held": {
+    "meshes": "/Game/Astrosol/Items/Supplies/MedKit/Meshes",
+    "size_cm": 14,
+    "offset": [2.0, -1.5, 5.0]
+  },
   "use": "health",
   "use_amount": 40
 }

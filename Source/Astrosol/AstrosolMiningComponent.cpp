@@ -4,6 +4,8 @@
 #include "Astrosol.h"
 #include "AstrosolCharacter.h"
 #include "AstrosolConverterBeam.h"
+#include "AstrosolDevFlags.h"
+#include "AstrosolFootprints.h"
 #include "AstrosolGameConfig.h"
 #include "AstrosolHudWidget.h"
 #include "AstrosolInventoryComponent.h"
@@ -13,6 +15,7 @@
 #include "AstrosolSoundBoard.h"
 #include "AstrosolSuitComponent.h"
 #include "AstrosolSurvivalComponent.h"
+#include "AstrosolTerrainMaterials.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -88,59 +91,54 @@ namespace AstrosolMining
 			&& FMath::Abs(static_cast<int32>(Color.B) - static_cast<int32>(Ice.B)) <= 12;
 	}
 
-	constexpr int32 TerrainMaterialCount = 25;
 	constexpr int32 BedrockMaterialIndex = 2;
-	const TCHAR* TerrainItemKeys[TerrainMaterialCount] = {
-		TEXT("astrosol:regolith"),
-		TEXT("astrosol:ice"),
-		TEXT("astrosol:bedrock"),
-		TEXT("astrosol:breccia"),
-		TEXT("astrosol:basalt"),
-		TEXT("astrosol:dark_basalt"),
-		TEXT("astrosol:gabbro"),
-		TEXT("astrosol:norite"),
-		TEXT("astrosol:pyroxenite"),
-		TEXT("astrosol:peridotite"),
-		TEXT("astrosol:hot_peridotite"),
-		TEXT("astrosol:cristobalite"),
-		TEXT("astrosol:native_iron"),
-		TEXT("astrosol:native_copper"),
-		TEXT("astrosol:anorthite"),
-		TEXT("astrosol:troilite"),
-		TEXT("astrosol:ilmenite"),
-		TEXT("astrosol:taenite"),
-		TEXT("astrosol:chromite"),
-		TEXT("astrosol:thorite"),
-		TEXT("astrosol:merrillite"),
-		TEXT("astrosol:olivine"),
-		TEXT("astrosol:diamond"),
-		TEXT("astrosol:zircon"),
-		TEXT("astrosol:wolframite")
-	};
 
 	FName KeyForMaterialIndex(int32 Index)
 	{
-		if (Index < 0 || Index >= TerrainMaterialCount)
-		{
-			return NAME_None;
-		}
-		return FName(TerrainItemKeys[Index]);
+		return AstrosolTerrainMaterials::Get().KeyFor(Index);
 	}
 
 	int32 MaterialIndexForKey(FName Key)
 	{
+		return AstrosolTerrainMaterials::Get().IndexFor(Key);
+	}
+
+	bool IndexIsBedrock(int32 Index)
+	{
+		if (Index == BedrockMaterialIndex)
+		{
+			return true;
+		}
+		const FAstrosolTerrainTable& Table = AstrosolTerrainMaterials::Get();
+		return Table.Kinds.IsValidIndex(Index) && Table.Kinds[Index] == FAstrosolTerrainTable::EKind::Bedrock;
+	}
+
+	bool KeyIsBedrock(FName Key)
+	{
 		if (Key.IsNone())
 		{
-			return INDEX_NONE;
+			return false;
 		}
-		for (int32 Index = 0; Index < TerrainMaterialCount; ++Index)
+		const FAstrosolTerrainTable& Table = AstrosolTerrainMaterials::Get();
+		if (Key == Table.KeyFor(BedrockMaterialIndex) || Key == Table.KeyFor(FAstrosolTerrainTable::BedrockIndex))
 		{
-			if (Key == FName(TerrainItemKeys[Index]))
-			{
-				return Index;
-			}
+			return true;
 		}
-		return INDEX_NONE;
+		return IndexIsBedrock(Table.IndexFor(Key));
+	}
+
+	EAstrosolItemId ResolveItemKey(const FString& Id)
+	{
+		if (Id.IsEmpty())
+		{
+			return EAstrosolItemId::None;
+		}
+		EAstrosolItemId Item = AstrosolItems::ItemIdFromKey(FName(*Id));
+		if (Item == EAstrosolItemId::None && !Id.StartsWith(TEXT("astrosol:")))
+		{
+			Item = AstrosolItems::ItemIdFromKey(FName(*(FString(TEXT("astrosol:")) + Id)));
+		}
+		return Item;
 	}
 
 	int32 IndexOnChannel(const FVoxelMaterial& Material, int32 Channel)
@@ -167,7 +165,7 @@ namespace AstrosolMining
 				BestChannel = Channel;
 			}
 			const int32 Index = IndexOnChannel(Material, Channel);
-			if (Index >= 11 && Index <= 24 && Strengths[Channel] > BestOreStrength)
+			if (AstrosolTerrainMaterials::Get().IsOre(Index) && Strengths[Channel] > BestOreStrength)
 			{
 				BestOreChannel = Channel;
 				BestOreStrength = Strengths[Channel];
@@ -272,6 +270,140 @@ void UAstrosolMiningComponent::SetMineHeld(bool bHeld)
 		MineProgress = 0.0f;
 	}
 	UpdateConverterLoopSound();
+}
+
+FName UAstrosolMiningComponent::TerrainKeyAt(const FVector& WorldPoint, const FVector& Normal) const
+{
+	AVoxelWorld* WorldActor = VoxelWorld;
+	if (!WorldActor)
+	{
+		if (UWorld* World = GetWorld())
+		{
+			for (TActorIterator<AVoxelWorld> It(World); It; ++It)
+			{
+				WorldActor = *It;
+				break;
+			}
+		}
+	}
+	if (!WorldActor || !WorldActor->IsCreated())
+	{
+		return NAME_None;
+	}
+
+	const float VoxelSize = FMath::Max(WorldActor->VoxelSize, 1.0f);
+	FVector Into = -Normal.GetSafeNormal();
+	if (Into.IsNearlyZero())
+	{
+		Into = FVector(0.0f, 0.0f, -1.0f);
+	}
+
+	auto SolidAt = [WorldActor](const FIntVector& Voxel) -> bool
+	{
+		float Density = 1.0f;
+		UVoxelDataTools::GetValue(Density, WorldActor, Voxel);
+		return Density <= 0.0f;
+	};
+
+	FIntVector Found = FIntVector::ZeroValue;
+	bool bFound = false;
+	const float Steps[] = { 0.15f, 0.35f, 0.55f, 0.85f };
+	for (float Step : Steps)
+	{
+		const FIntVector Voxel = WorldActor->GlobalToLocal(
+			WorldPoint + Into * (VoxelSize * Step),
+			EVoxelWorldCoordinatesRounding::RoundToNearest);
+		if (SolidAt(Voxel))
+		{
+			Found = Voxel;
+			bFound = true;
+			break;
+		}
+	}
+	if (!bFound)
+	{
+		const FVoxelVector LocalHit = WorldActor->GlobalToLocalFloat(WorldPoint);
+		const TVoxelStaticArray<FIntVector, 8> Neighbors = FVoxelUtilities::GetNeighbors(LocalHit);
+		float BestDistSq = TNumericLimits<float>::Max();
+		TSet<FIntVector> Seen;
+		for (int32 Index = 0; Index < 8; ++Index)
+		{
+			const FIntVector Voxel = Neighbors[Index];
+			if (Seen.Contains(Voxel))
+			{
+				continue;
+			}
+			Seen.Add(Voxel);
+			if (!SolidAt(Voxel))
+			{
+				continue;
+			}
+			const float DistSq = (FVector(Voxel) - LocalHit.ToFloat()).SizeSquared();
+			if (!bFound || DistSq < BestDistSq)
+			{
+				bFound = true;
+				BestDistSq = DistSq;
+				Found = Voxel;
+			}
+		}
+	}
+	if (!bFound)
+	{
+		return NAME_None;
+	}
+
+	FVoxelMaterial Material;
+	UVoxelDataTools::GetMaterial(Material, WorldActor, Found);
+	int32 Index = 0;
+	if (WorldActor->MaterialConfig == EVoxelMaterialConfig::MultiIndex)
+	{
+		Index = AstrosolMining::DominantMultiIndex(Material);
+	}
+	else if (WorldActor->MaterialConfig == EVoxelMaterialConfig::SingleIndex)
+	{
+		Index = Material.GetSingleIndex();
+	}
+	else if (AstrosolMining::ColorLooksLikeIce(Material.GetColor()))
+	{
+		Index = 1;
+	}
+	else if (Found.Z <= 0)
+	{
+		Index = AstrosolMining::BedrockMaterialIndex;
+	}
+	return AstrosolMining::KeyForMaterialIndex(Index);
+}
+
+FString UAstrosolMiningComponent::DescribeAim() const
+{
+	if (!bHasAim)
+	{
+		return FString();
+	}
+	if (bAimingRock)
+	{
+		const TCHAR* Kind = AimedRock.bBoulder ? TEXT("boulder") : TEXT("rock");
+		return FString::Printf(
+			TEXT("%s id %d uncovered %.0f%%"),
+			Kind,
+			AimedRock.Id,
+			AimedRock.Uncovered * 100.0f);
+	}
+
+	const FName Key = AstrosolMining::KeyForMaterialIndex(CurrentMineMaterialIndex());
+	const EAstrosolItemId Id = AimMaterial != EAstrosolItemId::None
+		? AimMaterial
+		: AstrosolItems::ItemIdFromKey(Key);
+	const TCHAR* Name = AstrosolItems::DisplayName(Id);
+	if (Name && Name[0] != 0)
+	{
+		return FString::Printf(TEXT("%s (%s) voxel %d %d %d"), Name, *Key.ToString(), AimVoxel.X, AimVoxel.Y, AimVoxel.Z);
+	}
+	if (!Key.IsNone())
+	{
+		return FString::Printf(TEXT("%s voxel %d %d %d"), *Key.ToString(), AimVoxel.X, AimVoxel.Y, AimVoxel.Z);
+	}
+	return FString::Printf(TEXT("voxel %d %d %d"), AimVoxel.X, AimVoxel.Y, AimVoxel.Z);
 }
 
 void UAstrosolMiningComponent::SetPlaceHeld(bool bHeld)
@@ -842,6 +974,50 @@ int32 UAstrosolMiningComponent::MaterialIndexAt(const FIntVector& Voxel) const
 	return 0;
 }
 
+EAstrosolItemId UAstrosolMiningComponent::RockDropItem() const
+{
+	if (CachedRockDrop != EAstrosolItemId::None)
+	{
+		return CachedRockDrop;
+	}
+	EAstrosolItemId& Cached = CachedRockDrop;
+
+	const FString Id = AstrosolGameConfig::GetString(TEXT("rocks_drop_item"), TEXT("rock"));
+	Cached = AstrosolMining::ResolveItemKey(Id);
+	if (Cached == EAstrosolItemId::None)
+	{
+		static bool bLoggedMissingRockDrop = false;
+		if (!bLoggedMissingRockDrop)
+		{
+			bLoggedMissingRockDrop = true;
+			AstrosolLogFailure(
+				TEXT("AstrosolMining rock drop"),
+				TEXT("UAstrosolMiningComponent::RockDropItem"),
+				FString::Printf(TEXT("rocks_drop_item '%s' did not resolve to a content item"), *Id));
+		}
+		return EAstrosolItemId::None;
+	}
+	return Cached;
+}
+
+float UAstrosolMiningComponent::ConverterScale() const
+{
+	const AAstrosolCharacter* OwnerCharacter = Character();
+	const UAstrosolInventoryComponent* Inventory = OwnerCharacter ? OwnerCharacter->GetInventory() : nullptr;
+	const EAstrosolItemId ToolId = Inventory ? Inventory->GetConverterSlot() : EAstrosolItemId::None;
+	return AstrosolItems::ConverterMultiplier(ToolId);
+}
+
+float UAstrosolMiningComponent::InstantMineGapSeconds() const
+{
+	const float Gap = AstrosolGameConfig::GetFloat(TEXT("debug_instant_mine_gap"), 0.1f);
+	if (!FMath::IsFinite(Gap) || Gap < 0.0f)
+	{
+		return 0.1f;
+	}
+	return Gap;
+}
+
 int32 UAstrosolMiningComponent::CurrentMineMaterialIndex() const
 {
 	if (!VoxelWorld || !VoxelWorld->IsCreated() || !bHasAim || bAimingRock)
@@ -853,7 +1029,7 @@ int32 UAstrosolMiningComponent::CurrentMineMaterialIndex() const
 
 bool UAstrosolMiningComponent::AimedVoxelIsBedrock() const
 {
-	return bHasAim && !bAimingRock && CurrentMineMaterialIndex() == AstrosolMining::BedrockMaterialIndex;
+	return bHasAim && !bAimingRock && AstrosolMining::IndexIsBedrock(CurrentMineMaterialIndex());
 }
 
 bool UAstrosolMiningComponent::AimedVoxelIsOpen(const FIntVector& Voxel, float& OutDensity) const
@@ -980,7 +1156,7 @@ bool UAstrosolMiningComponent::EditSphereTouchesBedrock(const FVector& WorldCent
 				{
 					continue;
 				}
-				if (MaterialIndexAt(Voxel) == AstrosolMining::BedrockMaterialIndex)
+				if (AstrosolMining::IndexIsBedrock(MaterialIndexAt(Voxel)))
 				{
 					return true;
 				}
@@ -994,7 +1170,7 @@ EAstrosolItemId UAstrosolMiningComponent::CurrentMineMaterial() const
 {
 	if (bAimingRock)
 	{
-		return AimedRock.bBoulder ? EAstrosolItemId::None : EAstrosolItemId::Rock;
+		return AimedRock.bBoulder ? EAstrosolItemId::None : RockDropItem();
 	}
 	if (!VoxelWorld || !VoxelWorld->IsCreated() || !bHasAim)
 	{
@@ -1119,7 +1295,7 @@ void UAstrosolMiningComponent::UpdateAim()
 			AimPoint = Hit.ImpactPoint;
 			AimNormal = Hit.ImpactNormal.GetSafeNormal();
 			AimVoxel = FIntVector::ZeroValue;
-			AimMaterial = RockInfo.bBoulder ? EAstrosolItemId::None : EAstrosolItemId::Rock;
+			AimMaterial = RockInfo.bBoulder ? EAstrosolItemId::None : RockDropItem();
 			if (!bWasAimingRock || PreviousRockId != RockInfo.Id)
 			{
 				MineProgress = 0.0f;
@@ -1227,10 +1403,29 @@ void UAstrosolMiningComponent::AdvanceMine(float DeltaTime)
 		return;
 	}
 
-	const float Need = AstrosolItems::MineSeconds(AimMaterial) * AstrosolItems::ConverterMultiplier();
+	const float Need = AstrosolItems::MineSeconds(AimMaterial) * ConverterScale();
 	if (Need <= 0.0f)
 	{
 		MineProgress = 0.0f;
+		return;
+	}
+
+	if (AstrosolDevFlags::InstantMine())
+	{
+		if (InstantMineGapWait > 0.0f)
+		{
+			InstantMineGapWait = FMath::Max(0.0f, InstantMineGapWait - DeltaTime);
+			return;
+		}
+		const FVector EditedAt = MineEditCenter();
+		// A refused break waits too, so holding the button does not retry every frame.
+		InstantMineGapWait = FMath::Max(InstantMineGapSeconds(), 0.05f);
+		if (FinishMine())
+		{
+			MineProgress = 0.0f;
+			InstantMineGapWait = InstantMineGapSeconds();
+			NotifyTerrainEditedAt(EditedAt);
+		}
 		return;
 	}
 
@@ -1277,10 +1472,26 @@ void UAstrosolMiningComponent::AdvanceRockMine(float DeltaTime)
 	}
 	bLoggedBuriedRockRefuse = false;
 
-	const float Need = AimedRock.MineSeconds * AstrosolItems::ConverterMultiplier();
+	const float Need = AimedRock.MineSeconds * ConverterScale();
 	if (Need <= 0.0f)
 	{
 		MineProgress = 0.0f;
+		return;
+	}
+
+	if (AstrosolDevFlags::InstantMine())
+	{
+		if (InstantMineGapWait > 0.0f)
+		{
+			InstantMineGapWait = FMath::Max(0.0f, InstantMineGapWait - DeltaTime);
+			return;
+		}
+		InstantMineGapWait = FMath::Max(InstantMineGapSeconds(), 0.05f);
+		if (FinishRockMine())
+		{
+			MineProgress = 0.0f;
+			InstantMineGapWait = InstantMineGapSeconds();
+		}
 		return;
 	}
 
@@ -1313,7 +1524,8 @@ bool UAstrosolMiningComponent::FinishRockMine()
 		return false;
 	}
 
-	if (!AimedRock.bBoulder && !Inventory->CanAddItem(EAstrosolItemId::Rock, 1))
+	const EAstrosolItemId DropId = RockDropItem();
+	if (!AimedRock.bBoulder && (DropId == EAstrosolItemId::None || !Inventory->CanAddItem(DropId, 1)))
 	{
 		if (!bLoggedRockBackpackRefuse)
 		{
@@ -1364,7 +1576,7 @@ bool UAstrosolMiningComponent::FinishRockMine()
 			TEXT("Rock break energy spend failed after the rock was removed"));
 	}
 
-	if (!AimedRock.bBoulder && !Inventory->AddItem(EAstrosolItemId::Rock, 1))
+	if (!AimedRock.bBoulder && !Inventory->AddItem(DropId, 1))
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolMining rock deposit"),
@@ -1595,7 +1807,7 @@ bool UAstrosolMiningComponent::FinishPlace()
 
 	const EAstrosolItemId Selected = Inventory->GetSelectedHotbarItem();
 	const FName SelectedKey = AstrosolItems::PieceKey(Selected);
-	if (SelectedKey == FName(TEXT("astrosol:bedrock")))
+	if (AstrosolMining::KeyIsBedrock(SelectedKey))
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolMining bedrock"),
@@ -1905,6 +2117,10 @@ void UAstrosolMiningComponent::NotifyTerrainEditedAt(const FVector& WorldPoint)
 	{
 		Dust->NotifyTerrainEdited(WorldPoint);
 	}
+	if (UAstrosolFootprintSubsystem* Prints = UAstrosolFootprintSubsystem::Get(this))
+	{
+		Prints->NotifyTerrainEdited(WorldPoint);
+	}
 }
 
 void UAstrosolMiningComponent::ClearMineHud()
@@ -1936,11 +2152,11 @@ float UAstrosolMiningComponent::MineProgress01() const
 	float Need = 0.0f;
 	if (bAimingRock)
 	{
-		Need = AimedRock.MineSeconds * AstrosolItems::ConverterMultiplier();
+		Need = AimedRock.MineSeconds * ConverterScale();
 	}
 	else if (bHasAim)
 	{
-		Need = AstrosolItems::MineSeconds(AimMaterial) * AstrosolItems::ConverterMultiplier();
+		Need = AstrosolItems::MineSeconds(AimMaterial) * ConverterScale();
 	}
 
 	return (Need > 0.0f && MineProgress > 0.0f)

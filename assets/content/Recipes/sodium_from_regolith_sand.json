@@ -1,0 +1,13 @@
+{
+  "name": "Sodium from regolith sand",
+  "description": "Refines sodium from regolith sand. Sodium is the first battery metal, kept for later power storage.",
+  "tier": 1,
+  "seconds": 10,
+  "order": 10,
+  "inputs": {
+    "regolith_sand": 3
+  },
+  "outputs": {
+    "sodium": 1
+  }
+}

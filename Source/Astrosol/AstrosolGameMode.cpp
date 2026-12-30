@@ -4,6 +4,7 @@
 #include "AstrosolContentRegistry.h"
 #include "AstrosolGameConfig.h"
 #include "AstrosolSoundBoard.h"
+#include "AstrosolTerrainMaterials.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -149,11 +150,27 @@ void AAstrosolGameMode::InitGame(const FString& MapName, const FString& Options,
 	Super::InitGame(MapName, Options, ErrorMessage);
 	AstrosolGameMode::ApplyWorldGravity(GetWorld());
 	ApplyVoxelPoolPrioritiesBeforeCreate(false);
+	if (UWorld* World = GetWorld())
+	{
+		for (TActorIterator<AVoxelWorld> It(World); It; ++It)
+		{
+			AstrosolTerrainMaterials::ApplyToWorld(*It);
+			break;
+		}
+	}
 }
 
 void AAstrosolGameMode::StartPlay()
 {
 	ApplyVoxelPoolPrioritiesBeforeCreate(false);
+	if (UWorld* World = GetWorld())
+	{
+		for (TActorIterator<AVoxelWorld> It(World); It; ++It)
+		{
+			AstrosolTerrainMaterials::ApplyToWorld(*It);
+			break;
+		}
+	}
 	Super::StartPlay();
 	ApplyVoxelPoolPrioritiesBeforeCreate(true);
 	if (UWorld* World = GetWorld())

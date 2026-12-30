@@ -21,4 +21,7 @@ namespace AstrosolGameConfig
 	FLinearColor GetColor(const TCHAR* Key, const FLinearColor& Fallback);
 	FKey GetBind(const TCHAR* Action, const FKey& Fallback);
 	float GetMouseSensitivity();
+
+	/** Entries of one section, in the order they appear in that file. */
+	void GetSection(const TCHAR* FileName, const TCHAR* Section, TArray<TPair<FString, FString>>& Out);
 }

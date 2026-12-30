@@ -1,0 +1,15 @@
+{
+  "name": "Suit repair kit",
+  "description": "Builds a repair kit from iron, copper, and silica sand. Use the kit to restore suit integrity.",
+  "tier": 0,
+  "seconds": 10,
+  "order": 41,
+  "inputs": {
+    "iron_ingot": 1,
+    "copper_ingot": 1,
+    "silica_sand": 1
+  },
+  "outputs": {
+    "suit_repair_kit": 1
+  }
+}

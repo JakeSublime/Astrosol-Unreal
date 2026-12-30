@@ -1,13 +1,13 @@
 {
-  "key": "astrosol:basalt",
   "name": "Basalt",
-  "blurb": "The shallow host rock. Use it for structure, or grind it into sand.",
-  "picture": "res://assets/art/voxels/basalt/basalt.png",
-  "unreal_icon": "assets/art/voxels/basalt/basalt.png",
+  "description": "Host rock from 250 to 500 m down. Use it for structure, or grind it into sand.",
+  "icon": "assets/art/voxels/basalt/basalt.png",
   "kind": "host",
-  "placeable": true,
   "mine_seconds": 4,
+  "placeable": true,
+  "yields": "basalt",
   "radioactive": false,
   "volatile": false,
-  "yield_item": "astrosol:basalt"
+  "material": "/Game/Astrosol/Terrain/Basalt/Materials/MI_basalt",
+  "material_slot": 4
 }

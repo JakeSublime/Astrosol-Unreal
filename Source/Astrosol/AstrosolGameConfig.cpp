@@ -19,6 +19,7 @@ namespace AstrosolGameConfig
 		int32 ConfigSeed = FallbackConfigSeed;
 		int32 WorldSeed = 1;
 		TMap<FString, FString> Values;
+		TMap<FString, TMap<FString, TArray<TPair<FString, FString>>>> FileSections;
 
 		const TCHAR* ConfigFiles[] = {
 			TEXT("game.cfg"),
@@ -41,6 +42,8 @@ namespace AstrosolGameConfig
 			TEXT("inventory.cfg"),
 			TEXT("suit.cfg"),
 			TEXT("jump_jet.cfg"),
+			TEXT("footprints.cfg"),
+			TEXT("debug.cfg"),
 		};
 
 		FString ConfigPath(const TCHAR* FileName)
@@ -111,6 +114,7 @@ namespace AstrosolGameConfig
 			TArray<FString> Lines;
 			Text.ParseIntoArrayLines(Lines, false);
 			FString CurrentSection;
+			TMap<FString, TArray<TPair<FString, FString>>>& Sections = FileSections.FindOrAdd(FileName.ToLower());
 			for (FString Line : Lines)
 			{
 				Line.TrimStartAndEndInline();
@@ -143,6 +147,7 @@ namespace AstrosolGameConfig
 					continue;
 				}
 				StoreValue(CurrentSection, Key, Value);
+				Sections.FindOrAdd(CurrentSection).Add(TPair<FString, FString>(Key, Value));
 			}
 		}
 
@@ -177,131 +182,16 @@ namespace AstrosolGameConfig
 			return Found ? *Found : FString();
 		}
 
-		bool ParseCurvePoints(const FString& Raw, TArray<TPair<float, float>>& OutPoints)
-		{
-			OutPoints.Reset();
-			if (Raw.IsEmpty())
-			{
-				return true;
-			}
-
-			TArray<FString> Parts;
-			Raw.ParseIntoArray(Parts, TEXT(","), true);
-			for (FString Part : Parts)
-			{
-				Part.TrimStartAndEndInline();
-				FString DepthText;
-				FString PercentText;
-				if (!Part.Split(TEXT(":"), &DepthText, &PercentText))
-				{
-					return false;
-				}
-				DepthText.TrimStartAndEndInline();
-				PercentText.TrimStartAndEndInline();
-				if (DepthText.IsEmpty() || PercentText.IsEmpty())
-				{
-					return false;
-				}
-				OutPoints.Add(TPair<float, float>(FCString::Atof(*DepthText), FCString::Atof(*PercentText)));
-			}
-			return OutPoints.Num() > 0 || Raw.IsEmpty();
-		}
-
-		FString FormatCurvePoints(const TArray<TPair<float, float>>& Points)
-		{
-			FString Out;
-			for (int32 Index = 0; Index < Points.Num(); ++Index)
-			{
-				if (Index > 0)
-				{
-					Out += TEXT(", ");
-				}
-				Out += FString::Printf(TEXT("%g:%g"), Points[Index].Key, Points[Index].Value);
-			}
-			return Out;
-		}
-
-		void ExpandOreCurves()
-		{
-			const float EdgePercent = FCString::Atof(*FindValue(TEXT("ore_curve_edge_percent")));
-			const float PeakPercent = FCString::Atof(*FindValue(TEXT("ore_curve_peak_percent")));
-			const float UseEdge = FindValue(TEXT("ore_curve_edge_percent")).IsEmpty() ? 12.0f : EdgePercent;
-			const float UsePeak = FindValue(TEXT("ore_curve_peak_percent")).IsEmpty() ? 40.0f : PeakPercent;
-
-			TArray<FString> OreSections;
-			for (const TPair<FString, FString>& Pair : Values)
-			{
-				if (Pair.Key.EndsWith(TEXT(".min_depth")))
-				{
-					OreSections.Add(Pair.Key.LeftChop(10));
-				}
-			}
-
-			for (const FString& Section : OreSections)
-			{
-				const FString MinText = FindValue(*(Section + TEXT(".min_depth")));
-				const FString MaxText = FindValue(*(Section + TEXT(".max_depth")));
-				if (MinText.IsEmpty() || MaxText.IsEmpty())
-				{
-					AstrosolLogFailure(
-						TEXT("AstrosolGameConfig ore window"),
-						TEXT("AstrosolGameConfig::ExpandOreCurves"),
-						FString::Printf(TEXT("Config/ores.cfg [%s] is missing min_depth or max_depth"), *Section));
-					continue;
-				}
-
-				const float MinDepth = FCString::Atof(*MinText);
-				const float MaxDepth = FCString::Atof(*MaxText);
-				const FString PointsKey = Section + TEXT(".points");
-				const FString RawPoints = FindValue(*PointsKey);
-
-				TArray<TPair<float, float>> Points;
-				if (!ParseCurvePoints(RawPoints, Points))
-				{
-					AstrosolLogFailure(
-						TEXT("AstrosolGameConfig ore points"),
-						TEXT("AstrosolGameConfig::ExpandOreCurves"),
-						FString::Printf(TEXT("Config/ores.cfg [%s] points '%s' is not depth:percent pairs"), *Section, *RawPoints));
-					continue;
-				}
-
-				if (Points.Num() == 0)
-				{
-					Points.Add(TPair<float, float>(MinDepth, UseEdge));
-					Points.Add(TPair<float, float>((MinDepth + MaxDepth) * 0.5f, UsePeak));
-					Points.Add(TPair<float, float>(MaxDepth, UseEdge));
-				}
-				else if (Points.Num() == 2)
-				{
-					const float MidDepth = (Points[0].Key + Points[1].Key) * 0.5f;
-					Points.Insert(TPair<float, float>(MidDepth, UsePeak), 1);
-				}
-				else if (Points.Num() == 1)
-				{
-					AstrosolLogFailure(
-						TEXT("AstrosolGameConfig ore points"),
-						TEXT("AstrosolGameConfig::ExpandOreCurves"),
-						FString::Printf(TEXT("Config/ores.cfg [%s] needs two points or more"), *Section));
-					continue;
-				}
-
-				const FString Expanded = FormatCurvePoints(Points);
-				Values.Add(PointsKey, Expanded);
-				Values.Add(Section + TEXT("_points"), Expanded);
-			}
-		}
-
 		void ReadAllConfigFiles()
 		{
 			Values.Reset();
+			FileSections.Reset();
 			DisplayVersion = FallbackVersion;
 			ConfigSeed = FallbackConfigSeed;
 			for (const TCHAR* FileName : ConfigFiles)
 			{
 				ReadConfigFile(FileName);
 			}
-
-			ExpandOreCurves();
 
 			const FString Version = FindValue(TEXT("version"));
 			if (Version.IsEmpty())
@@ -519,5 +409,37 @@ namespace AstrosolGameConfig
 	float GetMouseSensitivity()
 	{
 		return FMath::Max(GetFloat(TEXT("mouse_sensitivity"), 1.0f), 0.01f);
+	}
+
+	void GetSection(const TCHAR* FileName, const TCHAR* Section, TArray<TPair<FString, FString>>& Out)
+	{
+		Out.Reset();
+		if (!bLoaded)
+		{
+			LoadForGame();
+		}
+		if (!FileName || !Section)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolGameConfig section"),
+				TEXT("AstrosolGameConfig::GetSection"),
+				TEXT("GetSection was given an empty file or section name"));
+			return;
+		}
+
+		const TMap<FString, TArray<TPair<FString, FString>>>* Sections = FileSections.Find(FString(FileName).ToLower());
+		if (!Sections)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolGameConfig section"),
+				TEXT("AstrosolGameConfig::GetSection"),
+				FString::Printf(TEXT("No loaded config file named %s"), FileName));
+			return;
+		}
+
+		if (const TArray<TPair<FString, FString>>* Entries = Sections->Find(FString(Section).ToLower()))
+		{
+			Out = *Entries;
+		}
 	}
 }

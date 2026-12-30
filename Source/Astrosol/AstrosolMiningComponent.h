@@ -39,6 +39,11 @@ public:
 	void SetPlaceHeld(bool bHeld);
 	void StopMiningInput();
 
+	/** Terrain piece key of the solid ground at WorldPoint, a point on the surface. None when nothing is there. */
+	FName TerrainKeyAt(const FVector& WorldPoint, const FVector& Normal) const;
+	/** What the crosshair is on, for the debug overlay. Empty when nothing. */
+	FString DescribeAim() const;
+
 private:
 	UPROPERTY()
 	TObjectPtr<USceneComponent> ConverterRoot;
@@ -76,6 +81,8 @@ private:
 	bool bLodFrozenForMineRemesh = false;
 	int32 PendingMineRemeshHolds = 0;
 	float MineProgress = 0.0f;
+	float InstantMineGapWait = 0.0f;
+	mutable EAstrosolItemId CachedRockDrop = EAstrosolItemId::None;
 	float PlaceWait = 0.0f;
 	float PlaceBeamUntil = 0.0f;
 	FVector AimPoint = FVector::ZeroVector;
@@ -116,6 +123,9 @@ private:
 	bool ConverterCanEdit() const;
 	bool SelectedConsumableBlocksMining() const;
 	EAstrosolItemId CurrentMineMaterial() const;
+	EAstrosolItemId RockDropItem() const;
+	float ConverterScale() const;
+	float InstantMineGapSeconds() const;
 	int32 MaterialIndexAt(const FIntVector& Voxel) const;
 	int32 CurrentMineMaterialIndex() const;
 	bool AimedVoxelIsBedrock() const;

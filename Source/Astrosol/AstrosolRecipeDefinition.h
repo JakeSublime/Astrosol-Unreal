@@ -45,6 +45,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
 	float Seconds = 0.0f;
 
+	/** Display order within a tier. Lower numbers show first. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	int32 Order = 1000;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
 	TArray<FAstrosolRecipeAmount> Inputs;
 

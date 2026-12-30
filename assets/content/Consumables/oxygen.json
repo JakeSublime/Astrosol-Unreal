@@ -1,11 +1,12 @@
 {
-  "key": "astrosol:oxygen",
   "name": "Oxygen",
-  "blurb": "Breathing gas. Use it to restore oxygen.",
-  "picture": "res://assets/art/items/rechargers/oxygen/oxygen_item.png",
-  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_Oxygen.T_Icon_Oxygen",
-  "model": "res://assets/art/items/rechargers/oxygen/oxygen.glb",
-  "placeable": false,
+  "description": "Breathing gas. Use it to restore oxygen.",
+  "icon": "/Game/Astrosol/Items/Rechargers/Oxygen/Icons/T_Icon_Oxygen",
+  "held": {
+    "meshes": "/Game/Astrosol/Items/Rechargers/Oxygen/Meshes",
+    "size_cm": 17,
+    "offset": [2.0, -1.5, 5.5]
+  },
   "use": "oxygen",
   "use_amount": 40
 }

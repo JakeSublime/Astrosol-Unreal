@@ -1,0 +1,13 @@
+{
+  "name": "Norite",
+  "description": "Host rock from 1000 to 1250 m down. Use it for structure, or grind it into sand.",
+  "icon": "assets/art/voxels/norite/norite.png",
+  "kind": "host",
+  "mine_seconds": 6,
+  "placeable": true,
+  "yields": "norite",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/Norite/Materials/MI_norite",
+  "material_slot": 7
+}

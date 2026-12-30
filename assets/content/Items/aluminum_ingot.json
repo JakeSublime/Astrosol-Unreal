@@ -1,9 +1,5 @@
 {
-  "key": "astrosol:aluminum_ingot",
   "name": "Aluminum ingot",
-  "blurb": "Smelted aluminum. A light metal for later crafting.",
-  "picture": "res://assets/art/items/ingots/aluminum_ingot/aluminum_ingot_item.png",
-  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_AluminumIngot.T_Icon_AluminumIngot",
-  "model": "res://assets/art/items/ingots/aluminum_ingot/aluminum_ingot.glb",
-  "placeable": false
+  "description": "Smelted aluminum. A light metal for later crafting.",
+  "icon": "/Game/Astrosol/Items/Ingots/AluminumIngot/Icons/T_Icon_AluminumIngot"
 }

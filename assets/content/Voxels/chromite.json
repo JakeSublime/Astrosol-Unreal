@@ -1,0 +1,21 @@
+{
+  "name": "Chromite",
+  "description": "A chromium ore in gabbro. Refine it into ferrochrome. Chromium hardens gear.",
+  "icon": "assets/art/voxels/chromite/chromite.png",
+  "kind": "ore",
+  "mine_seconds": 3,
+  "placeable": true,
+  "yields": "chromite",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/Chromite/Materials/MI_chromite",
+  "material_slot": 18,
+  "spawn": {
+    "min_depth": 750,
+    "max_depth": 1000,
+    "rarity": "uncommon",
+    "site_span": 8,
+    "salt": 8861,
+    "order": 7
+  }
+}

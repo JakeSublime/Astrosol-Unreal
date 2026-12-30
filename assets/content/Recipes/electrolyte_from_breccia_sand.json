@@ -1,0 +1,14 @@
+{
+  "name": "Electrolyte from breccia sand",
+  "description": "Mixes water with breccia sand to make electrolyte. Electrolyte is used to craft the basic suit recharger.",
+  "tier": 0,
+  "seconds": 3,
+  "order": 32,
+  "inputs": {
+    "breccia_sand": 1,
+    "water": 1
+  },
+  "outputs": {
+    "electrolyte": 1
+  }
+}

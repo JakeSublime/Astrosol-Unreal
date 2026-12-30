@@ -122,35 +122,83 @@ def idle(t, T=4.0):
               al=hang('l', .006 * w, .004 * b), ar=hang('r', -.006 * w, .004 * b))
 
 
-GAIT = {'forward': (A(0, 1, 0), .36, .16, -6), 'back': (A(0, -1, 0), .28, .12, 3), 'left': (A(-1, 0, 0), .17, .11, -3), 'right': (A(1, 0, 0), .17, .11, -3)}
-GT = .7
+# Low-gravity lope: a short push off one foot, then a long float to the next.
+# The game plays these at suit_jog_rate 1.3, so a 1.8 s cycle lasts about 1.4 s in game.
+GT = 1.8
+ST = 1.5          # sprint cycle, about 1.15 s in game at the same 1.3 rate
+DUTY = .15        # share of the cycle each foot is on the ground; shared so the loops blend cleanly
+# dir, reach ahead, reach behind, lift, hop height, lean, swing path
+GAIT = {'forward': (A(0, 1, 0), .30, .40, .24, .07, -7),
+        'back': (A(0, -1, 0), .26, .28, .17, .06, 3),
+        'left': (A(-1, 0, 0), .17, .17, .15, .06, -3),
+        'right': (A(1, 0, 0), .17, .17, .15, .06, -3)}
+SPRINT = (A(0, 1, 0), .34, .46, .36, .09, -17)
+
+
+def hop(ph, duty=DUTY):
+    """Body height over one step: 0 at touchdown and takeoff, up to 1 mid-flight, negative while the knee gives."""
+    u = (ph * 2) % 1; c = duty * 2
+    if u < c: return -.45 * math.sin(math.pi * u / c)
+    k = (u - c) / (1 - c); return 4 * k * (1 - k)
+
+
+def track(K, t):
+    """Smooth curve through [(t, value)], flat at both ends."""
+    T = [k[0] for k in K]; V = [k[1] for k in K]
+    i = min(max(j for j in range(len(T) - 1) if T[j] <= t or j == 0), len(T) - 2)
+    m = lambda j: 0. if j in (0, len(T) - 1) else (V[j + 1] - V[j - 1]) / (T[j + 1] - T[j - 1])
+    h = T[i + 1] - T[i]; u = min(max((t - T[i]) / h, 0.), 1.)
+    return (2 * u ** 3 - 3 * u ** 2 + 1) * V[i] + (u ** 3 - 2 * u ** 2 + u) * h * m(i) + (-2 * u ** 3 + 3 * u ** 2) * V[i + 1] + (u ** 3 - u ** 2) * h * m(i + 1)
 
 
 def gait(name, ph, amp=1.0):
-    d, st, lift, lean = GAIT[name]; side = abs(d[0]) > 0
-    p = base(); c = math.cos(2 * math.pi * ph); s_ = math.sin(2 * math.pi * ph)
-    duty = .42
-    for sd, off in (('l', 0.), ('r', .5)):
+    run_ = name == 'sprint'
+    d, fwd, bck, lift, rise, lean = SPRINT if run_ else GAIT[name]; side = abs(d[0]) > 0; back = name == 'back'
+    p = base(); ph = ph % 1
+    c = math.cos(2 * math.pi * (ph - .05)); s_ = math.sin(2 * math.pi * ph)
+    h = hop(ph); lag = hop(ph - .06); give = max(0, -h) / .45; air_ = max(0, h)
+    bz = rise * h
+    for sd, off in (('l', 0.), ('r', .5)):   # footsteps() relies on these
         u = (ph + off) % 1
-        if u < duty:
-            k = u / duty; x = st * (1 - 2 * k); z = 0; pt = (8 - 30 * k * k) if not side else 0
+        if u < DUTY:
+            k = u / DUTY; x = fwd - (fwd + bck) * k; z = 0
+            pt = track([(0, 6), (.4, 0), (1, -28)], k); toe = max(0, -pt) * .8
         else:
-            k = (u - duty) / (1 - duty); x = st * (-1 + 2 * ss(k)); z = lift * math.sin(math.pi * k) ** 1.2
-            pt = (-22 * (1 - k) + 8 * k) if not side else 0
-        if name == 'back': pt *= -.6
-        off3 = d * x * amp + A(0, 0, z * amp + max(0, -pt) * .0022 * amp)
-        if side: off3 = off3 + A(S(sd) * .07 * amp, (.05 if sd == 'l' else -.05) * amp, 0)
+            k = (u - DUTY) / (1 - DUTY)
+            # trail behind after the push, drift through, hang in front, then reach down
+            w = track([(0, 0), (.15, -.08), (.5, .45), (.78, 1.08), (.9, 1.05), (1, 1)], k)
+            x = -bck + (fwd + bck) * w
+            z = lift * track([(0, 0), (.22, .8), (.5, 1), (.75, .8), (.92, .28), (1, 0)], k) + max(0, bz) * .6 * math.sin(math.pi * k)
+            pt = track([(0, -28), (.25, -38), (.6, -12), (.85, 4), (1, 6)], k); toe = 22 * (1 - ss(k / .2))
+        if side: pt *= .35; toe *= .35
+        if back: pt = pt * .5 - (8 if u >= DUTY else 8 * math.sin(math.pi * u / DUTY)); toe *= .5
+        off3 = d * x * amp + A(0, 0, (z + max(0, -pt) * .0024) * amp)
+        if side: off3 = off3 + A(S(sd) * .08 * amp, (.06 if sd == 'l' else -.06) * amp, 0)
         else: off3 = off3 + A(-S(sd) * .03 * amp, 0, 0)
-        p['leg' + sd] = foot(sd, off3, pt * amp)
-    bob = math.cos(4 * math.pi * (ph - .12))
-    p['pos'] = A(-.018 * s_ * amp, 0, -.015 - (.055 + .022 * bob) * amp)
-    tw = 0 if side else 6 * c * amp * (1 if name == 'forward' else -1)
+        p['leg' + sd] = foot(sd, off3, pt * amp, knee=mx(sd, (.2 if side else .12, 1, 0)))
+        p['toe' + sd] = toe * amp
+    p['pos'] = A(-.012 * s_ * amp, (.04 if run_ else 0) * amp, -.015 - (.09 if run_ else .06) * amp + bz * amp)
+    tw = 0 if side else (9 if run_ else 5) * c * amp * (-1 if back else 1)
+    nod = -2.5 * give * amp + 1.5 * air_ * amp
     p['pel'] = A(lean * .4 * amp, tw, -2 * s_ * amp)
-    p['spn'] = A(-2 + lean * .6 * amp, -tw * 1.3, 2 * s_ * amp + (d[0] * 4 * amp))
+    p['spn'] = A(-2 + lean * .6 * amp + nod, -tw * 1.3, 2 * s_ * amp + d[0] * 5 * amp)
     for sd in 'lr':
-        sw = -S(sd) * -c * (.16 if not side else .04) * amp
-        p['a' + sd] = hang(sd, sw, .03 * amp, .07 * amp, .08 * amp)
-        p['cu' + sd] = mix(p['cu' + sd], [.5, .55, .6, .65, .4], amp)
+        sw = S(sd) * math.cos(2 * math.pi * (ph - .1))
+        if run_:
+            sw *= amp
+            # bent arms pumping opposite the legs
+            q = mx(sd, (.27 - .03 * sw, .16 + .24 * sw, 1.08 + .13 * sw + .02 * lag * amp))
+            arm = Arm(q, mx(sd, (.3, -1, -.3)), mx(sd, (-.15, .9 + .3 * sw, -.5 + .5 * sw)), mx(sd, (1, -.2, 0)))
+            p['a' + sd] = ArmMix(hang(sd), arm, amp) if amp < 1 else arm
+            p['cu' + sd] = mix(p['cu' + sd], [.7, .75, .8, .85, .5], amp)
+            p['cl' + sd] = A(2 * amp, 6 * sw)
+        else:
+            # arms held out for balance, floating up a moment after each push
+            sw *= (.03 if side else .09) * amp * (-1 if back else 1)
+            fl = lag * amp
+            p['a' + sd] = hang(sd, sw, (.09 + .025 * fl) * amp, (.08 + .05 * fl) * amp, .08 * amp)
+            p['cu' + sd] = mix(p['cu' + sd], [.3, .35, .4, .45, .25], amp)
+            p['cl' + sd] = A(2.5 * fl, 0)
     return p
 
 
@@ -379,6 +427,7 @@ for g in GAIT:
     clip('jog_' + g, GT, lambda t, g=g: gait(g, t / GT), True)
     clip('jog_%s_start' % g, .4, lambda t, g=g: start(g, t, .4))
     clip('jog_%s_stop' % g, .4, lambda t, g=g: stop(g, t, .4))
+clip('sprint_forward', ST, lambda t: gait('sprint', t / ST), True)
 clip('jog_forward_to_back', .4, lambda t: turn('forward', 'back', t))
 clip('jog_back_to_forward', .4, lambda t: turn('back', 'forward', t))
 clip('jump', .4, jump)
@@ -398,8 +447,15 @@ def wrist_gait(g, t):
 
 
 for g in GAIT: clip('wrist_jog_' + g, GT, lambda t, g=g: wrist_gait(g, t), True)
+clip('wrist_sprint_forward', ST, lambda t: {'_layer': (gait('sprint', t / ST), wrist(0))}, True)
 clip('visor_down', 1.2, lambda t: visor(t, True))
 clip('visor_up', 1.2, lambda t: visor(t, False))
+
+
+def footsteps(name):
+    """[(marker, phase)] where each foot lands in a locomotion loop. Must match the offsets in gait()."""
+    if not CLIPS[name][2] or not name.startswith(('jog_', 'wrist_jog_', 'sprint_', 'wrist_sprint_')): return []
+    return [('Footstep_L', 0.0), ('Footstep_R', .5)]
 
 
 def bake():

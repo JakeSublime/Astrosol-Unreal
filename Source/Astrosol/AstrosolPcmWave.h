@@ -21,6 +21,11 @@ public:
 	 * as long as the sound itself. Call before the wave plays.
 	 */
 	void AddLoopGap(float GapShare);
+	/**
+	 * Builds a stereo copy with a gain on each channel. Mono sources are copied
+	 * to both ears first. Call before the new wave plays.
+	 */
+	UAstrosolPcmWave* MakeStereoPanned(UObject* Outer, float LeftGain, float RightGain) const;
 
 	virtual int32 OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples) override;
 

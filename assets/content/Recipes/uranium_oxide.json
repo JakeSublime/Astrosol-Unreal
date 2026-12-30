@@ -1,0 +1,14 @@
+{
+  "name": "Uranium oxide",
+  "description": "Refines zircon with sulfur into uranium oxide. Kept for later power.",
+  "tier": 3,
+  "seconds": 30,
+  "order": 14,
+  "inputs": {
+    "zircon": 5,
+    "sulfur": 2
+  },
+  "outputs": {
+    "uranium_oxide": 1
+  }
+}

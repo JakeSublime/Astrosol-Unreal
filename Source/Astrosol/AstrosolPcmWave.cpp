@@ -90,6 +90,55 @@ void UAstrosolPcmWave::AddLoopGap(float GapShare)
 	SetNumFrames(static_cast<uint32>(SoundFrames + GapFrames));
 }
 
+UAstrosolPcmWave* UAstrosolPcmWave::MakeStereoPanned(UObject* Outer, float LeftGain, float RightGain) const
+{
+	const int32 Channels = FMath::Max(NumChannels, 1);
+	const int32 BytesPerFrame = Channels * static_cast<int32>(sizeof(int16));
+	const int32 NumFrames = BytesPerFrame > 0 ? Pcm.Num() / BytesPerFrame : 0;
+	if (!Outer || NumFrames <= 0)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard pcm pan"),
+			TEXT("UAstrosolPcmWave::MakeStereoPanned"),
+			TEXT("Cannot pan an empty PCM wave"));
+		return nullptr;
+	}
+
+	const int16* In = reinterpret_cast<const int16*>(Pcm.GetData());
+	TArray<uint8> Stereo;
+	Stereo.SetNumUninitialized(NumFrames * 2 * static_cast<int32>(sizeof(int16)));
+	int16* Out = reinterpret_cast<int16*>(Stereo.GetData());
+	const float Left = FMath::Clamp(LeftGain, 0.0f, 4.0f);
+	const float Right = FMath::Clamp(RightGain, 0.0f, 4.0f);
+
+	auto Scale = [](int32 Sample, float Gain) -> int16
+	{
+		const int32 Scaled = FMath::RoundToInt(static_cast<float>(Sample) * Gain);
+		return static_cast<int16>(FMath::Clamp(Scaled, -32768, 32767));
+	};
+
+	for (int32 Frame = 0; Frame < NumFrames; ++Frame)
+	{
+		const int32 LeftSample = In[Frame * Channels];
+		const int32 RightSample = Channels > 1 ? In[Frame * Channels + 1] : LeftSample;
+		Out[Frame * 2] = Scale(LeftSample, Left);
+		Out[Frame * 2 + 1] = Scale(RightSample, Right);
+	}
+
+	UAstrosolPcmWave* Wave = NewObject<UAstrosolPcmWave>(Outer);
+	if (!Wave)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolSoundBoard pcm pan"),
+			TEXT("UAstrosolPcmWave::MakeStereoPanned"),
+			TEXT("Failed to create a panned PCM wave"));
+		return nullptr;
+	}
+
+	Wave->InitPcm(Stereo, 2, SampleRate, bLoopPlayback);
+	return Wave;
+}
+
 void UAstrosolPcmWave::RestartPlayback()
 {
 	CursorBytes.Set(0);

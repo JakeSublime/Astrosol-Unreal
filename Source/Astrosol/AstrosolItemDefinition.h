@@ -28,4 +28,18 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
 	bool bPlaceable = false;
+
+	/** Folder of static meshes shown in the right hand. Empty when the item is not held. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	FString HeldMeshes;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	float HeldSizeCm = 0.0f;
+
+	/** Center of the model from the palm, in view axes: forward, right, up. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	FVector HeldOffset = FVector::ZeroVector;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	bool bHasHeld = false;
 };

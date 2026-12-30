@@ -1,0 +1,21 @@
+{
+  "name": "Native iron",
+  "description": "Iron metal in breccia. Smelt it into iron ingots.",
+  "icon": "assets/art/voxels/native_iron/native_iron.png",
+  "kind": "ore",
+  "mine_seconds": 3,
+  "placeable": true,
+  "yields": "native_iron",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/NativeIron/Materials/MI_native_iron",
+  "material_slot": 12,
+  "spawn": {
+    "min_depth": 5,
+    "max_depth": 250,
+    "rarity": "fairly common",
+    "site_span": 5,
+    "salt": 2207,
+    "order": 1
+  }
+}

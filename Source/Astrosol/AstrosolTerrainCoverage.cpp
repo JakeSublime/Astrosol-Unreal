@@ -588,3 +588,24 @@ void FAstrosolTerrainCoverage::GetCoveredRects(TArray<FIntRect>& OutRects) const
 		OutRects.Add(FIntRect(Chunk.MinX, Chunk.MinY, Chunk.MaxX(), Chunk.MaxY()));
 	}
 }
+
+void FAstrosolTerrainCoverage::GetCoveredChunks(TArray<FChunk>& OutChunks) const
+{
+	OutChunks.Reset();
+	if (!State || !State->bAvailable)
+	{
+		return;
+	}
+
+	OutChunks.Reserve(State->Chunks.Num());
+	for (const AstrosolTerrainCoveragePrivate::FCoveredChunk& Chunk : State->Chunks)
+	{
+		FChunk Out;
+		Out.MinX = Chunk.MinX;
+		Out.MinY = Chunk.MinY;
+		Out.MinZ = Chunk.MinZ;
+		Out.Size = Chunk.Size;
+		Out.LOD = Chunk.LOD;
+		OutChunks.Add(Out);
+	}
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Breccia",
+  "description": "Impact-welded broken rock under the regolith. Use it for structure, or grind it into sand.",
+  "icon": "assets/art/voxels/breccia/breccia.png",
+  "kind": "host",
+  "mine_seconds": 4,
+  "placeable": true,
+  "yields": "breccia",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/Breccia/Materials/MI_breccia",
+  "material_slot": 3
+}

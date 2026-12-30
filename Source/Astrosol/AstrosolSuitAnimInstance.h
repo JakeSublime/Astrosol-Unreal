@@ -20,10 +20,14 @@ struct FAstrosolSuitPoseState
 {
 	const UBlendSpace* Locomotion = nullptr;
 	const UBlendSpace* WristLocomotion = nullptr;
+	const UAnimSequence* Sprint = nullptr;
+	const UAnimSequence* WristSprint = nullptr;
 	/** X is right speed and Y is forward speed, in blend space units. */
 	FVector2D Move = FVector2D::ZeroVector;
 	/** Position in the stride, 0 to 1. Shared by every jog clip. */
 	float StridePhase = 0.0f;
+	/** 1 replaces the forward jog with the sprint clip. */
+	float SprintWeight = 0.0f;
 	float IdleTime = 0.0f;
 	float WristHoldTime = 0.0f;
 
@@ -80,7 +84,7 @@ private:
 	bool bLoggedEmptyBlend = false;
 
 	void SampleBody(const FAstrosolSuitBodyPose& Body, FPoseContext& Output);
-	void SampleBlendSpace(const UBlendSpace* Space, float CenterTime, FPoseContext& Output);
+	void SampleBlendSpace(const UBlendSpace* Space, float CenterTime, const UAnimSequence* SprintClip, FPoseContext& Output);
 };
 
 /** Builds the suit pose from the state the suit component sets each frame. */

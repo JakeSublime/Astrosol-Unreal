@@ -1,13 +1,11 @@
 {
-  "key": "astrosol:survival_suit",
   "name": "Survival suit",
-  "blurb": "The suit you start in. Only a suit fits the suit slot.",
-  "picture": "res://assets/art/equipment/suit/suit_item.png",
-  "unreal_icon": "/Game/Astrosol/UI/Icons/T_Icon_Suit.T_Icon_Suit",
+  "description": "The suit you start in. Only a suit fits the suit slot.",
+  "icon": "/Game/Astrosol/Equipment/SuitV2/Icons/T_Icon_Suit",
   "slot": "suit",
   "suit_thermal_insulation": 0,
   "suit_radiation_resistance": 0,
-  "jet_burn_seconds": 2,
+  "jet_burn_seconds": 3,
   "jet_thrust": 9,
   "jet_max_climb_speed": 4,
   "hydrogen_tank_seconds": 60

@@ -1,0 +1,14 @@
+{
+  "name": "Tungsten powder",
+  "description": "Refines wolframite with hydrogen into tungsten powder. Kept for later crafting.",
+  "tier": 4,
+  "seconds": 30,
+  "order": 10,
+  "inputs": {
+    "wolframite": 5,
+    "hydrogen": 2
+  },
+  "outputs": {
+    "tungsten_powder": 2
+  }
+}

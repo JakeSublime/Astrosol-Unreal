@@ -2,40 +2,214 @@
 
 #include "Astrosol.h"
 #include "AstrosolConsumableDefinition.h"
-#include "AstrosolContentSeed.h"
 #include "AstrosolEquipmentDefinition.h"
+#include "AstrosolGameConfig.h"
 #include "AstrosolItemDefinition.h"
 #include "AstrosolRecipeDefinition.h"
 #include "AstrosolVoxelDefinition.h"
 #include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
+#include "HAL/CriticalSection.h"
+#include "HAL/FileManager.h"
+#include "Misc/Crc.h"
 #include "Misc/FileHelper.h"
-#include "Misc/PackageName.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeLock.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "UObject/Package.h"
 
+#include <atomic>
+
 namespace AstrosolContentRegistryPrivate
 {
 	UAstrosolContentRegistry* GRegistry = nullptr;
+	FCriticalSection GLoadLock;
+	FAstrosolTerrainTable GEmptyTerrainTable;
+	std::atomic<bool> GTerrainReady{false};
 
-	FString ShortName(FName PieceKey)
+	struct FPendingFile
 	{
-		FString Short = PieceKey.ToString();
-		Short.ReplaceInline(TEXT("astrosol:"), TEXT(""));
-		return Short;
+		FString Path;
+		FString FileName;
+		FString Id;
+	};
+
+	void LogSkip(const FString& FileName, const FString& Why)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolContent skip"),
+			TEXT("UAstrosolContentRegistry::LoadAll"),
+			FString::Printf(TEXT("%s: %s"), *FileName, *Why));
 	}
 
-	bool ReadJsonObject(const FString& Path, TSharedPtr<FJsonObject>& OutObject)
+	FString ContentRoot()
+	{
+		return FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("assets/content"));
+	}
+
+	void CollectJsonFiles(const FString& Folder, TArray<FPendingFile>& OutFiles)
+	{
+		OutFiles.Reset();
+		TArray<FString> Found;
+		IFileManager::Get().FindFilesRecursive(Found, *Folder, TEXT("*.json"), true, false);
+		Found.Sort();
+		for (const FString& Path : Found)
+		{
+			FPendingFile File;
+			File.Path = Path;
+			File.FileName = FPaths::GetCleanFilename(Path);
+			File.Id = FPaths::GetBaseFilename(Path);
+			if (File.Id.IsEmpty())
+			{
+				LogSkip(File.FileName, TEXT("file name is empty"));
+				continue;
+			}
+			OutFiles.Add(File);
+		}
+	}
+
+	bool ReadJsonObject(const FString& Path, TSharedPtr<FJsonObject>& OutObject, FString* OutText = nullptr)
 	{
 		FString Text;
 		if (!FFileHelper::LoadFileToString(Text, *Path))
 		{
 			return false;
 		}
+		if (OutText)
+		{
+			*OutText = Text;
+		}
 
 		const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Text);
 		return FJsonSerializer::Deserialize(Reader, OutObject) && OutObject.IsValid();
+	}
+
+	FString JsonKeyString(FStringView Key)
+	{
+		return FString(Key);
+	}
+
+	void ExtractObjectKeys(const FString& Text, const TCHAR* Field, TArray<FString>& OutKeys)
+	{
+		OutKeys.Reset();
+		const FString Needle = FString::Printf(TEXT("\"%s\""), Field);
+		int32 Pos = Text.Find(Needle, ESearchCase::CaseSensitive);
+		if (Pos == INDEX_NONE)
+		{
+			return;
+		}
+		Pos += Needle.Len();
+		while (Pos < Text.Len() && Text[Pos] != TCHAR('{') && Text[Pos] != TCHAR('['))
+		{
+			++Pos;
+		}
+		if (Pos >= Text.Len() || Text[Pos] != TCHAR('{'))
+		{
+			return;
+		}
+		++Pos;
+		while (Pos < Text.Len())
+		{
+			while (Pos < Text.Len() && Text[Pos] != TCHAR('"') && Text[Pos] != TCHAR('}'))
+			{
+				++Pos;
+			}
+			if (Pos >= Text.Len() || Text[Pos] == TCHAR('}'))
+			{
+				return;
+			}
+			++Pos;
+			FString Key;
+			while (Pos < Text.Len() && Text[Pos] != TCHAR('"'))
+			{
+				Key.AppendChar(Text[Pos]);
+				++Pos;
+			}
+			if (Pos < Text.Len())
+			{
+				++Pos;
+			}
+			OutKeys.Add(Key);
+
+			int32 Depth = 0;
+			bool bInString = false;
+			while (Pos < Text.Len())
+			{
+				const TCHAR Char = Text[Pos++];
+				if (bInString)
+				{
+					if (Char == TCHAR('"') && (Pos < 2 || Text[Pos - 2] != TCHAR('\\')))
+					{
+						bInString = false;
+					}
+					continue;
+				}
+				if (Char == TCHAR('"'))
+				{
+					bInString = true;
+					continue;
+				}
+				if (Char == TCHAR('{') || Char == TCHAR('['))
+				{
+					++Depth;
+					continue;
+				}
+				if (Char == TCHAR('}') || Char == TCHAR(']'))
+				{
+					if (Depth == 0)
+					{
+						return;
+					}
+					--Depth;
+					continue;
+				}
+				if (Char == TCHAR(',') && Depth == 0)
+				{
+					break;
+				}
+			}
+		}
+	}
+
+	void ReorderAmounts(TArray<FAstrosolRecipeAmount>& Amounts, const TArray<FString>& Keys)
+	{
+		if (Keys.Num() == 0 || Amounts.Num() == 0)
+		{
+			return;
+		}
+		TArray<FAstrosolRecipeAmount> Ordered;
+		Ordered.Reserve(Amounts.Num());
+		TSet<FName> Used;
+		for (const FString& RawKey : Keys)
+		{
+			FString Key = RawKey;
+			if (!Key.Contains(TEXT(":")))
+			{
+				Key = FString(TEXT("astrosol:")) + Key;
+			}
+			const FName PieceKey(*Key);
+			for (const FAstrosolRecipeAmount& Amount : Amounts)
+			{
+				if (Amount.PieceKey == PieceKey && !Used.Contains(PieceKey))
+				{
+					Ordered.Add(Amount);
+					Used.Add(PieceKey);
+					break;
+				}
+			}
+		}
+		for (const FAstrosolRecipeAmount& Amount : Amounts)
+		{
+			if (!Used.Contains(Amount.PieceKey))
+			{
+				Ordered.Add(Amount);
+			}
+		}
+		if (Ordered.Num() == Amounts.Num())
+		{
+			Amounts = MoveTemp(Ordered);
+		}
 	}
 
 	FString JsonString(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, const FString& Fallback = FString())
@@ -44,160 +218,550 @@ namespace AstrosolContentRegistryPrivate
 		return Object.IsValid() && Object->TryGetStringField(Field, Value) ? Value : Fallback;
 	}
 
-	bool JsonBool(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, bool Fallback = false)
+	bool JsonHas(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field)
+	{
+		return Object.IsValid() && Object->HasField(Field);
+	}
+
+	bool JsonBool(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, bool Fallback)
 	{
 		bool Value = Fallback;
-		if (Object.IsValid())
+		if (Object.IsValid() && Object->HasField(Field))
 		{
 			Object->TryGetBoolField(Field, Value);
 		}
 		return Value;
 	}
 
-	double JsonNumber(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, double Fallback = 0.0)
+	bool JsonNumber(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, double& OutValue)
+	{
+		return Object.IsValid() && Object->TryGetNumberField(Field, OutValue);
+	}
+
+	double JsonNumberOr(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, double Fallback)
 	{
 		double Value = Fallback;
-		if (Object.IsValid())
-		{
-			Object->TryGetNumberField(Field, Value);
-		}
+		JsonNumber(Object, Field, Value);
 		return Value;
 	}
 
-	void ReadAmounts(const TSharedPtr<FJsonObject>& Object, const TCHAR* Field, TArray<FAstrosolRecipeAmount>& OutAmounts)
+	FName MakePieceKey(const FString& Id, const TSharedPtr<FJsonObject>& Object)
 	{
-		OutAmounts.Reset();
-		const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
-		if (!Object.IsValid() || !Object->TryGetArrayField(Field, Rows) || !Rows)
+		FString Key = JsonString(Object, TEXT("key"));
+		Key.TrimStartAndEndInline();
+		if (Key.IsEmpty())
 		{
+			Key = Id;
+		}
+		if (!Key.Contains(TEXT(":")))
+		{
+			Key = FString(TEXT("astrosol:")) + Key;
+		}
+		return FName(*Key);
+	}
+
+	FString ShortId(FName PieceKey)
+	{
+		FString Short = PieceKey.ToString();
+		if (Short.StartsWith(TEXT("astrosol:")))
+		{
+			Short.RightChopInline(9);
+		}
+		return Short;
+	}
+
+	FString NormalizeIcon(const FString& Icon)
+	{
+		FString Path = Icon;
+		Path.TrimStartAndEndInline();
+		Path.ReplaceInline(TEXT("res://"), TEXT(""));
+		if (Path.StartsWith(TEXT("/Game/")))
+		{
+			int32 Slash = INDEX_NONE;
+			Path.FindLastChar(TCHAR('/'), Slash);
+			const FString Leaf = Slash == INDEX_NONE ? Path : Path.Mid(Slash + 1);
+			if (!Leaf.Contains(TEXT(".")))
+			{
+				Path = Path + TEXT(".") + Leaf;
+			}
+		}
+		return Path;
+	}
+
+	bool IsKnownUse(const FString& Use)
+	{
+		return Use == TEXT("oxygen")
+			|| Use == TEXT("thirst")
+			|| Use == TEXT("energy")
+			|| Use == TEXT("hunger")
+			|| Use == TEXT("health")
+			|| Use == TEXT("suit_integrity")
+			|| Use == TEXT("hydrogen");
+	}
+
+	bool IsKnownKind(const FString& Kind)
+	{
+		return Kind == TEXT("host")
+			|| Kind == TEXT("ore")
+			|| Kind == TEXT("ice")
+			|| Kind == TEXT("bedrock")
+			|| Kind == TEXT("air");
+	}
+
+	bool IsKnownSlot(const FString& Slot)
+	{
+		return Slot == TEXT("suit") || Slot == TEXT("tool") || Slot == TEXT("upgrade");
+	}
+
+	int32 SiteSpanForRarity(const FString& Rarity, const FString& FileName)
+	{
+		const FString Word = Rarity.ToLower();
+		if (Word == TEXT("common")) return 4;
+		if (Word == TEXT("fairly common")) return 5;
+		if (Word == TEXT("somewhat common")) return 6;
+		if (Word == TEXT("uncommon")) return 8;
+		if (Word == TEXT("somewhat scarce")) return 10;
+		if (Word == TEXT("scarce")) return 14;
+		if (Word == TEXT("fairly rare")) return 20;
+		if (Word == TEXT("rare")) return 28;
+		AstrosolLogFailure(
+			TEXT("AstrosolContent ore rarity"),
+			TEXT("UAstrosolContentRegistry::LoadAll"),
+			FString::Printf(TEXT("%s: unknown rarity '%s'; using site span 7"), *FileName, *Rarity));
+		return 7;
+	}
+
+	int32 SaltFromId(const FString& Id)
+	{
+		const uint32 Hash = FCrc::StrCrc32(*Id);
+		const int32 Salt = static_cast<int32>(Hash & 0x7fffffff);
+		return Salt == 0 ? 1 : Salt;
+	}
+
+	void ExpandOreCurve(
+		float MinDepth,
+		float MaxDepth,
+		TArray<FAstrosolVoxelCurvePoint>& Points,
+		const FString& FileName)
+	{
+		const float EdgePercent = AstrosolGameConfig::GetFloat(TEXT("ore_curve_edge_percent"), 12.0f);
+		const float PeakPercent = AstrosolGameConfig::GetFloat(TEXT("ore_curve_peak_percent"), 40.0f);
+
+		if (Points.Num() == 0)
+		{
+			FAstrosolVoxelCurvePoint A;
+			A.Depth = MinDepth;
+			A.Percent = EdgePercent;
+			FAstrosolVoxelCurvePoint B;
+			B.Depth = (MinDepth + MaxDepth) * 0.5f;
+			B.Percent = PeakPercent;
+			FAstrosolVoxelCurvePoint C;
+			C.Depth = MaxDepth;
+			C.Percent = EdgePercent;
+			Points.Add(A);
+			Points.Add(B);
+			Points.Add(C);
 			return;
 		}
-		for (const TSharedPtr<FJsonValue>& RowValue : *Rows)
+
+		if (Points.Num() == 2)
 		{
-			const TSharedPtr<FJsonObject> Row = RowValue.IsValid() ? RowValue->AsObject() : nullptr;
-			if (!Row.IsValid())
-			{
-				continue;
-			}
-			FAstrosolRecipeAmount Amount;
-			Amount.PieceKey = FName(*JsonString(Row, TEXT("key")));
-			Amount.Count = static_cast<int32>(JsonNumber(Row, TEXT("count"), 0.0));
-			if (!Amount.PieceKey.IsNone() && Amount.Count > 0)
-			{
-				OutAmounts.Add(Amount);
-			}
+			FAstrosolVoxelCurvePoint Mid;
+			Mid.Depth = (Points[0].Depth + Points[1].Depth) * 0.5f;
+			Mid.Percent = PeakPercent;
+			Points.Insert(Mid, 1);
+			return;
+		}
+
+		if (Points.Num() == 1)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolContent ore curve"),
+				TEXT("UAstrosolContentRegistry::LoadAll"),
+				FString::Printf(TEXT("%s: ore curve needs two points or more"), *FileName));
+			Points.Reset();
 		}
 	}
 
-	UAstrosolVoxelDefinition* VoxelFromJson(UObject* Outer, FName PieceKey, const TSharedPtr<FJsonObject>& Object)
+	bool ReadCurve(const TSharedPtr<FJsonObject>& Spawn, TArray<FAstrosolVoxelCurvePoint>& OutPoints, const FString& FileName)
 	{
+		OutPoints.Reset();
+		if (!Spawn.IsValid() || !Spawn->HasField(TEXT("curve")))
+		{
+			return true;
+		}
+
+		const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+		if (!Spawn->TryGetArrayField(TEXT("curve"), Rows) || !Rows)
+		{
+			LogSkip(FileName, TEXT("spawn.curve is not a list"));
+			return false;
+		}
+
+		for (const TSharedPtr<FJsonValue>& RowValue : *Rows)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Pair = nullptr;
+			if (!RowValue.IsValid() || !RowValue->TryGetArray(Pair) || !Pair || Pair->Num() < 2)
+			{
+				LogSkip(FileName, TEXT("spawn.curve point is not [depth, percent]"));
+				return false;
+			}
+			FAstrosolVoxelCurvePoint Point;
+			Point.Depth = static_cast<float>((*Pair)[0]->AsNumber());
+			Point.Percent = static_cast<float>((*Pair)[1]->AsNumber());
+			OutPoints.Add(Point);
+		}
+		return true;
+	}
+
+	bool ReadHeld(const TSharedPtr<FJsonObject>& Object, UAstrosolItemDefinition* Item, const FString& FileName)
+	{
+		if (!Object.IsValid() || !Object->HasField(TEXT("held")))
+		{
+			return true;
+		}
+
+		const TSharedPtr<FJsonObject>* Held = nullptr;
+		if (!Object->TryGetObjectField(TEXT("held"), Held) || !Held || !Held->IsValid())
+		{
+			LogSkip(FileName, TEXT("held is not an object"));
+			return false;
+		}
+
+		Item->HeldMeshes = JsonString(*Held, TEXT("meshes"));
+		Item->HeldSizeCm = static_cast<float>(JsonNumberOr(*Held, TEXT("size_cm"), 0.0));
+		const TArray<TSharedPtr<FJsonValue>>* Offset = nullptr;
+		if ((*Held)->TryGetArrayField(TEXT("offset"), Offset) && Offset && Offset->Num() >= 3)
+		{
+			Item->HeldOffset = FVector(
+				(*Offset)[0]->AsNumber(),
+				(*Offset)[1]->AsNumber(),
+				(*Offset)[2]->AsNumber());
+		}
+		if (Item->HeldMeshes.IsEmpty() || Item->HeldSizeCm <= 0.0f)
+		{
+			LogSkip(FileName, TEXT("held is missing meshes or size_cm"));
+			return false;
+		}
+		Item->bHasHeld = true;
+		return true;
+	}
+
+	bool ReadAmountObject(
+		const TSharedPtr<FJsonObject>& Object,
+		const TCHAR* Field,
+		TArray<FAstrosolRecipeAmount>& OutAmounts,
+		const FString& FileName)
+	{
+		OutAmounts.Reset();
+		const TSharedPtr<FJsonObject>* Amounts = nullptr;
+		if (!Object.IsValid() || !Object->TryGetObjectField(Field, Amounts) || !Amounts || !Amounts->IsValid())
+		{
+			LogSkip(FileName, FString::Printf(TEXT("%s is missing or is not an object"), Field));
+			return false;
+		}
+
+		for (const auto& Pair : (*Amounts)->Values)
+		{
+			const FString EntryKey = JsonKeyString(Pair.Key.ToView());
+			if (EntryKey.IsEmpty() || !Pair.Value.IsValid() || Pair.Value->Type != EJson::Number)
+			{
+				LogSkip(FileName, FString::Printf(TEXT("%s has a bad entry"), Field));
+				return false;
+			}
+			const int32 Count = static_cast<int32>(Pair.Value->AsNumber());
+			if (Count < 1)
+			{
+				LogSkip(FileName, FString::Printf(TEXT("%s count for %s is below 1"), Field, *EntryKey));
+				return false;
+			}
+			FAstrosolRecipeAmount Amount;
+			FString Key = EntryKey;
+			if (!Key.Contains(TEXT(":")))
+			{
+				Key = FString(TEXT("astrosol:")) + Key;
+			}
+			Amount.PieceKey = FName(*Key);
+			Amount.Count = Count;
+			OutAmounts.Add(Amount);
+		}
+
+		if (OutAmounts.Num() == 0)
+		{
+			LogSkip(FileName, FString::Printf(TEXT("%s is empty"), Field));
+			return false;
+		}
+		return true;
+	}
+
+	UAstrosolVoxelDefinition* VoxelFromJson(UObject* Outer, const FPendingFile& File, const TSharedPtr<FJsonObject>& Object)
+	{
+		const FString Name = JsonString(Object, TEXT("name"));
+		const FString Kind = JsonString(Object, TEXT("kind")).ToLower();
+		if (Name.IsEmpty())
+		{
+			LogSkip(File.FileName, TEXT("missing required field name"));
+			return nullptr;
+		}
+		if (!IsKnownKind(Kind))
+		{
+			LogSkip(File.FileName, FString::Printf(TEXT("unknown kind '%s'"), *Kind));
+			return nullptr;
+		}
+
+		const bool bNeedsMaterial = Kind != TEXT("air");
+		const FString Material = JsonString(Object, TEXT("material"));
+		if (bNeedsMaterial && Material.IsEmpty())
+		{
+			LogSkip(File.FileName, TEXT("missing required field material"));
+			return nullptr;
+		}
+
 		UAstrosolVoxelDefinition* Voxel = NewObject<UAstrosolVoxelDefinition>(Outer, NAME_None, RF_Transient);
 		if (!Voxel)
 		{
+			LogSkip(File.FileName, TEXT("could not create a voxel definition"));
 			return nullptr;
 		}
-		Voxel->PieceKey = PieceKey;
-		Voxel->Name = JsonString(Object, TEXT("name"));
-		Voxel->Blurb = JsonString(Object, TEXT("blurb"));
-		Voxel->Picture = JsonString(Object, TEXT("unreal_icon"), JsonString(Object, TEXT("picture")));
-		Voxel->Kind = FName(*JsonString(Object, TEXT("kind")));
-		Voxel->bPlaceable = JsonBool(Object, TEXT("placeable"));
-		Voxel->MineSeconds = static_cast<float>(JsonNumber(Object, TEXT("mine_seconds")));
-		Voxel->bRadioactive = JsonBool(Object, TEXT("radioactive"));
-		Voxel->bVolatile = JsonBool(Object, TEXT("volatile"));
-		const FString Yield = JsonString(Object, TEXT("yield_item"));
-		Voxel->YieldItem = Yield.IsEmpty() ? NAME_None : FName(*Yield);
+
+		Voxel->PieceKey = MakePieceKey(File.Id, Object);
+		Voxel->Name = Name;
+		Voxel->Blurb = JsonString(Object, TEXT("description"));
+		Voxel->Picture = NormalizeIcon(JsonString(Object, TEXT("icon")));
+		Voxel->Kind = FName(*Kind);
+		Voxel->MineSeconds = static_cast<float>(JsonNumberOr(Object, TEXT("mine_seconds"), 0.0));
+		const bool bDefaultPlaceable = Kind == TEXT("host") || Kind == TEXT("ore") || Kind == TEXT("ice");
+		Voxel->bPlaceable = JsonBool(Object, TEXT("placeable"), bDefaultPlaceable);
+		Voxel->bRadioactive = JsonBool(Object, TEXT("radioactive"), false);
+		Voxel->bVolatile = JsonBool(Object, TEXT("volatile"), false);
+		Voxel->Material = Material;
+
+		if (JsonHas(Object, TEXT("material_slot")))
+		{
+			const int32 Slot = static_cast<int32>(JsonNumberOr(Object, TEXT("material_slot"), -1.0));
+			if (Slot < 0 || Slot > 255)
+			{
+				LogSkip(File.FileName, TEXT("material_slot is outside 0..255"));
+				return nullptr;
+			}
+			Voxel->MaterialSlot = Slot;
+		}
+
+		FString Yield;
+		if (JsonHas(Object, TEXT("yields")))
+		{
+			Yield = JsonString(Object, TEXT("yields"));
+		}
+		else if (Kind == TEXT("air") || Kind == TEXT("bedrock"))
+		{
+			Yield.Reset();
+		}
+		else
+		{
+			Yield = ShortId(Voxel->PieceKey);
+		}
+		if (Yield.IsEmpty())
+		{
+			Voxel->YieldItem = NAME_None;
+		}
+		else
+		{
+			if (!Yield.Contains(TEXT(":")))
+			{
+				Yield = FString(TEXT("astrosol:")) + Yield;
+			}
+			Voxel->YieldItem = FName(*Yield);
+		}
+
+		if (Kind == TEXT("ore") && Object->HasField(TEXT("spawn")))
+		{
+			const TSharedPtr<FJsonObject>* Spawn = nullptr;
+			if (!Object->TryGetObjectField(TEXT("spawn"), Spawn) || !Spawn || !Spawn->IsValid())
+			{
+				LogSkip(File.FileName, TEXT("spawn is not an object"));
+				return nullptr;
+			}
+			double MinDepth = 0.0;
+			double MaxDepth = 0.0;
+			if (!JsonNumber(*Spawn, TEXT("min_depth"), MinDepth) || !JsonNumber(*Spawn, TEXT("max_depth"), MaxDepth))
+			{
+				LogSkip(File.FileName, TEXT("spawn is missing min_depth or max_depth"));
+				return nullptr;
+			}
+			Voxel->bHasSpawn = true;
+			Voxel->SpawnMinDepth = static_cast<float>(MinDepth);
+			Voxel->SpawnMaxDepth = static_cast<float>(MaxDepth);
+			Voxel->SpawnRarity = JsonString(*Spawn, TEXT("rarity"));
+			if (JsonHas(*Spawn, TEXT("site_span")))
+			{
+				Voxel->SpawnSiteSpan = static_cast<int32>(JsonNumberOr(*Spawn, TEXT("site_span"), 7.0));
+			}
+			if (JsonHas(*Spawn, TEXT("salt")))
+			{
+				Voxel->SpawnSalt = static_cast<int32>(JsonNumberOr(*Spawn, TEXT("salt"), 0.0));
+			}
+			Voxel->SpawnOrder = static_cast<int32>(JsonNumberOr(*Spawn, TEXT("order"), 1000.0));
+			if (!ReadCurve(*Spawn, Voxel->SpawnCurve, File.FileName))
+			{
+				return nullptr;
+			}
+			ExpandOreCurve(Voxel->SpawnMinDepth, Voxel->SpawnMaxDepth, Voxel->SpawnCurve, File.FileName);
+			if (Voxel->SpawnCurve.Num() < 2)
+			{
+				LogSkip(File.FileName, TEXT("ore curve could not be expanded"));
+				return nullptr;
+			}
+		}
+
 		return Voxel;
 	}
 
-	UAstrosolItemDefinition* ItemFromJson(UObject* Outer, FName PieceKey, const TSharedPtr<FJsonObject>& Object, bool bConsumable)
+	UAstrosolItemDefinition* ItemFromJson(
+		UObject* Outer,
+		const FPendingFile& File,
+		const TSharedPtr<FJsonObject>& Object,
+		bool bConsumable)
 	{
+		const FString Name = JsonString(Object, TEXT("name"));
+		if (Name.IsEmpty())
+		{
+			LogSkip(File.FileName, TEXT("missing required field name"));
+			return nullptr;
+		}
+
 		UAstrosolItemDefinition* Item = bConsumable
 			? static_cast<UAstrosolItemDefinition*>(NewObject<UAstrosolConsumableDefinition>(Outer, NAME_None, RF_Transient))
 			: NewObject<UAstrosolItemDefinition>(Outer, NAME_None, RF_Transient);
 		if (!Item)
 		{
+			LogSkip(File.FileName, TEXT("could not create an item definition"));
 			return nullptr;
 		}
-		Item->PieceKey = PieceKey;
-		Item->Name = JsonString(Object, TEXT("name"));
-		Item->Blurb = JsonString(Object, TEXT("blurb"));
-		Item->Picture = JsonString(Object, TEXT("unreal_icon"), JsonString(Object, TEXT("picture")));
-		Item->Model = JsonString(Object, TEXT("model"));
-		Item->bPlaceable = JsonBool(Object, TEXT("placeable"));
+
+		Item->PieceKey = MakePieceKey(File.Id, Object);
+		Item->Name = Name;
+		Item->Blurb = JsonString(Object, TEXT("description"));
+		Item->Picture = NormalizeIcon(JsonString(Object, TEXT("icon")));
+		Item->bPlaceable = JsonBool(Object, TEXT("placeable"), false);
+		if (!ReadHeld(Object, Item, File.FileName))
+		{
+			return nullptr;
+		}
+
 		if (UAstrosolConsumableDefinition* Consumable = Cast<UAstrosolConsumableDefinition>(Item))
 		{
-			Consumable->UseKind = FName(*JsonString(Object, TEXT("use")));
-			Consumable->RestoreAmount = static_cast<float>(JsonNumber(Object, TEXT("use_amount")));
+			const FString Use = JsonString(Object, TEXT("use")).ToLower();
+			if (!IsKnownUse(Use))
+			{
+				LogSkip(File.FileName, FString::Printf(TEXT("unknown use '%s'"), *Use));
+				return nullptr;
+			}
+			double Amount = 0.0;
+			if (!JsonNumber(Object, TEXT("use_amount"), Amount))
+			{
+				LogSkip(File.FileName, TEXT("missing required field use_amount"));
+				return nullptr;
+			}
+			Consumable->UseKind = FName(*Use);
+			Consumable->RestoreAmount = static_cast<float>(Amount);
 		}
 		return Item;
 	}
 
-	UAstrosolEquipmentDefinition* EquipmentFromJson(UObject* Outer, FName PieceKey, const TSharedPtr<FJsonObject>& Object)
+	UAstrosolEquipmentDefinition* EquipmentFromJson(UObject* Outer, const FPendingFile& File, const TSharedPtr<FJsonObject>& Object)
 	{
+		const FString Name = JsonString(Object, TEXT("name"));
+		const FString Slot = JsonString(Object, TEXT("slot")).ToLower();
+		if (Name.IsEmpty())
+		{
+			LogSkip(File.FileName, TEXT("missing required field name"));
+			return nullptr;
+		}
+		if (!IsKnownSlot(Slot))
+		{
+			LogSkip(File.FileName, FString::Printf(TEXT("unknown slot '%s'"), *Slot));
+			return nullptr;
+		}
+
 		UAstrosolEquipmentDefinition* Piece = NewObject<UAstrosolEquipmentDefinition>(Outer, NAME_None, RF_Transient);
 		if (!Piece)
 		{
+			LogSkip(File.FileName, TEXT("could not create an equipment definition"));
 			return nullptr;
 		}
-		Piece->PieceKey = PieceKey;
-		Piece->Name = JsonString(Object, TEXT("name"));
-		Piece->Blurb = JsonString(Object, TEXT("blurb"));
-		Piece->Picture = JsonString(Object, TEXT("unreal_icon"), JsonString(Object, TEXT("picture")));
-		Piece->Slot = FName(*JsonString(Object, TEXT("slot")));
-		Piece->ConverterMultiplier = static_cast<float>(JsonNumber(Object, TEXT("converter_multiplier"), 1.0));
-		Piece->SuitInsulation = static_cast<float>(JsonNumber(Object, TEXT("suit_thermal_insulation")));
-		Piece->SuitRadiationResistance = static_cast<float>(JsonNumber(Object, TEXT("suit_radiation_resistance")));
-		Piece->JetBurnSeconds = static_cast<float>(JsonNumber(Object, TEXT("jet_burn_seconds")));
-		Piece->JetThrust = static_cast<float>(JsonNumber(Object, TEXT("jet_thrust")));
-		Piece->JetMaxClimbSpeed = static_cast<float>(JsonNumber(Object, TEXT("jet_max_climb_speed")));
-		Piece->HydrogenTankSeconds = static_cast<float>(JsonNumber(Object, TEXT("hydrogen_tank_seconds")));
+		Piece->PieceKey = MakePieceKey(File.Id, Object);
+		Piece->Name = Name;
+		Piece->Blurb = JsonString(Object, TEXT("description"));
+		Piece->Picture = NormalizeIcon(JsonString(Object, TEXT("icon")));
+		Piece->Slot = FName(*Slot);
+		Piece->ConverterMultiplier = static_cast<float>(JsonNumberOr(Object, TEXT("converter_multiplier"), 1.0));
+		Piece->SuitInsulation = static_cast<float>(JsonNumberOr(Object, TEXT("suit_thermal_insulation"), 0.0));
+		Piece->SuitRadiationResistance = static_cast<float>(JsonNumberOr(Object, TEXT("suit_radiation_resistance"), 0.0));
+		Piece->JetBurnSeconds = static_cast<float>(JsonNumberOr(Object, TEXT("jet_burn_seconds"), 0.0));
+		Piece->JetThrust = static_cast<float>(JsonNumberOr(Object, TEXT("jet_thrust"), 0.0));
+		Piece->JetMaxClimbSpeed = static_cast<float>(JsonNumberOr(Object, TEXT("jet_max_climb_speed"), 0.0));
+		Piece->HydrogenTankSeconds = static_cast<float>(JsonNumberOr(Object, TEXT("hydrogen_tank_seconds"), 0.0));
 		return Piece;
 	}
 
-	UAstrosolRecipeDefinition* RecipeFromJson(UObject* Outer, FName PieceKey, const TSharedPtr<FJsonObject>& Object)
+	UAstrosolRecipeDefinition* RecipeFromJson(UObject* Outer, const FPendingFile& File, const TSharedPtr<FJsonObject>& Object, const FString& Text)
 	{
+		const FString Name = JsonString(Object, TEXT("name"));
+		if (Name.IsEmpty())
+		{
+			LogSkip(File.FileName, TEXT("missing required field name"));
+			return nullptr;
+		}
+
+		const int32 Tier = static_cast<int32>(JsonNumberOr(Object, TEXT("tier"), 0.0));
+		if (Tier < 0 || Tier > 4)
+		{
+			LogSkip(File.FileName, FString::Printf(TEXT("bad tier %d"), Tier));
+			return nullptr;
+		}
+
 		UAstrosolRecipeDefinition* Recipe = NewObject<UAstrosolRecipeDefinition>(Outer, NAME_None, RF_Transient);
 		if (!Recipe)
 		{
+			LogSkip(File.FileName, TEXT("could not create a recipe definition"));
 			return nullptr;
 		}
-		Recipe->PieceKey = PieceKey;
-		Recipe->Title = JsonString(Object, TEXT("title"));
-		Recipe->Blurb = JsonString(Object, TEXT("blurb"));
-		Recipe->Picture = JsonString(Object, TEXT("unreal_icon"), JsonString(Object, TEXT("picture")));
-		Recipe->Station = FName(*JsonString(Object, TEXT("station"), TEXT("suit")));
-		Recipe->Tier = static_cast<EAstrosolCraftTier>(static_cast<uint8>(JsonNumber(Object, TEXT("tier"), 0.0)));
-		Recipe->Seconds = static_cast<float>(JsonNumber(Object, TEXT("seconds")));
-		ReadAmounts(Object, TEXT("inputs"), Recipe->Inputs);
-		ReadAmounts(Object, TEXT("outputs"), Recipe->Outputs);
-		return Recipe;
-	}
-
-	FString RelativePng(const FString& Picture)
-	{
-		FString Path = Picture;
-		Path.ReplaceInline(TEXT("res://"), TEXT(""));
-		return Path;
-	}
-
-	template <typename TAsset>
-	TAsset* LoadAssetIfPresent(const FString& ObjectPath)
-	{
-		const FString PackageName = FPackageName::ObjectPathToPackageName(ObjectPath);
-		if (PackageName.IsEmpty() || !FPackageName::DoesPackageExist(PackageName))
+		Recipe->PieceKey = MakePieceKey(File.Id, Object);
+		Recipe->Title = Name;
+		Recipe->Blurb = JsonString(Object, TEXT("description"));
+		Recipe->Station = FName(TEXT("suit"));
+		Recipe->Tier = static_cast<EAstrosolCraftTier>(static_cast<uint8>(Tier));
+		Recipe->Seconds = static_cast<float>(JsonNumberOr(Object, TEXT("seconds"), 0.0));
+		Recipe->Order = static_cast<int32>(JsonNumberOr(Object, TEXT("order"), 1000.0));
+		if (!ReadAmountObject(Object, TEXT("inputs"), Recipe->Inputs, File.FileName)
+			|| !ReadAmountObject(Object, TEXT("outputs"), Recipe->Outputs, File.FileName))
 		{
 			return nullptr;
 		}
-		return LoadObject<TAsset>(nullptr, *ObjectPath);
+		TArray<FString> InputKeys;
+		TArray<FString> OutputKeys;
+		ExtractObjectKeys(Text, TEXT("inputs"), InputKeys);
+		ExtractObjectKeys(Text, TEXT("outputs"), OutputKeys);
+		ReorderAmounts(Recipe->Inputs, InputKeys);
+		ReorderAmounts(Recipe->Outputs, OutputKeys);
+		return Recipe;
 	}
 }
 
 UAstrosolContentRegistry* UAstrosolContentRegistry::Get()
 {
 	using namespace AstrosolContentRegistryPrivate;
+	FScopeLock Lock(&GLoadLock);
 	if (!GRegistry)
 	{
+		if (!IsInGameThread())
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolContent registry"),
+				TEXT("UAstrosolContentRegistry::Get"),
+				TEXT("Content was requested off the game thread before it loaded"));
+			return nullptr;
+		}
 		GRegistry = NewObject<UAstrosolContentRegistry>(GetTransientPackage(), TEXT("AstrosolContentRegistry"));
 		if (!GRegistry)
 		{
@@ -218,7 +782,55 @@ UAstrosolContentRegistry* UAstrosolContentRegistry::Get()
 
 void UAstrosolContentRegistry::LoadAtStartup()
 {
-	Get();
+	using namespace AstrosolContentRegistryPrivate;
+	FScopeLock Lock(&GLoadLock);
+	if (!GRegistry)
+	{
+		GRegistry = NewObject<UAstrosolContentRegistry>(GetTransientPackage(), TEXT("AstrosolContentRegistry"));
+		if (!GRegistry)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolContent registry"),
+				TEXT("UAstrosolContentRegistry::LoadAtStartup"),
+				TEXT("Could not create the content registry"));
+			return;
+		}
+		GRegistry->AddToRoot();
+	}
+	GRegistry->LoadAll();
+}
+
+FName UAstrosolContentRegistry::NormalizeKey(FName PieceKey) const
+{
+	if (PieceKey.IsNone())
+	{
+		return NAME_None;
+	}
+	FString Key = PieceKey.ToString();
+	if (!Key.Contains(TEXT(":")))
+	{
+		Key = FString(TEXT("astrosol:")) + Key;
+	}
+	return FName(*Key);
+}
+
+void UAstrosolContentRegistry::RetireCurrentPieces()
+{
+	auto RetireMap = [this](auto& Map)
+	{
+		for (auto& Pair : Map)
+		{
+			if (Pair.Value)
+			{
+				RetiredPieces.Add(Pair.Value);
+			}
+		}
+		Map.Reset();
+	};
+	RetireMap(Voxels);
+	RetireMap(Items);
+	RetireMap(Equipment);
+	RetireMap(Recipes);
 }
 
 void UAstrosolContentRegistry::RegisterVoxel(UAstrosolVoxelDefinition* Voxel)
@@ -271,193 +883,316 @@ void UAstrosolContentRegistry::RegisterRecipe(UAstrosolRecipeDefinition* Recipe)
 		return;
 	}
 	Recipes.Add(Recipe->PieceKey, Recipe);
-	RecipeOrder.AddUnique(Recipe->PieceKey);
 }
 
 void UAstrosolContentRegistry::LoadAll()
 {
 	using namespace AstrosolContentRegistryPrivate;
 
-	Voxels.Reset();
-	Items.Reset();
-	Equipment.Reset();
-	Recipes.Reset();
-	RecipeOrder.Reset();
+	AstrosolGameConfig::LoadForGame();
+	GTerrainReady.store(false);
 
-	TArray<FName> Keys;
-	AstrosolContentSeed::ExpectedVoxelKeys(Keys);
-	for (const FName PieceKey : Keys)
+	RetireCurrentPieces();
+	RecipeOrder.Reset();
+	ItemKeys.Reset();
+	ItemIdByKey.Reset();
+	RecipeIdByKey.Reset();
+	RecipeKeys.Reset();
+	CarryableIds.Reset();
+	TerrainTable = FAstrosolTerrainTable();
+
+	TSet<FName> UsedIds;
+	const FString Root = ContentRoot();
+
+	auto ClaimId = [&UsedIds](FName Key, const FString& FileName) -> bool
 	{
-		UAstrosolVoxelDefinition* Voxel = AstrosolContentRegistryPrivate::LoadAssetIfPresent<UAstrosolVoxelDefinition>(AstrosolContentSeed::AssetPathFor(TEXT("Voxels"), PieceKey));
-		if (!Voxel)
+		if (UsedIds.Contains(Key))
 		{
-			TSharedPtr<FJsonObject> Json;
-			const FString JsonPath = AstrosolContentSeed::JsonPathFor(TEXT("Voxels"), PieceKey);
-			if (ReadJsonObject(JsonPath, Json))
-			{
-				Voxel = VoxelFromJson(this, PieceKey, Json);
-			}
+			LogSkip(FileName, FString::Printf(TEXT("duplicate id %s"), *Key.ToString()));
+			return false;
 		}
-		if (!Voxel)
+		UsedIds.Add(Key);
+		return true;
+	};
+
+	TArray<FPendingFile> Files;
+	CollectJsonFiles(Root / TEXT("Voxels"), Files);
+	for (const FPendingFile& File : Files)
+	{
+		TSharedPtr<FJsonObject> Json;
+		if (!ReadJsonObject(File.Path, Json))
 		{
-			Voxel = AstrosolContentSeed::MakeVoxel(this, PieceKey);
-		}
-		if (!Voxel)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolContent voxel missing"),
-				TEXT("UAstrosolContentRegistry::LoadAll"),
-				FString::Printf(TEXT("Could not load voxel %s"), *PieceKey.ToString()));
+			LogSkip(File.FileName, TEXT("invalid JSON"));
 			continue;
 		}
-		if (Voxel->PieceKey.IsNone())
+		UAstrosolVoxelDefinition* Voxel = VoxelFromJson(this, File, Json);
+		if (!Voxel || !ClaimId(Voxel->PieceKey, File.FileName))
 		{
-			Voxel->PieceKey = PieceKey;
+			continue;
 		}
 		RegisterVoxel(Voxel);
 	}
 
-	AstrosolContentSeed::ExpectedItemKeys(Keys);
-	for (const FName PieceKey : Keys)
+	CollectJsonFiles(Root / TEXT("Items"), Files);
+	for (const FPendingFile& File : Files)
 	{
-		UAstrosolItemDefinition* Item = AstrosolContentRegistryPrivate::LoadAssetIfPresent<UAstrosolItemDefinition>(AstrosolContentSeed::AssetPathFor(TEXT("Items"), PieceKey));
-		if (!Item)
+		TSharedPtr<FJsonObject> Json;
+		if (!ReadJsonObject(File.Path, Json))
 		{
-			TSharedPtr<FJsonObject> Json;
-			if (ReadJsonObject(AstrosolContentSeed::JsonPathFor(TEXT("Items"), PieceKey), Json))
-			{
-				Item = ItemFromJson(this, PieceKey, Json, false);
-			}
-		}
-		if (!Item)
-		{
-			Item = AstrosolContentSeed::MakeItem(this, PieceKey);
-		}
-		if (!Item)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolContent item missing"),
-				TEXT("UAstrosolContentRegistry::LoadAll"),
-				FString::Printf(TEXT("Could not load item %s"), *PieceKey.ToString()));
+			LogSkip(File.FileName, TEXT("invalid JSON"));
 			continue;
 		}
-		if (Item->PieceKey.IsNone())
+		UAstrosolItemDefinition* Item = ItemFromJson(this, File, Json, false);
+		if (!Item || !ClaimId(Item->PieceKey, File.FileName))
 		{
-			Item->PieceKey = PieceKey;
+			continue;
 		}
 		RegisterItem(Item);
 	}
 
-	AstrosolContentSeed::ExpectedConsumableKeys(Keys);
-	for (const FName PieceKey : Keys)
+	CollectJsonFiles(Root / TEXT("Consumables"), Files);
+	for (const FPendingFile& File : Files)
 	{
-		UAstrosolItemDefinition* Item = AstrosolContentRegistryPrivate::LoadAssetIfPresent<UAstrosolConsumableDefinition>(AstrosolContentSeed::AssetPathFor(TEXT("Consumables"), PieceKey));
-		if (!Item)
+		TSharedPtr<FJsonObject> Json;
+		if (!ReadJsonObject(File.Path, Json))
 		{
-			TSharedPtr<FJsonObject> Json;
-			if (ReadJsonObject(AstrosolContentSeed::JsonPathFor(TEXT("Consumables"), PieceKey), Json))
-			{
-				Item = ItemFromJson(this, PieceKey, Json, true);
-			}
-		}
-		if (!Item)
-		{
-			Item = AstrosolContentSeed::MakeConsumable(this, PieceKey);
-		}
-		if (!Item)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolContent consumable missing"),
-				TEXT("UAstrosolContentRegistry::LoadAll"),
-				FString::Printf(TEXT("Could not load consumable %s"), *PieceKey.ToString()));
+			LogSkip(File.FileName, TEXT("invalid JSON"));
 			continue;
 		}
-		if (Item->PieceKey.IsNone())
+		UAstrosolItemDefinition* Item = ItemFromJson(this, File, Json, true);
+		if (!Item || !ClaimId(Item->PieceKey, File.FileName))
 		{
-			Item->PieceKey = PieceKey;
+			continue;
 		}
 		RegisterItem(Item);
 	}
 
-	AstrosolContentSeed::ExpectedEquipmentKeys(Keys);
-	for (const FName PieceKey : Keys)
+	CollectJsonFiles(Root / TEXT("Equipment"), Files);
+	for (const FPendingFile& File : Files)
 	{
-		UAstrosolEquipmentDefinition* Piece = AstrosolContentRegistryPrivate::LoadAssetIfPresent<UAstrosolEquipmentDefinition>(AstrosolContentSeed::AssetPathFor(TEXT("Equipment"), PieceKey));
-		if (!Piece)
+		TSharedPtr<FJsonObject> Json;
+		if (!ReadJsonObject(File.Path, Json))
 		{
-			TSharedPtr<FJsonObject> Json;
-			if (ReadJsonObject(AstrosolContentSeed::JsonPathFor(TEXT("Equipment"), PieceKey), Json))
-			{
-				Piece = EquipmentFromJson(this, PieceKey, Json);
-			}
-		}
-		if (!Piece)
-		{
-			Piece = AstrosolContentSeed::MakeEquipment(this, PieceKey);
-		}
-		if (!Piece)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolContent equipment missing"),
-				TEXT("UAstrosolContentRegistry::LoadAll"),
-				FString::Printf(TEXT("Could not load equipment %s"), *PieceKey.ToString()));
+			LogSkip(File.FileName, TEXT("invalid JSON"));
 			continue;
 		}
-		if (Piece->PieceKey.IsNone())
+		UAstrosolEquipmentDefinition* Piece = EquipmentFromJson(this, File, Json);
+		if (!Piece || !ClaimId(Piece->PieceKey, File.FileName))
 		{
-			Piece->PieceKey = PieceKey;
+			continue;
 		}
 		RegisterEquipment(Piece);
 	}
 
-	AstrosolContentSeed::ExpectedRecipeKeys(Keys);
-	for (const FName PieceKey : Keys)
+	auto KeyExists = [this](FName Key) -> bool
 	{
-		UAstrosolRecipeDefinition* Recipe = AstrosolContentRegistryPrivate::LoadAssetIfPresent<UAstrosolRecipeDefinition>(AstrosolContentSeed::AssetPathFor(TEXT("Recipes"), PieceKey));
-		if (!Recipe)
+		return Voxels.Contains(Key) || Items.Contains(Key) || Equipment.Contains(Key);
+	};
+
+	TArray<FName> BadVoxels;
+	for (const TPair<FName, TObjectPtr<UAstrosolVoxelDefinition>>& Pair : Voxels)
+	{
+		const UAstrosolVoxelDefinition* Voxel = Pair.Value.Get();
+		if (Voxel && !Voxel->YieldItem.IsNone() && !KeyExists(Voxel->YieldItem))
 		{
-			TSharedPtr<FJsonObject> Json;
-			if (ReadJsonObject(AstrosolContentSeed::JsonPathFor(TEXT("Recipes"), PieceKey), Json))
-			{
-				Recipe = RecipeFromJson(this, PieceKey, Json);
-			}
+			LogSkip(ShortId(Pair.Key) + TEXT(".json"), FString::Printf(TEXT("unknown yield %s"), *Voxel->YieldItem.ToString()));
+			BadVoxels.Add(Pair.Key);
 		}
-		if (!Recipe)
+	}
+	for (const FName Key : BadVoxels)
+	{
+		Voxels.Remove(Key);
+		UsedIds.Remove(Key);
+	}
+
+	TSet<FName> UsedRecipeIds;
+	CollectJsonFiles(Root / TEXT("Recipes"), Files);
+	for (const FPendingFile& File : Files)
+	{
+		TSharedPtr<FJsonObject> Json;
+		FString Text;
+		if (!ReadJsonObject(File.Path, Json, &Text))
 		{
-			Recipe = AstrosolContentSeed::MakeRecipe(this, PieceKey);
-		}
-		if (!Recipe)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolContent recipe missing"),
-				TEXT("UAstrosolContentRegistry::LoadAll"),
-				FString::Printf(TEXT("Could not load recipe %s"), *PieceKey.ToString()));
+			LogSkip(File.FileName, TEXT("invalid JSON"));
 			continue;
 		}
-		if (Recipe->PieceKey.IsNone())
+		UAstrosolRecipeDefinition* Recipe = RecipeFromJson(this, File, Json, Text);
+		if (!Recipe)
 		{
-			Recipe->PieceKey = PieceKey;
+			continue;
 		}
+		if (UsedRecipeIds.Contains(Recipe->PieceKey))
+		{
+			LogSkip(File.FileName, FString::Printf(TEXT("duplicate recipe id %s"), *Recipe->PieceKey.ToString()));
+			continue;
+		}
+
+		bool bUnknown = false;
+		for (const FAstrosolRecipeAmount& Amount : Recipe->Inputs)
+		{
+			if (!KeyExists(Amount.PieceKey))
+			{
+				LogSkip(File.FileName, FString::Printf(TEXT("unknown input %s"), *Amount.PieceKey.ToString()));
+				bUnknown = true;
+				break;
+			}
+		}
+		if (!bUnknown)
+		{
+			for (const FAstrosolRecipeAmount& Amount : Recipe->Outputs)
+			{
+				if (!KeyExists(Amount.PieceKey))
+				{
+					LogSkip(File.FileName, FString::Printf(TEXT("unknown output %s"), *Amount.PieceKey.ToString()));
+					bUnknown = true;
+					break;
+				}
+			}
+		}
+		if (bUnknown)
+		{
+			continue;
+		}
+
+		if (Recipe->Outputs.Num() > 0)
+		{
+			const FName OutputKey = Recipe->Outputs[0].PieceKey;
+			if (const UAstrosolItemDefinition* Item = FindItem(OutputKey))
+			{
+				Recipe->Picture = Item->Picture;
+			}
+			else if (const UAstrosolEquipmentDefinition* Piece = FindEquipment(OutputKey))
+			{
+				Recipe->Picture = Piece->Picture;
+			}
+			else if (const UAstrosolVoxelDefinition* Voxel = FindVoxel(OutputKey))
+			{
+				Recipe->Picture = Voxel->Picture;
+			}
+		}
+
+		UsedRecipeIds.Add(Recipe->PieceKey);
 		RegisterRecipe(Recipe);
 	}
 
+	RecipeOrder.Reset();
+	Recipes.GetKeys(RecipeOrder);
+	RecipeOrder.Sort([this](const FName& A, const FName& B)
+	{
+		const UAstrosolRecipeDefinition* Left = FindRecipeAsset(A);
+		const UAstrosolRecipeDefinition* Right = FindRecipeAsset(B);
+		const uint8 LeftTier = Left ? static_cast<uint8>(Left->Tier) : 0;
+		const uint8 RightTier = Right ? static_cast<uint8>(Right->Tier) : 0;
+		if (LeftTier != RightTier)
+		{
+			return LeftTier < RightTier;
+		}
+		const int32 LeftOrder = Left ? Left->Order : 1000;
+		const int32 RightOrder = Right ? Right->Order : 1000;
+		if (LeftOrder != RightOrder)
+		{
+			return LeftOrder < RightOrder;
+		}
+		return A.LexicalLess(B);
+	});
+
+	AssignItemIds();
+	AssignRecipeIds();
 	CacheUiStrings();
+	BuildTerrainTable();
+	++LoadGeneration;
 	bLoaded = true;
+	GTerrainReady.store(true);
+}
+
+void UAstrosolContentRegistry::AssignItemIds()
+{
+	TArray<FName> Keys;
+	Voxels.GetKeys(Keys);
+	{
+		TArray<FName> ItemList;
+		Items.GetKeys(ItemList);
+		Keys.Append(ItemList);
+		TArray<FName> EquipList;
+		Equipment.GetKeys(EquipList);
+		Keys.Append(EquipList);
+	}
+	Keys.Sort(FNameLexicalLess());
+
+	ItemKeys.Reset();
+	ItemKeys.Add(NAME_None);
+	ItemIdByKey.Reset();
+	for (const FName Key : Keys)
+	{
+		const uint16 Next = static_cast<uint16>(ItemKeys.Num());
+		if (Next == 0)
+		{
+			break;
+		}
+		ItemKeys.Add(Key);
+		ItemIdByKey.Add(Key, static_cast<EAstrosolItemId>(Next));
+		ItemIdByKey.Add(FName(*AstrosolContentRegistryPrivate::ShortId(Key)), static_cast<EAstrosolItemId>(Next));
+	}
+}
+
+void UAstrosolContentRegistry::AssignRecipeIds()
+{
+	RecipeKeys.Reset();
+	RecipeKeys.Add(NAME_None);
+	RecipeIdByKey.Reset();
+	for (const FName Key : RecipeOrder)
+	{
+		const uint16 Next = static_cast<uint16>(RecipeKeys.Num());
+		RecipeKeys.Add(Key);
+		RecipeIdByKey.Add(Key, static_cast<EAstrosolRecipeId>(Next));
+		RecipeIdByKey.Add(FName(*AstrosolContentRegistryPrivate::ShortId(Key)), static_cast<EAstrosolRecipeId>(Next));
+	}
 }
 
 void UAstrosolContentRegistry::CacheUiStrings()
 {
-	const int32 Count = static_cast<int32>(EAstrosolItemId::Rock) + 1;
+	const int32 Count = ItemKeys.Num();
 	DisplayNames.SetNum(Count);
 	Blurbs.SetNum(Count);
 	Pictures.SetNum(Count);
 	VoxelPngs.SetNum(Count);
 	IconPaths.SetNum(Count);
+	MineSecondsById.SetNum(Count);
+	RestoreById.SetNum(Count);
+	UseKindById.SetNum(Count);
+	YieldKeyById.SetNum(Count);
+	YieldIdById.SetNum(Count);
+	ConsumableById.SetNum(Count);
+	PlaceableById.SetNum(Count);
+	ToolById.SetNum(Count);
+	SuitById.SetNum(Count);
+	ToolMultiplierById.SetNum(Count);
+	CarryableIds.Reset();
 
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
-		const EAstrosolItemId Id = static_cast<EAstrosolItemId>(Index);
-		const FName PieceKey = KeyForItemId(Id);
+		DisplayNames[Index].Reset();
+		Blurbs[Index].Reset();
+		Pictures[Index].Reset();
+		VoxelPngs[Index].Reset();
+		IconPaths[Index].Reset();
+		MineSecondsById[Index] = 0.0f;
+		RestoreById[Index] = 0.0f;
+		UseKindById[Index] = NAME_None;
+		YieldKeyById[Index] = NAME_None;
+		YieldIdById[Index] = EAstrosolItemId::None;
+		ConsumableById[Index] = 0;
+		PlaceableById[Index] = 0;
+		ToolById[Index] = 0;
+		SuitById[Index] = 0;
+		ToolMultiplierById[Index] = 1.0f;
+
+		if (Index == 0)
+		{
+			continue;
+		}
+
+		const FName PieceKey = ItemKeys[Index];
 		FString Name;
 		FString BlurbText;
 		FString PicturePath;
@@ -467,18 +1202,31 @@ void UAstrosolContentRegistry::CacheUiStrings()
 			Name = Piece->Name;
 			BlurbText = Piece->Blurb;
 			PicturePath = Piece->Picture;
+			ToolById[Index] = Piece->Slot == FName(TEXT("tool")) ? 1 : 0;
+			SuitById[Index] = Piece->Slot == FName(TEXT("suit")) ? 1 : 0;
+			ToolMultiplierById[Index] = Piece->ConverterMultiplier;
 		}
 		else if (const UAstrosolItemDefinition* Item = FindItem(PieceKey))
 		{
 			Name = Item->Name;
 			BlurbText = Item->Blurb;
 			PicturePath = Item->Picture;
+			PlaceableById[Index] = Item->bPlaceable ? 1 : 0;
+			if (const UAstrosolConsumableDefinition* Consumable = Cast<UAstrosolConsumableDefinition>(Item))
+			{
+				ConsumableById[Index] = 1;
+				RestoreById[Index] = Consumable->RestoreAmount;
+				UseKindById[Index] = Consumable->UseKind;
+			}
 		}
 		else if (const UAstrosolVoxelDefinition* Voxel = FindVoxel(PieceKey))
 		{
 			Name = Voxel->Name;
 			BlurbText = Voxel->Blurb;
 			PicturePath = Voxel->Picture;
+			PlaceableById[Index] = Voxel->bPlaceable ? 1 : 0;
+			MineSecondsById[Index] = Voxel->MineSeconds;
+			YieldKeyById[Index] = Voxel->YieldItem;
 		}
 
 		DisplayNames[Index] = Name;
@@ -486,7 +1234,7 @@ void UAstrosolContentRegistry::CacheUiStrings()
 		Pictures[Index] = PicturePath;
 		if (PicturePath.EndsWith(TEXT(".png")))
 		{
-			VoxelPngs[Index] = AstrosolContentRegistryPrivate::RelativePng(PicturePath);
+			VoxelPngs[Index] = PicturePath;
 			IconPaths[Index] = FString();
 		}
 		else
@@ -494,18 +1242,343 @@ void UAstrosolContentRegistry::CacheUiStrings()
 			VoxelPngs[Index] = FString();
 			IconPaths[Index] = PicturePath;
 		}
+
+		const bool bAirOrBedrock = PieceKey == FName(TEXT("astrosol:air")) || PieceKey == FName(TEXT("astrosol:bedrock"));
+		if (!bAirOrBedrock)
+		{
+			CarryableIds.Add(static_cast<EAstrosolItemId>(Index));
+		}
+	}
+
+	for (int32 Index = 1; Index < Count; ++Index)
+	{
+		if (!YieldKeyById[Index].IsNone())
+		{
+			YieldIdById[Index] = ItemIdForKey(YieldKeyById[Index]);
+		}
+	}
+
+	CarryableIds.Sort([this](EAstrosolItemId A, EAstrosolItemId B)
+	{
+		return DisplayNames[static_cast<int32>(A)] < DisplayNames[static_cast<int32>(B)];
+	});
+}
+
+void UAstrosolContentRegistry::BuildTerrainTable()
+{
+	using namespace AstrosolContentRegistryPrivate;
+
+	TerrainTable = FAstrosolTerrainTable();
+	TArray<UAstrosolVoxelDefinition*> VoxelList;
+	for (const TPair<FName, TObjectPtr<UAstrosolVoxelDefinition>>& Pair : Voxels)
+	{
+		if (Pair.Value)
+		{
+			VoxelList.Add(Pair.Value.Get());
+		}
+	}
+	VoxelList.Sort([](const UAstrosolVoxelDefinition& A, const UAstrosolVoxelDefinition& B)
+	{
+		return A.PieceKey.LexicalLess(B.PieceKey);
+	});
+
+	TMap<int32, FName> SlotOwner;
+	auto ClaimSlot = [&](int32 Slot, FName Key, const FString& Why) -> bool
+	{
+		if (Slot < 0 || Slot >= FAstrosolTerrainTable::MaxMaterials)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolContent material slot"),
+				TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+				FString::Printf(TEXT("%s slot %d is outside 0..255"), *Key.ToString(), Slot));
+			return false;
+		}
+		if (const FName* Owner = SlotOwner.Find(Slot))
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolContent material slot"),
+				TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+				FString::Printf(TEXT("%s wants slot %d already used by %s"), *Key.ToString(), Slot, *Owner->ToString()));
+			return false;
+		}
+		SlotOwner.Add(Slot, Key);
+		return true;
+	};
+
+	UAstrosolVoxelDefinition* IceVoxel = nullptr;
+	UAstrosolVoxelDefinition* BedrockVoxel = nullptr;
+	for (UAstrosolVoxelDefinition* Voxel : VoxelList)
+	{
+		if (Voxel->Kind == FName(TEXT("ice")))
+		{
+			if (IceVoxel)
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolContent ice"),
+					TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+					FString::Printf(TEXT("%s is a second ice voxel; %s keeps slot 1"), *Voxel->PieceKey.ToString(), *IceVoxel->PieceKey.ToString()));
+				Voxel->MaterialSlot = INDEX_NONE;
+				continue;
+			}
+			IceVoxel = Voxel;
+		}
+		else if (Voxel->Kind == FName(TEXT("bedrock")))
+		{
+			if (BedrockVoxel)
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolContent bedrock"),
+					TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+					FString::Printf(TEXT("%s is a second bedrock voxel; %s keeps slot 2"), *Voxel->PieceKey.ToString(), *BedrockVoxel->PieceKey.ToString()));
+				Voxel->MaterialSlot = INDEX_NONE;
+				continue;
+			}
+			BedrockVoxel = Voxel;
+		}
+	}
+
+	if (!IceVoxel)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolContent ice"),
+			TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+			TEXT("No ice voxel was loaded, so material slot 1 stays empty"));
+	}
+	else
+	{
+		ClaimSlot(FAstrosolTerrainTable::IceIndex, IceVoxel->PieceKey, TEXT("ice"));
+		IceVoxel->MaterialSlot = FAstrosolTerrainTable::IceIndex;
+	}
+
+	if (!BedrockVoxel)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolContent bedrock"),
+			TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+			TEXT("No bedrock voxel was loaded, so material slot 2 stays empty"));
+	}
+	else
+	{
+		ClaimSlot(FAstrosolTerrainTable::BedrockIndex, BedrockVoxel->PieceKey, TEXT("bedrock"));
+		BedrockVoxel->MaterialSlot = FAstrosolTerrainTable::BedrockIndex;
+	}
+
+	for (UAstrosolVoxelDefinition* Voxel : VoxelList)
+	{
+		if (Voxel->Kind == FName(TEXT("air")) || Voxel->Kind == FName(TEXT("ice")) || Voxel->Kind == FName(TEXT("bedrock")))
+		{
+			continue;
+		}
+		if (Voxel->MaterialSlot != INDEX_NONE)
+		{
+			if (!ClaimSlot(Voxel->MaterialSlot, Voxel->PieceKey, TEXT("explicit")))
+			{
+				Voxel->MaterialSlot = INDEX_NONE;
+			}
+		}
+	}
+
+	int32 NextSlot = 0;
+	for (UAstrosolVoxelDefinition* Voxel : VoxelList)
+	{
+		if (Voxel->Kind == FName(TEXT("air")) || Voxel->MaterialSlot != INDEX_NONE)
+		{
+			continue;
+		}
+		while (NextSlot < FAstrosolTerrainTable::MaxMaterials && SlotOwner.Contains(NextSlot))
+		{
+			++NextSlot;
+		}
+		if (NextSlot >= FAstrosolTerrainTable::MaxMaterials)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolContent material slot"),
+				TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+				FString::Printf(TEXT("%s has no free material slot below 256"), *Voxel->PieceKey.ToString()));
+			continue;
+		}
+		ClaimSlot(NextSlot, Voxel->PieceKey, TEXT("auto"));
+		Voxel->MaterialSlot = NextSlot;
+		++NextSlot;
+	}
+
+	int32 MaxIndex = 0;
+	for (const TPair<int32, FName>& Pair : SlotOwner)
+	{
+		MaxIndex = FMath::Max(MaxIndex, Pair.Key);
+	}
+	const int32 Size = SlotOwner.Num() > 0 ? MaxIndex + 1 : 0;
+	TerrainTable.Keys.SetNum(Size);
+	TerrainTable.Kinds.SetNum(Size);
+	TerrainTable.MaterialPaths.SetNum(Size);
+	for (int32 Index = 0; Index < Size; ++Index)
+	{
+		TerrainTable.Keys[Index] = NAME_None;
+		TerrainTable.Kinds[Index] = FAstrosolTerrainTable::EKind::None;
+		TerrainTable.MaterialPaths[Index] = FString();
+	}
+
+	for (UAstrosolVoxelDefinition* Voxel : VoxelList)
+	{
+		if (Voxel->MaterialSlot == INDEX_NONE || !TerrainTable.Keys.IsValidIndex(Voxel->MaterialSlot))
+		{
+			continue;
+		}
+		TerrainTable.Keys[Voxel->MaterialSlot] = Voxel->PieceKey;
+		TerrainTable.MaterialPaths[Voxel->MaterialSlot] = Voxel->Material;
+		TerrainTable.IndexByKey.Add(Voxel->PieceKey, Voxel->MaterialSlot);
+		if (Voxel->Kind == FName(TEXT("host")))
+		{
+			TerrainTable.Kinds[Voxel->MaterialSlot] = FAstrosolTerrainTable::EKind::Host;
+		}
+		else if (Voxel->Kind == FName(TEXT("ore")))
+		{
+			TerrainTable.Kinds[Voxel->MaterialSlot] = FAstrosolTerrainTable::EKind::Ore;
+		}
+		else if (Voxel->Kind == FName(TEXT("ice")))
+		{
+			TerrainTable.Kinds[Voxel->MaterialSlot] = FAstrosolTerrainTable::EKind::Ice;
+		}
+		else if (Voxel->Kind == FName(TEXT("bedrock")))
+		{
+			TerrainTable.Kinds[Voxel->MaterialSlot] = FAstrosolTerrainTable::EKind::Bedrock;
+		}
+	}
+
+	const FString LayersPath = ContentRoot() / TEXT("layers.json");
+	TSharedPtr<FJsonObject> LayersJson;
+	if (!ReadJsonObject(LayersPath, LayersJson))
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolContent layers"),
+			TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+			TEXT("assets/content/layers.json is missing or invalid"));
+	}
+	else
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Rows = nullptr;
+		if (!LayersJson->TryGetArrayField(TEXT("layers"), Rows) || !Rows)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolContent layers"),
+				TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+				TEXT("layers.json has no layers list"));
+		}
+		else
+		{
+			float PreviousEnd = -1.0f;
+			for (int32 Index = 0; Index < Rows->Num(); ++Index)
+			{
+				const TSharedPtr<FJsonObject> Row = (*Rows)[Index].IsValid() ? (*Rows)[Index]->AsObject() : nullptr;
+				if (!Row.IsValid())
+				{
+					AstrosolLogFailure(
+						TEXT("AstrosolContent layers"),
+						TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+						FString::Printf(TEXT("layers.json entry %d is not an object"), Index));
+					continue;
+				}
+				FString VoxelId = JsonString(Row, TEXT("voxel"));
+				if (VoxelId.IsEmpty())
+				{
+					AstrosolLogFailure(
+						TEXT("AstrosolContent layers"),
+						TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+						FString::Printf(TEXT("layers.json entry %d has no voxel"), Index));
+					continue;
+				}
+				if (!VoxelId.Contains(TEXT(":")))
+				{
+					VoxelId = FString(TEXT("astrosol:")) + VoxelId;
+				}
+				const FName VoxelKey(*VoxelId);
+				const UAstrosolVoxelDefinition* Host = FindVoxel(VoxelKey);
+				if (!Host || Host->Kind != FName(TEXT("host")))
+				{
+					AstrosolLogFailure(
+						TEXT("AstrosolContent layers"),
+						TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+						FString::Printf(TEXT("layers.json entry %d voxel %s is not a known host"), Index, *VoxelId));
+					continue;
+				}
+				const float EndDepth = static_cast<float>(JsonNumberOr(Row, TEXT("end_depth"), 0.0));
+				if (EndDepth <= PreviousEnd)
+				{
+					AstrosolLogFailure(
+						TEXT("AstrosolContent layers"),
+						TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+						FString::Printf(TEXT("layers.json entry %d end_depth %.3f is not below the previous end"), Index, EndDepth));
+					continue;
+				}
+				FAstrosolHostLayer Layer;
+				Layer.Key = VoxelKey;
+				Layer.MaterialIndex = TerrainTable.IndexFor(VoxelKey);
+				Layer.EndDepth = EndDepth;
+				Layer.bOres = JsonBool(Row, TEXT("ores"), true);
+				TerrainTable.Layers.Add(Layer);
+				PreviousEnd = EndDepth;
+			}
+		}
+	}
+
+	struct FOreSort
+	{
+		UAstrosolVoxelDefinition* Voxel = nullptr;
+	};
+	TArray<FOreSort> OreRows;
+	for (UAstrosolVoxelDefinition* Voxel : VoxelList)
+	{
+		if (Voxel->Kind == FName(TEXT("ore")) && Voxel->bHasSpawn && Voxel->MaterialSlot != INDEX_NONE)
+		{
+			OreRows.Add({ Voxel });
+		}
+	}
+	OreRows.Sort([](const FOreSort& A, const FOreSort& B)
+	{
+		if (A.Voxel->SpawnOrder != B.Voxel->SpawnOrder)
+		{
+			return A.Voxel->SpawnOrder < B.Voxel->SpawnOrder;
+		}
+		return A.Voxel->PieceKey.LexicalLess(B.Voxel->PieceKey);
+	});
+
+	for (const FOreSort& Row : OreRows)
+	{
+		UAstrosolVoxelDefinition* Voxel = Row.Voxel;
+		FAstrosolOreSpawn Ore;
+		Ore.Key = Voxel->PieceKey;
+		Ore.MaterialIndex = Voxel->MaterialSlot;
+		Ore.MinDepth = Voxel->SpawnMinDepth;
+		Ore.MaxDepth = Voxel->SpawnMaxDepth;
+		if (Voxel->SpawnSiteSpan != INDEX_NONE)
+		{
+			Ore.SiteSpan = FMath::Max(Voxel->SpawnSiteSpan, 1);
+		}
+		else
+		{
+			Ore.SiteSpan = SiteSpanForRarity(Voxel->SpawnRarity, ShortId(Voxel->PieceKey) + TEXT(".json"));
+		}
+		Ore.Salt = Voxel->SpawnSalt != INDEX_NONE ? Voxel->SpawnSalt : SaltFromId(ShortId(Voxel->PieceKey));
+		for (const FAstrosolVoxelCurvePoint& Point : Voxel->SpawnCurve)
+		{
+			FAstrosolOreCurvePoint CurvePoint;
+			CurvePoint.Depth = Point.Depth;
+			CurvePoint.Percent = Point.Percent;
+			Ore.Curve.Add(CurvePoint);
+		}
+		TerrainTable.Ores.Add(Ore);
 	}
 }
 
 const UAstrosolVoxelDefinition* UAstrosolContentRegistry::FindVoxel(FName PieceKey) const
 {
-	const TObjectPtr<UAstrosolVoxelDefinition>* Found = Voxels.Find(PieceKey);
+	const TObjectPtr<UAstrosolVoxelDefinition>* Found = Voxels.Find(NormalizeKey(PieceKey));
 	return Found ? Found->Get() : nullptr;
 }
 
 const UAstrosolItemDefinition* UAstrosolContentRegistry::FindItem(FName PieceKey) const
 {
-	const TObjectPtr<UAstrosolItemDefinition>* Found = Items.Find(PieceKey);
+	const TObjectPtr<UAstrosolItemDefinition>* Found = Items.Find(NormalizeKey(PieceKey));
 	return Found ? Found->Get() : nullptr;
 }
 
@@ -516,13 +1589,13 @@ const UAstrosolConsumableDefinition* UAstrosolContentRegistry::FindConsumable(FN
 
 const UAstrosolEquipmentDefinition* UAstrosolContentRegistry::FindEquipment(FName PieceKey) const
 {
-	const TObjectPtr<UAstrosolEquipmentDefinition>* Found = Equipment.Find(PieceKey);
+	const TObjectPtr<UAstrosolEquipmentDefinition>* Found = Equipment.Find(NormalizeKey(PieceKey));
 	return Found ? Found->Get() : nullptr;
 }
 
 const UAstrosolRecipeDefinition* UAstrosolContentRegistry::FindRecipeAsset(FName PieceKey) const
 {
-	const TObjectPtr<UAstrosolRecipeDefinition>* Found = Recipes.Find(PieceKey);
+	const TObjectPtr<UAstrosolRecipeDefinition>* Found = Recipes.Find(NormalizeKey(PieceKey));
 	return Found ? Found->Get() : nullptr;
 }
 
@@ -545,137 +1618,47 @@ void UAstrosolContentRegistry::GetRecipeAssets(TArray<const UAstrosolRecipeDefin
 
 FName UAstrosolContentRegistry::KeyForItemId(EAstrosolItemId Id) const
 {
-	switch (Id)
-	{
-	case EAstrosolItemId::Suit: return FName(TEXT("astrosol:survival_suit"));
-	case EAstrosolItemId::Converter: return FName(TEXT("astrosol:survival_matter_converter"));
-	case EAstrosolItemId::Oxygen: return FName(TEXT("astrosol:oxygen"));
-	case EAstrosolItemId::Water: return FName(TEXT("astrosol:water"));
-	case EAstrosolItemId::Recharger: return FName(TEXT("astrosol:basic_suit_recharger"));
-	case EAstrosolItemId::Ration: return FName(TEXT("astrosol:emergency_ration"));
-	case EAstrosolItemId::Ice: return FName(TEXT("astrosol:ice"));
-	case EAstrosolItemId::MedKit: return FName(TEXT("astrosol:med_kit"));
-	case EAstrosolItemId::RepairKit: return FName(TEXT("astrosol:suit_repair_kit"));
-	case EAstrosolItemId::Hydrogen: return FName(TEXT("astrosol:hydrogen"));
-	case EAstrosolItemId::Regolith: return FName(TEXT("astrosol:regolith"));
-	case EAstrosolItemId::Basalt: return FName(TEXT("astrosol:basalt"));
-	case EAstrosolItemId::RegolithSand: return FName(TEXT("astrosol:regolith_sand"));
-	case EAstrosolItemId::BasaltSand: return FName(TEXT("astrosol:basalt_sand"));
-	case EAstrosolItemId::CopperOre: return FName(TEXT("astrosol:copper_ore"));
-	case EAstrosolItemId::IronOre: return FName(TEXT("astrosol:iron_ore"));
-	case EAstrosolItemId::Bauxite: return FName(TEXT("astrosol:bauxite"));
-	case EAstrosolItemId::CopperIngot: return FName(TEXT("astrosol:copper_ingot"));
-	case EAstrosolItemId::IronIngot: return FName(TEXT("astrosol:iron_ingot"));
-	case EAstrosolItemId::AluminumIngot: return FName(TEXT("astrosol:aluminum_ingot"));
-	case EAstrosolItemId::Electrolyte: return FName(TEXT("astrosol:electrolyte"));
-	case EAstrosolItemId::Gabbro: return FName(TEXT("astrosol:gabbro"));
-	case EAstrosolItemId::Peridotite: return FName(TEXT("astrosol:peridotite"));
-	case EAstrosolItemId::Bedrock: return FName(TEXT("astrosol:bedrock"));
-	case EAstrosolItemId::Ilmenite: return FName(TEXT("astrosol:ilmenite"));
-	case EAstrosolItemId::Breccia: return FName(TEXT("astrosol:breccia"));
-	case EAstrosolItemId::DarkBasalt: return FName(TEXT("astrosol:dark_basalt"));
-	case EAstrosolItemId::Norite: return FName(TEXT("astrosol:norite"));
-	case EAstrosolItemId::Pyroxenite: return FName(TEXT("astrosol:pyroxenite"));
-	case EAstrosolItemId::HotPeridotite: return FName(TEXT("astrosol:hot_peridotite"));
-	case EAstrosolItemId::Cristobalite: return FName(TEXT("astrosol:cristobalite"));
-	case EAstrosolItemId::NativeIron: return FName(TEXT("astrosol:native_iron"));
-	case EAstrosolItemId::NativeCopper: return FName(TEXT("astrosol:native_copper"));
-	case EAstrosolItemId::Anorthite: return FName(TEXT("astrosol:anorthite"));
-	case EAstrosolItemId::Troilite: return FName(TEXT("astrosol:troilite"));
-	case EAstrosolItemId::Taenite: return FName(TEXT("astrosol:taenite"));
-	case EAstrosolItemId::Chromite: return FName(TEXT("astrosol:chromite"));
-	case EAstrosolItemId::Thorite: return FName(TEXT("astrosol:thorite"));
-	case EAstrosolItemId::Merrillite: return FName(TEXT("astrosol:merrillite"));
-	case EAstrosolItemId::Olivine: return FName(TEXT("astrosol:olivine"));
-	case EAstrosolItemId::Diamond: return FName(TEXT("astrosol:diamond"));
-	case EAstrosolItemId::Zircon: return FName(TEXT("astrosol:zircon"));
-	case EAstrosolItemId::Wolframite: return FName(TEXT("astrosol:wolframite"));
-	case EAstrosolItemId::Rock: return FName(TEXT("astrosol:rock"));
-	default: return NAME_None;
-	}
+	const int32 Index = static_cast<int32>(Id);
+	return ItemKeys.IsValidIndex(Index) ? ItemKeys[Index] : NAME_None;
 }
 
 EAstrosolItemId UAstrosolContentRegistry::ItemIdForKey(FName PieceKey) const
 {
-	const FString KeyString = PieceKey.ToString();
-	if (KeyString == TEXT("astrosol:survival_suit")) return EAstrosolItemId::Suit;
-	if (KeyString == TEXT("astrosol:survival_matter_converter")) return EAstrosolItemId::Converter;
-	if (KeyString == TEXT("astrosol:oxygen")) return EAstrosolItemId::Oxygen;
-	if (KeyString == TEXT("astrosol:water")) return EAstrosolItemId::Water;
-	if (KeyString == TEXT("astrosol:basic_suit_recharger")) return EAstrosolItemId::Recharger;
-	if (KeyString == TEXT("astrosol:emergency_ration")) return EAstrosolItemId::Ration;
-	if (KeyString == TEXT("astrosol:ice")) return EAstrosolItemId::Ice;
-	if (KeyString == TEXT("astrosol:med_kit")) return EAstrosolItemId::MedKit;
-	if (KeyString == TEXT("astrosol:suit_repair_kit")) return EAstrosolItemId::RepairKit;
-	if (KeyString == TEXT("astrosol:hydrogen")) return EAstrosolItemId::Hydrogen;
-	if (KeyString == TEXT("astrosol:regolith")) return EAstrosolItemId::Regolith;
-	if (KeyString == TEXT("astrosol:basalt")) return EAstrosolItemId::Basalt;
-	if (KeyString == TEXT("astrosol:regolith_sand")) return EAstrosolItemId::RegolithSand;
-	if (KeyString == TEXT("astrosol:basalt_sand")) return EAstrosolItemId::BasaltSand;
-	if (KeyString == TEXT("astrosol:copper_ore")) return EAstrosolItemId::CopperOre;
-	if (KeyString == TEXT("astrosol:iron_ore")) return EAstrosolItemId::IronOre;
-	if (KeyString == TEXT("astrosol:bauxite")) return EAstrosolItemId::Bauxite;
-	if (KeyString == TEXT("astrosol:copper_ingot")) return EAstrosolItemId::CopperIngot;
-	if (KeyString == TEXT("astrosol:iron_ingot")) return EAstrosolItemId::IronIngot;
-	if (KeyString == TEXT("astrosol:aluminum_ingot")) return EAstrosolItemId::AluminumIngot;
-	if (KeyString == TEXT("astrosol:electrolyte")) return EAstrosolItemId::Electrolyte;
-	if (KeyString == TEXT("astrosol:gabbro")) return EAstrosolItemId::Gabbro;
-	if (KeyString == TEXT("astrosol:peridotite")) return EAstrosolItemId::Peridotite;
-	if (KeyString == TEXT("astrosol:bedrock")) return EAstrosolItemId::Bedrock;
-	if (KeyString == TEXT("astrosol:ilmenite")) return EAstrosolItemId::Ilmenite;
-	if (KeyString == TEXT("astrosol:breccia")) return EAstrosolItemId::Breccia;
-	if (KeyString == TEXT("astrosol:dark_basalt")) return EAstrosolItemId::DarkBasalt;
-	if (KeyString == TEXT("astrosol:norite")) return EAstrosolItemId::Norite;
-	if (KeyString == TEXT("astrosol:pyroxenite")) return EAstrosolItemId::Pyroxenite;
-	if (KeyString == TEXT("astrosol:hot_peridotite")) return EAstrosolItemId::HotPeridotite;
-	if (KeyString == TEXT("astrosol:cristobalite")) return EAstrosolItemId::Cristobalite;
-	if (KeyString == TEXT("astrosol:native_iron")) return EAstrosolItemId::NativeIron;
-	if (KeyString == TEXT("astrosol:native_copper")) return EAstrosolItemId::NativeCopper;
-	if (KeyString == TEXT("astrosol:anorthite")) return EAstrosolItemId::Anorthite;
-	if (KeyString == TEXT("astrosol:troilite")) return EAstrosolItemId::Troilite;
-	if (KeyString == TEXT("astrosol:taenite")) return EAstrosolItemId::Taenite;
-	if (KeyString == TEXT("astrosol:chromite")) return EAstrosolItemId::Chromite;
-	if (KeyString == TEXT("astrosol:thorite")) return EAstrosolItemId::Thorite;
-	if (KeyString == TEXT("astrosol:merrillite")) return EAstrosolItemId::Merrillite;
-	if (KeyString == TEXT("astrosol:olivine")) return EAstrosolItemId::Olivine;
-	if (KeyString == TEXT("astrosol:diamond")) return EAstrosolItemId::Diamond;
-	if (KeyString == TEXT("astrosol:zircon")) return EAstrosolItemId::Zircon;
-	if (KeyString == TEXT("astrosol:wolframite")) return EAstrosolItemId::Wolframite;
-	if (KeyString == TEXT("astrosol:rock")) return EAstrosolItemId::Rock;
+	if (PieceKey.IsNone())
+	{
+		return EAstrosolItemId::None;
+	}
+	if (const EAstrosolItemId* Found = ItemIdByKey.Find(PieceKey))
+	{
+		return *Found;
+	}
+	if (const EAstrosolItemId* Found = ItemIdByKey.Find(NormalizeKey(PieceKey)))
+	{
+		return *Found;
+	}
 	return EAstrosolItemId::None;
 }
 
 FName UAstrosolContentRegistry::KeyForRecipeId(EAstrosolRecipeId RecipeId) const
 {
-	switch (RecipeId)
-	{
-	case EAstrosolRecipeId::Water: return FName(TEXT("astrosol:water"));
-	case EAstrosolRecipeId::OxygenHydrogen: return FName(TEXT("astrosol:oxygen_and_hydrogen"));
-	case EAstrosolRecipeId::RegolithSand: return FName(TEXT("astrosol:regolith_sand"));
-	case EAstrosolRecipeId::BasaltSand: return FName(TEXT("astrosol:basalt_sand"));
-	case EAstrosolRecipeId::CopperIngots: return FName(TEXT("astrosol:copper_ingots"));
-	case EAstrosolRecipeId::IronIngots: return FName(TEXT("astrosol:iron_ingots"));
-	case EAstrosolRecipeId::AluminumIngots: return FName(TEXT("astrosol:aluminum_ingots"));
-	case EAstrosolRecipeId::Electrolyte: return FName(TEXT("astrosol:electrolyte_from_regolith_sand"));
-	case EAstrosolRecipeId::ElectrolyteFromBasaltSand: return FName(TEXT("astrosol:electrolyte_from_basalt_sand"));
-	case EAstrosolRecipeId::BasicSuitRecharger: return FName(TEXT("astrosol:basic_suit_recharger"));
-	default: return NAME_None;
-	}
+	const int32 Index = static_cast<int32>(RecipeId);
+	return RecipeKeys.IsValidIndex(Index) ? RecipeKeys[Index] : NAME_None;
 }
 
 EAstrosolRecipeId UAstrosolContentRegistry::RecipeIdForKey(FName PieceKey) const
 {
-	const FString KeyString = PieceKey.ToString();
-	if (KeyString == TEXT("astrosol:water")) return EAstrosolRecipeId::Water;
-	if (KeyString == TEXT("astrosol:oxygen_and_hydrogen")) return EAstrosolRecipeId::OxygenHydrogen;
-	if (KeyString == TEXT("astrosol:regolith_sand")) return EAstrosolRecipeId::RegolithSand;
-	if (KeyString == TEXT("astrosol:basalt_sand")) return EAstrosolRecipeId::BasaltSand;
-	if (KeyString == TEXT("astrosol:copper_ingots")) return EAstrosolRecipeId::CopperIngots;
-	if (KeyString == TEXT("astrosol:iron_ingots")) return EAstrosolRecipeId::IronIngots;
-	if (KeyString == TEXT("astrosol:aluminum_ingots")) return EAstrosolRecipeId::AluminumIngots;
-	if (KeyString == TEXT("astrosol:electrolyte_from_regolith_sand")) return EAstrosolRecipeId::Electrolyte;
-	if (KeyString == TEXT("astrosol:electrolyte_from_basalt_sand")) return EAstrosolRecipeId::ElectrolyteFromBasaltSand;
-	if (KeyString == TEXT("astrosol:basic_suit_recharger")) return EAstrosolRecipeId::BasicSuitRecharger;
+	if (PieceKey.IsNone())
+	{
+		return EAstrosolRecipeId::None;
+	}
+	if (const EAstrosolRecipeId* Found = RecipeIdByKey.Find(PieceKey))
+	{
+		return *Found;
+	}
+	if (const EAstrosolRecipeId* Found = RecipeIdByKey.Find(NormalizeKey(PieceKey)))
+	{
+		return *Found;
+	}
 	return EAstrosolRecipeId::None;
 }
 
@@ -711,74 +1694,110 @@ const TCHAR* UAstrosolContentRegistry::IconPath(EAstrosolItemId Id) const
 
 bool UAstrosolContentRegistry::IsConsumable(EAstrosolItemId Id) const
 {
-	return FindConsumable(KeyForItemId(Id)) != nullptr;
+	const int32 Index = static_cast<int32>(Id);
+	return ConsumableById.IsValidIndex(Index) && ConsumableById[Index] != 0;
 }
 
 bool UAstrosolContentRegistry::IsPlaceable(EAstrosolItemId Id) const
 {
-	const FName PieceKey = KeyForItemId(Id);
-	if (const UAstrosolVoxelDefinition* Voxel = FindVoxel(PieceKey))
-	{
-		return Voxel->bPlaceable;
-	}
-	if (const UAstrosolItemDefinition* Item = FindItem(PieceKey))
-	{
-		return Item->bPlaceable;
-	}
-	return false;
+	const int32 Index = static_cast<int32>(Id);
+	return PlaceableById.IsValidIndex(Index) && PlaceableById[Index] != 0;
 }
 
 bool UAstrosolContentRegistry::CanEquipInConverterSlot(EAstrosolItemId Id) const
 {
-	const UAstrosolEquipmentDefinition* Piece = FindEquipment(KeyForItemId(Id));
-	return Piece && Piece->Slot == FName(TEXT("tool"));
+	const int32 Index = static_cast<int32>(Id);
+	return ToolById.IsValidIndex(Index) && ToolById[Index] != 0;
+}
+
+bool UAstrosolContentRegistry::CanEquipInSuitSlot(EAstrosolItemId Id) const
+{
+	const int32 Index = static_cast<int32>(Id);
+	return SuitById.IsValidIndex(Index) && SuitById[Index] != 0;
 }
 
 float UAstrosolContentRegistry::MineSeconds(EAstrosolItemId Id) const
 {
-	if (const UAstrosolVoxelDefinition* Voxel = FindVoxel(KeyForItemId(Id)))
-	{
-		return Voxel->MineSeconds;
-	}
-	return 0.0f;
+	const int32 Index = static_cast<int32>(Id);
+	return MineSecondsById.IsValidIndex(Index) ? MineSecondsById[Index] : 0.0f;
 }
 
 float UAstrosolContentRegistry::ConsumableRestore(EAstrosolItemId Id) const
 {
-	if (const UAstrosolConsumableDefinition* Consumable = FindConsumable(KeyForItemId(Id)))
-	{
-		return Consumable->RestoreAmount;
-	}
-	return 0.0f;
+	const int32 Index = static_cast<int32>(Id);
+	return RestoreById.IsValidIndex(Index) ? RestoreById[Index] : 0.0f;
 }
 
 FName UAstrosolContentRegistry::ConsumableUseKind(EAstrosolItemId Id) const
 {
-	if (const UAstrosolConsumableDefinition* Consumable = FindConsumable(KeyForItemId(Id)))
-	{
-		return Consumable->UseKind;
-	}
-	return NAME_None;
+	const int32 Index = static_cast<int32>(Id);
+	return UseKindById.IsValidIndex(Index) ? UseKindById[Index] : NAME_None;
 }
 
 float UAstrosolContentRegistry::ConverterMultiplier() const
 {
-	if (const UAstrosolEquipmentDefinition* Piece = FindEquipment(FName(TEXT("astrosol:survival_matter_converter"))))
+	return ConverterMultiplier(ItemIdForKey(FName(TEXT("astrosol:survival_matter_converter"))));
+}
+
+float UAstrosolContentRegistry::ConverterMultiplier(EAstrosolItemId ToolId) const
+{
+	const int32 Index = static_cast<int32>(ToolId);
+	if (ToolById.IsValidIndex(Index) && ToolById[Index] != 0)
 	{
-		return Piece->ConverterMultiplier;
+		return ToolMultiplierById[Index];
 	}
-	AstrosolLogFailure(
-		TEXT("AstrosolContent converter"),
-		TEXT("UAstrosolContentRegistry::ConverterMultiplier"),
-		TEXT("Survival matter converter piece was missing, so multiplier 1 was used"));
 	return 1.0f;
 }
 
 FName UAstrosolContentRegistry::YieldItemKey(EAstrosolItemId VoxelId) const
 {
-	if (const UAstrosolVoxelDefinition* Voxel = FindVoxel(KeyForItemId(VoxelId)))
+	const int32 Index = static_cast<int32>(VoxelId);
+	return YieldKeyById.IsValidIndex(Index) ? YieldKeyById[Index] : NAME_None;
+}
+
+EAstrosolItemId UAstrosolContentRegistry::YieldItemId(EAstrosolItemId VoxelId) const
+{
+	const int32 Index = static_cast<int32>(VoxelId);
+	return YieldIdById.IsValidIndex(Index) ? YieldIdById[Index] : EAstrosolItemId::None;
+}
+
+void UAstrosolContentRegistry::GetAllItems(TArray<EAstrosolItemId>& OutIds) const
+{
+	OutIds = CarryableIds;
+}
+
+const FAstrosolTerrainTable& UAstrosolContentRegistry::GetTerrainTable() const
+{
+	return TerrainTable;
+}
+
+const FAstrosolTerrainTable& AstrosolTerrainMaterials::Get()
+{
+	using namespace AstrosolContentRegistryPrivate;
+	if (GTerrainReady.load())
 	{
-		return Voxel->YieldItem;
+		if (GRegistry)
+		{
+			return GRegistry->GetTerrainTable();
+		}
 	}
-	return NAME_None;
+
+	if (!IsInGameThread())
+	{
+		static std::atomic<bool> bLoggedWorkerMiss{false};
+		if (!bLoggedWorkerMiss.exchange(true))
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolContent terrain"),
+				TEXT("AstrosolTerrainMaterials::Get"),
+				TEXT("Terrain materials were requested on a worker before content loaded"));
+		}
+		return GEmptyTerrainTable;
+	}
+
+	if (UAstrosolContentRegistry* Registry = UAstrosolContentRegistry::Get())
+	{
+		return Registry->GetTerrainTable();
+	}
+	return GEmptyTerrainTable;
 }

@@ -51,6 +51,10 @@ public:
 	/** Camera offset from the actor origin in actor space. */
 	FVector GetEyeOffset() const;
 
+	/** Hides the helmet, visor, and shade from the camera for screenshots. */
+	void SetHelmetHidden(bool bHidden);
+	bool IsHelmetHidden() const { return bHelmetHidden; }
+
 	void NotifyJump();
 	/** FallDamage of 0 or less is a normal landing. */
 	void NotifyLand(float FallDamage);
@@ -99,6 +103,10 @@ private:
 	UPROPERTY()
 	TObjectPtr<UBlendSpace> WristLocomotion;
 	UPROPERTY()
+	TObjectPtr<UAnimSequence> SprintClip;
+	UPROPERTY()
+	TObjectPtr<UAnimSequence> WristSprintClip;
+	UPROPERTY()
 	TObjectPtr<UAstrosolWristDisplay> WristDisplay;
 	UPROPERTY()
 	TObjectPtr<UAstrosolHeldItems> HeldItems;
@@ -107,6 +115,7 @@ private:
 	TWeakObjectPtr<AAstrosolSkyRig> Sky;
 
 	bool bReady = false;
+	bool bHelmetHidden = false;
 	bool bRidingDropPod = false;
 	FRotator RideShake = FRotator::ZeroRotator;
 
@@ -118,6 +127,15 @@ private:
 	float JogRate = 1.3f;
 	float FullStrideSpeed = 400.0f;
 	float StrideSeconds = 0.7f;
+	float SprintWeight = 0.0f;
+	float JogFootL = 0.0f;
+	float JogFootR = 0.5f;
+	float SprintFootL = 0.0f;
+	float SprintFootR = 0.5f;
+	float StepLiftCm = 8.0f;
+	float SprintStepLiftCm = 12.0f;
+	float StepLiftWeight = 0.0f;
+	float StepLiftNow = 0.0f;
 	float AirSeconds = 0.0f;
 
 	bool bFalling = false;
@@ -147,6 +165,7 @@ private:
 	float HelmetPitch = 0.0f;
 	bool bLoggedMissingSky = false;
 	bool bLoggedMissingAnim = false;
+	bool bLoggedMissingFootBone = false;
 
 	AAstrosolCharacter* Character() const;
 	UAstrosolSuitAnimInstance* Anim();
@@ -173,5 +192,8 @@ private:
 	void ApplyPose();
 	void FollowCamera();
 	void UpdateVisorSunGlint();
+	void ApplyHelmetVisibility();
+	bool FootLocation(bool bLeft, FVector& OutLocation) const;
+	void PlaceFootprints(bool bLeft, bool bRight, bool bBoth);
 	float LivePitch() const;
 };

@@ -1,13 +1,13 @@
 {
-  "key": "astrosol:ice",
   "name": "Ice",
-  "blurb": "Frozen water in the regolith. Craft it into water, or into oxygen and hydrogen.",
-  "picture": "res://assets/art/voxels/ice/ice.png",
-  "unreal_icon": "assets/art/voxels/ice/ice.png",
+  "description": "Frozen water on shaded crater floors. Craft it into water, or into oxygen and hydrogen.",
+  "icon": "assets/art/voxels/ice/ice.png",
   "kind": "ice",
-  "placeable": true,
   "mine_seconds": 1.5,
+  "placeable": true,
+  "yields": "ice",
   "radioactive": false,
   "volatile": true,
-  "yield_item": "astrosol:ice"
+  "material": "/Game/Astrosol/Terrain/Ice/Materials/MI_ice",
+  "material_slot": 1
 }

@@ -1,11 +1,11 @@
 ﻿# **Astrosol**
 
-Astrosol is a first-person survival and building game set on a barren, airless moon orbiting a gas giant. The world is smooth mineable density terrain. The player crash-lands in an escape pod with severe memory damage. The suit’s onboard AI, Grox (Guided Response for Operator eXosuit), has also suffered core damage and retains only basic survival protocols. The two must work together to survive, explore, and rebuild capability on an empty, hostile world.
+Astrosol is a first-person survival and building game set on a barren, airless moon orbiting a gas giant. The world is smooth mineable density terrain. The player crash-lands in a drop pod with severe memory damage. The suit’s onboard AI, Grox (Guided Response for Operator eXosuit), has also suffered core damage and retains only basic survival protocols. The two must work together to survive, explore, and rebuild capability on an empty, hostile world.
 
 Inspiration for the overall experience draws from several existing titles in the survival, voxel, and industrial building space. The design below stands on its own.
 
 ## *Core Premise and Loop*
-You wake outside the escape pod with limited resources and a damaged suit. Immediate priorities are sealing the suit, consuming emergency rations, and establishing basic life support. From there the loop is explore and mine, convert materials into type-specific energy stored in the suit’s backpack, place and craft structures, expand power and compute capacity, and pursue research under Grox’s guidance. Depth and industrial infrastructure drive long-term progression.
+You wake outside the drop pod with limited resources and a damaged suit. Immediate priorities are sealing the suit, consuming emergency rations, and establishing basic life support. From there the loop is explore and mine, convert materials into type-specific energy stored in the suit’s backpack, place and craft structures, expand power and compute capacity, and pursue research under Grox’s guidance. Depth and industrial infrastructure drive long-term progression.
 
 ## *World and Environment*
 The moon is smooth mineable density terrain. Mining removes small volumes. The surface stays mostly continuous until it is dug. The world streams with LODs. High detail stays near the player. Distant ground is coarser. The deep column is generated only where it is opened or approached. Surface is largely empty regolith and rock with sparse ice deposits. Gravity is lower than Earth’s, producing higher jumps and slower falls.  

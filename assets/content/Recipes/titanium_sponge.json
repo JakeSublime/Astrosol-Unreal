@@ -1,0 +1,15 @@
+{
+  "name": "Titanium sponge",
+  "description": "Refines ilmenite with hydrogen into titanium sponge and iron. Titanium sponge is kept for later alloy work.",
+  "tier": 2,
+  "seconds": 15,
+  "order": 10,
+  "inputs": {
+    "ilmenite": 5,
+    "hydrogen": 1
+  },
+  "outputs": {
+    "titanium_sponge": 2,
+    "iron_ingot": 1
+  }
+}

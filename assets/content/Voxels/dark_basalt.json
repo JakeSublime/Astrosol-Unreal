@@ -1,0 +1,13 @@
+{
+  "name": "Dark basalt",
+  "description": "Host rock from 500 to 750 m down. Use it for structure, or grind it into basalt sand.",
+  "icon": "assets/art/voxels/dark_basalt/dark_basalt.png",
+  "kind": "host",
+  "mine_seconds": 4,
+  "placeable": true,
+  "yields": "dark_basalt",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/DarkBasalt/Materials/MI_dark_basalt",
+  "material_slot": 5
+}

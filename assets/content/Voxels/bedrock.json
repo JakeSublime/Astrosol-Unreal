@@ -1,13 +1,13 @@
 {
-  "key": "astrosol:bedrock",
   "name": "Bedrock",
-  "blurb": "The floor of the column. It cannot be mined or placed.",
-  "picture": "res://assets/art/voxels/bedrock/bedrock.png",
-  "unreal_icon": "assets/art/voxels/bedrock/bedrock.png",
+  "description": "The floor of the column. It cannot be mined or placed.",
+  "icon": "assets/art/voxels/bedrock/bedrock.png",
   "kind": "bedrock",
-  "placeable": false,
   "mine_seconds": 0,
+  "placeable": false,
+  "yields": "",
   "radioactive": false,
   "volatile": false,
-  "yield_item": ""
+  "material": "/Game/Astrosol/Terrain/Bedrock/Materials/MI_bedrock",
+  "material_slot": 2
 }

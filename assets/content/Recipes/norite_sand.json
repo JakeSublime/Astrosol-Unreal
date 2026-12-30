@@ -1,0 +1,13 @@
+{
+  "name": "Norite sand",
+  "description": "Grinds norite into sand. Kept for later crafting.",
+  "tier": 3,
+  "seconds": 8,
+  "order": 0,
+  "inputs": {
+    "norite": 2
+  },
+  "outputs": {
+    "norite_sand": 1
+  }
+}

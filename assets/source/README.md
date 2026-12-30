@@ -21,7 +21,7 @@ Run Blender scripts with `blender --background --python <script>`. Run Unreal im
 
 To adjust the first-person view, edit `EYE_SHIFT` in `rig.py` or `TOOL_HAND`, `ITEM`, and `WRIST` in `clips.py`. After rebaking, run `export_tracks.py` in Blender and `update_anims.py` in Unreal to update the existing clips in place. `rig.py` also fits `ToolSocket_R` and `HandSocket_R`, and those two scripts save the sockets, so run them after a fresh import too.
 
-`check_clips.py`, `preview_anim.py -- sheet <clip>`, and `render_suit.py` are for reviewing changes. `art_extras/suit_v2/INTEGRATION.md` explains how to hook the suit up in game. Output goes to `temp/art_extras/unused_art/equipment/suit_v2`.
+`GT`, `ST`, `GAIT`, and `SPRINT` in `clips.py` set the timing and shape of the moon walk and sprint. `update_anims.py` also resizes changed clips and creates new ones. `moon_prev.py` renders a preview video of them. `check_clips.py`, `preview_anim.py -- sheet <clip>`, and `render_suit.py` are for reviewing changes. `art_extras/suit_v2/INTEGRATION.md` explains how to hook the suit up in game. Output goes to `temp/art_extras/unused_art/equipment/suit_v2`.
 
 ## Drop pod (`_asset-dump/droppod`)
 

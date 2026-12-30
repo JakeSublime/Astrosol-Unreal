@@ -28,7 +28,7 @@ public class Astrosol : ModuleRules
 			"VorbisAudioDecoder"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "RHI", "RenderCore", "PhysicsCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "RHI", "ApplicationCore", "RenderCore", "PhysicsCore" });
 
 		RequireMesherPatch();
 	}

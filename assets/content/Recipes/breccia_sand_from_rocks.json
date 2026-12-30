@@ -1,0 +1,13 @@
+{
+  "name": "Breccia sand from rocks",
+  "description": "Grinds surface rocks into breccia sand. The sand can be mixed with water to make electrolyte.",
+  "tier": 0,
+  "seconds": 5,
+  "order": 11,
+  "inputs": {
+    "rock": 4
+  },
+  "outputs": {
+    "breccia_sand": 1
+  }
+}

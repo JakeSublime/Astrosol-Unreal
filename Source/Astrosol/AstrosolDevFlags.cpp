@@ -5,12 +5,18 @@ namespace AstrosolDevFlags
 	namespace
 	{
 		bool bInstantCraft = false;
+		bool bInstantMine = false;
+		bool bUnlimitedJet = false;
+		int32 DevCrafterTier = 0;
 		bool StatPaused[StatCount] = {};
 	}
 
 	void Reset()
 	{
 		bInstantCraft = false;
+		bInstantMine = false;
+		bUnlimitedJet = false;
+		DevCrafterTier = 0;
 		for (int32 Index = 0; Index < StatCount; ++Index)
 		{
 			StatPaused[Index] = false;
@@ -26,6 +32,13 @@ namespace AstrosolDevFlags
 	{
 		bInstantCraft = bOn;
 	}
+
+	bool InstantMine() { return bInstantMine; }
+	void SetInstantMine(bool bOn) { bInstantMine = bOn; }
+	bool UnlimitedJet() { return bUnlimitedJet; }
+	void SetUnlimitedJet(bool bOn) { bUnlimitedJet = bOn; }
+	int32 CrafterTier() { return DevCrafterTier; }
+	void SetCrafterTier(int32 Tier) { DevCrafterTier = FMath::Clamp(Tier, 0, 4); }
 
 	bool StatIsPaused(EAstrosolDevStat Stat)
 	{

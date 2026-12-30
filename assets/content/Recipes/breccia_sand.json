@@ -1,0 +1,13 @@
+{
+  "name": "Breccia sand",
+  "description": "Grinds breccia into sand. The sand can be mixed with water to make electrolyte.",
+  "tier": 0,
+  "seconds": 5,
+  "order": 12,
+  "inputs": {
+    "breccia": 2
+  },
+  "outputs": {
+    "breccia_sand": 1
+  }
+}

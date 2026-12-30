@@ -1,13 +1,21 @@
 {
-  "key": "astrosol:ilmenite",
   "name": "Ilmenite",
-  "blurb": "A titanium-bearing ore in the middle crust. Keep it for later alloy work.",
-  "picture": "res://assets/art/voxels/ilmenite/ilmenite.png",
-  "unreal_icon": "assets/art/voxels/ilmenite/ilmenite.png",
+  "description": "A titanium ore in dark basalt. Refine it into titanium sponge.",
+  "icon": "assets/art/voxels/ilmenite/ilmenite.png",
   "kind": "ore",
-  "placeable": true,
   "mine_seconds": 6,
+  "placeable": true,
+  "yields": "ilmenite",
   "radioactive": false,
   "volatile": false,
-  "yield_item": "astrosol:ilmenite"
+  "material": "/Game/Astrosol/Terrain/Ilmenite/Materials/MI_ilmenite",
+  "material_slot": 16,
+  "spawn": {
+    "min_depth": 500,
+    "max_depth": 750,
+    "rarity": "somewhat scarce",
+    "site_span": 10,
+    "salt": 6643,
+    "order": 5
+  }
 }

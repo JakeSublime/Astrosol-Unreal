@@ -1,0 +1,21 @@
+{
+  "name": "Zircon",
+  "description": "A radioactive uranium ore in pyroxenite. Keep exposure short. Kept for later power.",
+  "icon": "assets/art/voxels/zircon/zircon.png",
+  "kind": "ore",
+  "mine_seconds": 8,
+  "placeable": true,
+  "yields": "zircon",
+  "radioactive": true,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/Zircon/Materials/MI_zircon",
+  "material_slot": 23,
+  "spawn": {
+    "min_depth": 1250,
+    "max_depth": 1500,
+    "rarity": "fairly rare",
+    "site_span": 20,
+    "salt": 14321,
+    "order": 12
+  }
+}

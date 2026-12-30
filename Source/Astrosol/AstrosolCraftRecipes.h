@@ -19,20 +19,16 @@ struct FAstrosolCraftRecipe
 	FString Title;
 	EAstrosolCraftTier Tier = EAstrosolCraftTier::Survival;
 	float Seconds = 0.0f;
-	FAstrosolCraftAmount Inputs[3];
+	TArray<FAstrosolCraftAmount> Inputs;
 	int32 InputNum = 0;
-	FAstrosolCraftAmount Outputs[2];
+	TArray<FAstrosolCraftAmount> Outputs;
 	int32 OutputNum = 0;
-	bool bEitherSand = false;
 	EAstrosolItemId DisplayId = EAstrosolItemId::None;
 	FString Blurb;
 };
 
 namespace AstrosolCraft
 {
-	inline constexpr int32 MaxRecipeInputs = 3;
-	inline constexpr int32 MaxRecipeOutputs = 2;
-
 	inline void FillRecipe(const UAstrosolRecipeDefinition& Asset, FAstrosolCraftRecipe& OutRecipe)
 	{
 		UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get();
@@ -43,50 +39,83 @@ namespace AstrosolCraft
 		OutRecipe.Tier = Asset.Tier;
 		OutRecipe.Seconds = Asset.Seconds;
 		OutRecipe.Blurb = Asset.Blurb;
-		OutRecipe.InputNum = FMath::Min(Asset.Inputs.Num(), MaxRecipeInputs);
+		OutRecipe.InputNum = Asset.Inputs.Num();
+		OutRecipe.Inputs.Reserve(OutRecipe.InputNum);
 		for (int32 Index = 0; Index < OutRecipe.InputNum; ++Index)
 		{
-			OutRecipe.Inputs[Index].Key = Asset.Inputs[Index].PieceKey;
-			OutRecipe.Inputs[Index].Count = Asset.Inputs[Index].Count;
-			OutRecipe.Inputs[Index].Id = Content ? Content->ItemIdForKey(Asset.Inputs[Index].PieceKey) : EAstrosolItemId::None;
+			FAstrosolCraftAmount Amount;
+			Amount.Key = Asset.Inputs[Index].PieceKey;
+			Amount.Count = Asset.Inputs[Index].Count;
+			Amount.Id = Content ? Content->ItemIdForKey(Asset.Inputs[Index].PieceKey) : EAstrosolItemId::None;
+			OutRecipe.Inputs.Add(Amount);
 		}
-		OutRecipe.OutputNum = FMath::Min(Asset.Outputs.Num(), MaxRecipeOutputs);
+		OutRecipe.OutputNum = Asset.Outputs.Num();
+		OutRecipe.Outputs.Reserve(OutRecipe.OutputNum);
 		for (int32 Index = 0; Index < OutRecipe.OutputNum; ++Index)
 		{
-			OutRecipe.Outputs[Index].Key = Asset.Outputs[Index].PieceKey;
-			OutRecipe.Outputs[Index].Count = Asset.Outputs[Index].Count;
-			OutRecipe.Outputs[Index].Id = Content ? Content->ItemIdForKey(Asset.Outputs[Index].PieceKey) : EAstrosolItemId::None;
+			FAstrosolCraftAmount Amount;
+			Amount.Key = Asset.Outputs[Index].PieceKey;
+			Amount.Count = Asset.Outputs[Index].Count;
+			Amount.Id = Content ? Content->ItemIdForKey(Asset.Outputs[Index].PieceKey) : EAstrosolItemId::None;
+			OutRecipe.Outputs.Add(Amount);
 		}
 		OutRecipe.DisplayId = OutRecipe.OutputNum > 0 ? OutRecipe.Outputs[0].Id : EAstrosolItemId::None;
 	}
 
-	inline const FAstrosolCraftRecipe* FindRecipe(EAstrosolRecipeId Id)
+	inline TArray<FAstrosolCraftRecipe>& CachedRecipes()
 	{
 		static TArray<FAstrosolCraftRecipe> Cached;
-		static bool bBuilt = false;
+		return Cached;
+	}
+
+	inline int32& CachedGeneration()
+	{
+		static int32 Generation = INDEX_NONE;
+		return Generation;
+	}
+
+	inline void RebuildCache()
+	{
+		UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get();
+		TArray<FAstrosolCraftRecipe>& Cached = CachedRecipes();
+		Cached.Reset();
+		if (!Content)
+		{
+			CachedGeneration() = INDEX_NONE;
+			return;
+		}
+		TArray<const UAstrosolRecipeDefinition*> Assets;
+		Content->GetRecipeAssets(Assets);
+		for (const UAstrosolRecipeDefinition* Asset : Assets)
+		{
+			if (!Asset)
+			{
+				continue;
+			}
+			FAstrosolCraftRecipe Recipe;
+			FillRecipe(*Asset, Recipe);
+			Cached.Add(Recipe);
+		}
+		CachedGeneration() = Content->GetLoadGeneration();
+	}
+
+	inline void EnsureCache()
+	{
 		UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get();
 		if (!Content)
 		{
-			return nullptr;
+			return;
 		}
-		if (!bBuilt)
+		if (CachedGeneration() != Content->GetLoadGeneration())
 		{
-			TArray<const UAstrosolRecipeDefinition*> Assets;
-			Content->GetRecipeAssets(Assets);
-			Cached.Reset();
-			for (const UAstrosolRecipeDefinition* Asset : Assets)
-			{
-				if (!Asset)
-				{
-					continue;
-				}
-				FAstrosolCraftRecipe Recipe;
-				FillRecipe(*Asset, Recipe);
-				Cached.Add(Recipe);
-			}
-			bBuilt = true;
+			RebuildCache();
 		}
-		for (const FAstrosolCraftRecipe& Recipe : Cached)
+	}
+
+	inline const FAstrosolCraftRecipe* FindRecipe(EAstrosolRecipeId Id)
+	{
+		EnsureCache();
+		for (const FAstrosolCraftRecipe& Recipe : CachedRecipes())
 		{
 			if (Recipe.Id == Id)
 			{
@@ -104,18 +133,12 @@ namespace AstrosolCraft
 	inline void RecipesForCrafter(EAstrosolCraftTier CrafterTier, TArray<EAstrosolRecipeId>& OutIds)
 	{
 		OutIds.Reset();
-		UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get();
-		if (!Content)
+		EnsureCache();
+		for (const FAstrosolCraftRecipe& Recipe : CachedRecipes())
 		{
-			return;
-		}
-		TArray<const UAstrosolRecipeDefinition*> Assets;
-		Content->GetRecipeAssets(Assets);
-		for (const UAstrosolRecipeDefinition* Asset : Assets)
-		{
-			if (Asset && CrafterCanUse(CrafterTier, Asset->Tier))
+			if (CrafterCanUse(CrafterTier, Recipe.Tier))
 			{
-				OutIds.Add(Content->RecipeIdForKey(Asset->PieceKey));
+				OutIds.Add(Recipe.Id);
 			}
 		}
 	}

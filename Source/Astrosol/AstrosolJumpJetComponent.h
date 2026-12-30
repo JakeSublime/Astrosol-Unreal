@@ -54,7 +54,6 @@ private:
 	float JetMaxClimbSpeed = 0.0f;
 	float HydrogenTankSeconds = 0.0f;
 	float SteerAirControl = 0.35f;
-	float SteerDrain = 0.2f;
 	float RechargeRate = 0.25f;
 	float UnlockShare = 0.5f;
 	float JetAirControl = 0.6f;
@@ -74,6 +73,9 @@ private:
 	void StopFiring();
 	void ApplyThrust(float DeltaTime);
 	void UpdateSteering();
+	/** 0 silent, 1 firing, 2 steering. */
+	void SetJetSound(uint8 Mode);
+	uint8 JetSoundMode = 0;
 	void DrainStamina(float DeltaTime);
 	void RechargeStamina(float DeltaTime);
 	void RefreshLockout();

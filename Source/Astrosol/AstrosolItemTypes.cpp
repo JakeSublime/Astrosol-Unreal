@@ -95,13 +95,22 @@ namespace AstrosolItems
 		return 0.0f;
 	}
 
-	float ConverterMultiplier()
+	float ConverterMultiplier(EAstrosolItemId ToolId)
 	{
 		if (UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get())
 		{
-			return Content->ConverterMultiplier();
+			return Content->ConverterMultiplier(ToolId);
 		}
 		return 1.0f;
+	}
+
+	void GetAllItems(TArray<EAstrosolItemId>& OutIds)
+	{
+		OutIds.Reset();
+		if (UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get())
+		{
+			Content->GetAllItems(OutIds);
+		}
 	}
 
 	float ConsumableRestore(EAstrosolItemId Id)
@@ -126,7 +135,7 @@ namespace AstrosolItems
 	{
 		if (UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get())
 		{
-			return Content->ItemIdForKey(Content->YieldItemKey(VoxelId));
+			return Content->YieldItemId(VoxelId);
 		}
 		return EAstrosolItemId::None;
 	}

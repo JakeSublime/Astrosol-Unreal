@@ -1,0 +1,21 @@
+{
+  "name": "Olivine",
+  "description": "A magnesium mineral in pyroxenite. Refine it into magnesium powder.",
+  "icon": "assets/art/voxels/olivine/olivine.png",
+  "kind": "ore",
+  "mine_seconds": 3,
+  "placeable": true,
+  "yields": "olivine",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/Olivine/Materials/MI_olivine",
+  "material_slot": 21,
+  "spawn": {
+    "min_depth": 1250,
+    "max_depth": 1500,
+    "rarity": "uncommon",
+    "site_span": 8,
+    "salt": 12107,
+    "order": 10
+  }
+}

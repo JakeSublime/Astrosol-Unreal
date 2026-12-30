@@ -1,0 +1,21 @@
+{
+  "name": "Troilite",
+  "description": "A sulfur ore in basalt. Refine it into sulfur and iron.",
+  "icon": "assets/art/voxels/troilite/troilite.png",
+  "kind": "ore",
+  "mine_seconds": 3,
+  "placeable": true,
+  "yields": "troilite",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/Troilite/Materials/MI_troilite",
+  "material_slot": 15,
+  "spawn": {
+    "min_depth": 250,
+    "max_depth": 500,
+    "rarity": "somewhat scarce",
+    "site_span": 10,
+    "salt": 5531,
+    "order": 4
+  }
+}

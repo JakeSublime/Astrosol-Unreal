@@ -76,6 +76,28 @@ namespace AstrosolSuitAnim
 		Pose[Bone] = Local;
 	}
 
+	bool IsForwardJogSample(const FBlendSample& Source)
+	{
+		return Source.SampleValue.Y > KINDA_SMALL_NUMBER && FMath::Abs(Source.SampleValue.X) <= KINDA_SMALL_NUMBER;
+	}
+
+	void SampleForwardWithSprint(const UAnimSequence* Jog, const UAnimSequence* Sprint, float SprintWeight, float StridePhase, FPoseContext& Output)
+	{
+		if (Sprint && SprintWeight >= 1.0f)
+		{
+			SampleClip(Sprint, StridePhase * Sprint->GetPlayLength(), Output);
+			return;
+		}
+		const float JogLength = Jog ? Jog->GetPlayLength() : 0.0f;
+		SampleClip(Jog, StridePhase * JogLength, Output);
+		if (Sprint && SprintWeight > 0.0f)
+		{
+			FPoseContext SprintPose(Output);
+			SampleClip(Sprint, StridePhase * Sprint->GetPlayLength(), SprintPose);
+			BlendPose(Output.Pose, SprintPose.Pose, SprintWeight);
+		}
+	}
+
 	/** Copies Root and every bone below it, placing Root at RootTarget in mesh space. */
 	void LayerChain(FCompactPose& Pose, const FCompactPose& Source, FCompactPoseBoneIndex Root, const FTransform& RootTarget, float Weight)
 	{
@@ -122,8 +144,9 @@ void FAstrosolSuitAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Delt
 	}
 }
 
-void FAstrosolSuitAnimProxy::SampleBlendSpace(const UBlendSpace* Space, float CenterTime, FPoseContext& Output)
+void FAstrosolSuitAnimProxy::SampleBlendSpace(const UBlendSpace* Space, float CenterTime, const UAnimSequence* SprintClip, FPoseContext& Output)
 {
+	using namespace AstrosolSuitAnim;
 	TArray<FBlendSampleData> Samples;
 	int32 Triangle = INDEX_NONE;
 	if (Space)
@@ -149,8 +172,51 @@ void FAstrosolSuitAnimProxy::SampleBlendSpace(const UBlendSpace* Space, float Ce
 		Sample.Time = Source.SampleValue.IsNearlyZero() ? FMath::Fmod(CenterTime, FMath::Max(Length, 0.01f)) : State.StridePhase * Length;
 		Sample.PreviousTime = Sample.Time;
 	}
+
+	int32 ForwardIndex = INDEX_NONE;
+	float ForwardWeight = 0.0f;
+	const UAnimSequence* ForwardJog = nullptr;
+	if (State.SprintWeight > 0.0f && SprintClip)
+	{
+		for (int32 Index = 0; Index < Samples.Num(); ++Index)
+		{
+			const FBlendSample& Source = Space->GetBlendSample(Samples[Index].SampleDataIndex);
+			if (IsForwardJogSample(Source))
+			{
+				ForwardIndex = Index;
+				ForwardWeight = Samples[Index].GetClampedWeight();
+				ForwardJog = Source.Animation;
+				break;
+			}
+		}
+	}
+
+	if (ForwardIndex == INDEX_NONE || ForwardWeight <= 0.0f)
+	{
+		FAnimationPoseData PoseData(Output);
+		Space->GetAnimationPose(Samples, FAnimExtractContext(0.0, false), PoseData);
+		return;
+	}
+
+	FPoseContext Mixed(Output);
+	SampleForwardWithSprint(ForwardJog, SprintClip, State.SprintWeight, State.StridePhase, Mixed);
+	if (ForwardWeight >= 1.0f - KINDA_SMALL_NUMBER)
+	{
+		Output.Pose.CopyBonesFrom(Mixed.Pose);
+		return;
+	}
+
+	Samples[ForwardIndex].TotalWeight = 0.0f;
+	Samples.RemoveAll([](const FBlendSampleData& Sample) { return Sample.TotalWeight <= KINDA_SMALL_NUMBER; });
+	if (Samples.IsEmpty())
+	{
+		Output.Pose.CopyBonesFrom(Mixed.Pose);
+		return;
+	}
+	FBlendSampleData::NormalizeDataWeight(Samples);
 	FAnimationPoseData PoseData(Output);
 	Space->GetAnimationPose(Samples, FAnimExtractContext(0.0, false), PoseData);
+	BlendPose(Output.Pose, Mixed.Pose, ForwardWeight);
 }
 
 void FAstrosolSuitAnimProxy::SampleBody(const FAstrosolSuitBodyPose& Body, FPoseContext& Output)
@@ -161,7 +227,7 @@ void FAstrosolSuitAnimProxy::SampleBody(const FAstrosolSuitBodyPose& Body, FPose
 	}
 	else
 	{
-		SampleBlendSpace(State.Locomotion, State.IdleTime, Output);
+		SampleBlendSpace(State.Locomotion, State.IdleTime, State.Sprint, Output);
 	}
 }
 
@@ -251,7 +317,7 @@ bool FAstrosolSuitAnimProxy::Evaluate(FPoseContext& Output)
 		if (State.WristLocomotion && State.WristMoveWeight > 0.0f)
 		{
 			FPoseContext Moving(Output);
-			SampleBlendSpace(State.WristLocomotion, State.WristHoldTime, Moving);
+			SampleBlendSpace(State.WristLocomotion, State.WristHoldTime, State.WristSprint, Moving);
 			const FTransform MovingTarget = CarryArm(Moving.Pose, ArmL, Camera, View);
 			ArmTarget.BlendWith(MovingTarget, State.WristMoveWeight);
 			BlendPose(Layer.Pose, Moving.Pose, State.WristMoveWeight);
