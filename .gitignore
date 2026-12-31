@@ -53,3 +53,6 @@ Content/Developers/
 
 # Cursor project rules, not related to the game files themselves.
 .cursor/
+
+# Cursor project tools, not related to the game files themselves.
+_grok-tools/

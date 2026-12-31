@@ -52,7 +52,7 @@ Rebuild and advance in Unreal Engine 5.9. Gameplay work is C++. The world system
 
 Controls: WASD moves. The mouse looks. Space jumps. Left click mines or uses an item, right click places, Tab opens the inventory, E interacts, Q raises the wrist display with vitals and the map, and N toggles the flashlight. All binds are in `Config/controls.cfg`.
 
-Current play is in `GAME_RULES.md`. The full design picture is `Astrosol_Design_Diagram.drawio`. The next work is in `NEAR_ROADMAP.md` and features further ahead are in `ROADMAP.md`. `CONTENT_GUIDE.md` explains how to add content. Plugins are listed in `DEPENDENCIES.md`. What shipped is in `CHANGELOG.md`.
+Current play is in `GAME_RULES.md`. The full design picture is `Astrosol_Design.md`. Work still ahead is in `ROADMAP.md`. `CONTENT_GUIDE.md` explains how to add content. Plugins are listed in `DEPENDENCIES.md`. What shipped is in `CHANGELOG.md`.
 
 # *Development Notes*
 

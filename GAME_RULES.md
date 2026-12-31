@@ -1,6 +1,6 @@
 # Game rules
 
-This file is the current play contract for Astrosol. It is the game as it plays now: what is true, how you move, and what is still out of the game. Edit a line in place when a shipped change makes it true. It is not a design essay and not a build log. `CHANGELOG.md` (a Word document) records what shipped. A shipped change adds one new section at the top of the changelog. Older changelog sections stay as they were written. When the changelog disagrees with this file, this file is the rule.
+This file is the current play contract for Astrosol. It is the game as it plays now: what is true, how you move, and what is still out of the game. Edit a line in place when a shipped change makes it true. It is not a design essay and not a build log. `CHANGELOG.md` records what shipped. A shipped change adds one new section at the top of the changelog. Older changelog sections stay as they were written. When the changelog disagrees with this file, this file is the rule.
 
 ## What the game is
 
@@ -316,10 +316,9 @@ These fixes took many rounds to get right. Their code is marked `PROTECTED FIX`.
 These files stay current with the game:
 
 - `GAME_RULES.md` — current play contract
-- `Astrosol_Design_Diagram.drawio` — full design picture
-- `ROADMAP.md` — destination still ahead
-- `NEAR_ROADMAP.md` — near-term work on the current playable
-- `CHANGELOG.md` — Word document of what shipped, newest section at the top
+- `Astrosol_Design.md` — full design picture
+- `ROADMAP.md` — work still ahead, in three sections
+- `CHANGELOG.md` — what shipped, newest section at the top
 - `README.md` — project overview
 - `CONTENT_GUIDE.md` — how to add content, with every field and its limits
 - `Config/*.cfg` — settings: play numbers, world generation, and remappable binds

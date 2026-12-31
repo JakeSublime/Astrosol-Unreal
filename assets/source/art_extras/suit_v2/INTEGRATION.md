@@ -87,7 +87,7 @@ Every jog, sprint, and wrist locomotion loop has two sync markers on a `Footstep
 
 ## Falls
 
-`fall_damage_light` is two stumbling steps. `fall_damage_heavy` drops to the knees with both hands on the ground in view, then stands. `NEAR_ROADMAP.md` still calls the heavy reaction a face plant. The damage threshold between the two is not set yet.
+`fall_damage_light` is two stumbling steps. `fall_damage_heavy` drops to the knees with both hands on the ground in view, then stands. An older near-roadmap note called the heavy reaction a face plant. The damage threshold between the two is not set yet.
 
 `pod_fall` plays on leaving the drop pod. The player catches on both hands at 0.45 s, slumps back by 1.5 s, looks away from the sun until 2.9 s, turns to the sun by 3.95 s, checks the left wrist from about 5.1 to 6.45 s with the right hand on the ground, and stands at 8.0 s. The sync markers `WristScreenOn` (4.6 s) and `WristScreenOff` (6.7 s) light the display. `MaxGetUpSeconds` is 12 s. `POD_SUN` in `clips.py` holds the sun direction and has to change if `drop_pod_sun_angle_deg` or `day_start_fraction` changes.
 
