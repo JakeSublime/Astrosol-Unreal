@@ -251,6 +251,55 @@ void UAstrosolInventoryWidget::ApplyIcon(UImage* Icon, EAstrosolItemId Id, float
 	}
 }
 
+void UAstrosolInventoryWidget::FillRecipeIcon(UCanvasPanel* Box, EAstrosolRecipeId RecipeId, float IconSize)
+{
+	if (!Box || !WidgetTree)
+	{
+		return;
+	}
+	Box->ClearChildren();
+	const FAstrosolCraftRecipe* Recipe = RecipeId != EAstrosolRecipeId::None ? AstrosolCraft::FindRecipe(RecipeId) : nullptr;
+	if (!Recipe)
+	{
+		return;
+	}
+	const int32 Count = Recipe->Outputs.Num();
+	const int32 Columns = FMath::CeilToInt(FMath::Sqrt(static_cast<float>(Count)));
+	const int32 Rows = Count > 0 ? FMath::DivideAndRoundUp(Count, Columns) : 0;
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		float Size = IconSize;
+		FVector2D At = FVector2D::ZeroVector;
+		if (Count == 2)
+		{
+			// Side by side, with the first output in front and a little lower.
+			Size = IconSize * 0.74f;
+			const float Travel = IconSize - Size;
+			At = Index == 0 ? FVector2D(0.0f, Travel) : FVector2D(Travel, 0.0f);
+		}
+		else if (Count > 2)
+		{
+			Size = IconSize / Columns;
+			const int32 Row = Index / Columns;
+			const int32 InRow = FMath::Min(Columns, Count - Row * Columns);
+			At = FVector2D((IconSize - InRow * Size) * 0.5f + (Index % Columns) * Size, (IconSize - Rows * Size) * 0.5f + Row * Size);
+		}
+		UImage* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+		if (!Icon)
+		{
+			AstrosolLogFailure(TEXT("AstrosolInventory recipe icon"), TEXT("UAstrosolInventoryWidget::FillRecipeIcon"), TEXT("Failed to create a recipe icon image"));
+			continue;
+		}
+		ApplyIcon(Icon, Recipe->Outputs[Index].Id, Size);
+		if (UCanvasPanelSlot* IconSlot = Box->AddChildToCanvas(Icon))
+		{
+			IconSlot->SetPosition(At);
+			IconSlot->SetSize(FVector2D(Size, Size));
+			IconSlot->SetZOrder(Count - Index);
+		}
+	}
+}
+
 void UAstrosolInventoryWidget::BuildInventory()
 {
 	if (bBuilt || !WidgetTree)
@@ -540,7 +589,7 @@ void UAstrosolInventoryWidget::BuildInventory()
 		UBorder* Edge = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		UBorder* Frame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		USizeBox* IconSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		UImage* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+		UCanvasPanel* Icon = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		if (!Size || !Edge || !Frame || !IconSize || !Icon)
 		{
 			continue;
@@ -568,6 +617,7 @@ void UAstrosolInventoryWidget::BuildInventory()
 			QueueSlot->SetPadding(FMargin(3.0f, 4.0f));
 		}
 		QueueIcons.Add(Icon);
+		QueueShown.Add(EAstrosolRecipeId::None);
 	}
 
 	UVerticalBox* RecipeColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("RecipeColumn"));
@@ -673,7 +723,7 @@ void UAstrosolInventoryWidget::BuildRecipeGrid(UVerticalBox* Page)
 		UBorder* IconBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
 		UButton* IconButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
 		USizeBox* IconImageSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		UImage* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
+		UCanvasPanel* Icon = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
 		UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 		UHorizontalBox* Controls = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 		UTextBlock* CountText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
@@ -700,7 +750,8 @@ void UAstrosolInventoryWidget::BuildRecipeGrid(UVerticalBox* Page)
 		IconImageSize->SetMinDesiredHeight(AstrosolInvUi::RecipeIcon);
 		IconImageSize->SetMaxDesiredWidth(AstrosolInvUi::RecipeIcon);
 		IconImageSize->SetMaxDesiredHeight(AstrosolInvUi::RecipeIcon);
-		ApplyIcon(Icon, Recipe->DisplayId, AstrosolInvUi::RecipeIcon);
+		Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
+		FillRecipeIcon(Icon, Recipe->Id, AstrosolInvUi::RecipeIcon);
 		IconImageSize->SetContent(Icon);
 		FButtonStyle IconStyle = IconButton->GetStyle();
 		IconStyle.Normal.TintColor = FSlateColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f));
@@ -1228,7 +1279,12 @@ void UAstrosolInventoryWidget::RefreshInventory()
 	const TArray<FAstrosolCraftJob>& Queue = Inventory->GetCraftQueue();
 	for (int32 Index = 0; Index < QueueIcons.Num(); ++Index)
 	{
-		ApplyIcon(QueueIcons[Index], Queue.IsValidIndex(Index) ? Queue[Index].OutputId : EAstrosolItemId::None, AstrosolInvUi::QueueIcon);
+		const EAstrosolRecipeId Shown = Queue.IsValidIndex(Index) ? Queue[Index].RecipeId : EAstrosolRecipeId::None;
+		if (QueueShown.IsValidIndex(Index) && QueueShown[Index] != Shown)
+		{
+			QueueShown[Index] = Shown;
+			FillRecipeIcon(QueueIcons[Index], Shown, AstrosolInvUi::QueueIcon);
+		}
 	}
 
 	for (int32 RecipeIndex = 0; RecipeIndex < VisibleRecipes.Num(); ++RecipeIndex)

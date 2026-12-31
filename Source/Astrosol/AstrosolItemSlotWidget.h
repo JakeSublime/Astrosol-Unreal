@@ -36,6 +36,7 @@ public:
 	EAstrosolSlotKind GetSlotKind() const { return SlotKind; }
 	int32 GetSlotIndex() const { return SlotIndex; }
 	EAstrosolItemId GetItemId() const { return ItemId; }
+	float GetIconSize() const { return IconSize; }
 
 protected:
 	virtual void NativeConstruct() override;

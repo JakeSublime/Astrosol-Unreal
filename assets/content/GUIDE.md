@@ -255,7 +255,7 @@ Example tool:
 
 ## Recipes
 
-A recipe's icon is always the first output's icon. Do not put an `icon` field on a recipe.
+A recipe's icon shows every output together, with the first output in front. Do not put an `icon` field on a recipe.
 
 | Field | Meaning | Default |
 | --- | --- | --- |

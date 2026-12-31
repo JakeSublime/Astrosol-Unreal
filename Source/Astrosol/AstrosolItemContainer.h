@@ -36,7 +36,7 @@ struct FAstrosolInventorySettings
 	float InfoStripHeight = 110.0f;
 	float BottomReserve = 130.0f;
 	float BackdropOpacity = 0.45f;
-	float HeldIconSize = 72.0f;
+	float HeldIconScale = 0.9f;
 	float HeldOpacity = 0.95f;
 	FString TakeAllLabel = TEXT("Take all");
 	FString StoreAllLabel = TEXT("Store all");

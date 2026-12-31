@@ -148,7 +148,8 @@ private:
 	TArray<TObjectPtr<UAstrosolItemSlotWidget>> EquipSlots;
 
 	UPROPERTY()
-	TArray<TObjectPtr<UImage>> QueueIcons;
+	TArray<TObjectPtr<UCanvasPanel>> QueueIcons;
+	TArray<EAstrosolRecipeId> QueueShown;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UTextBlock>> RecipeCountTexts;
@@ -245,6 +246,8 @@ private:
 	UButton* MakeTextButton(const FName& Name, const FString& Label);
 	UButton* BindCraftButton(const FName& Name, const FString& Label, int32 RecipeSlot, int32 Action);
 	void ApplyIcon(UImage* Icon, EAstrosolItemId Id, float IconSize = 68.0f);
+	/** Fills a square with the icon of every output of a recipe. */
+	void FillRecipeIcon(UCanvasPanel* Box, EAstrosolRecipeId RecipeId, float IconSize);
 	void SetCraftCount(int32 RecipeSlot, int32 NewCount, bool bManual);
 	int32 MaxCraftsForSlot(int32 RecipeSlot) const;
 	void ShowActionMenu(EAstrosolStackSide Side, int32 BackpackIndex, const FVector2D& ScreenPosition);

@@ -430,7 +430,24 @@ void UAstrosolInventoryWidget::RefreshHeld()
 		return;
 	}
 	const FAstrosolItemStack& Held = Inventory->GetHeld();
-	Hud->SetHeldStack(Held.Id, Held.Count, Settings.HeldIconSize, Settings.HeldOpacity);
+	float Size = 0.0f;
+	if (Inventory->IsHolding())
+	{
+		const TArray<TObjectPtr<UAstrosolItemSlotWidget>>& Group = bTransfer ? TransferBackpackSlots : BackpackSlots;
+		const UAstrosolItemSlotWidget* Sample = Group.Num() > 0 ? Group[0].Get() : nullptr;
+		Size = (Sample ? Sample->GetIconSize() : 72.0f) * Settings.HeldIconScale;
+		if (Sample)
+		{
+			// The container screen shrinks to fit small windows, and the HUD does not.
+			const float SlotScale = Sample->GetCachedGeometry().GetAccumulatedLayoutTransform().GetScale();
+			const float HudScale = Hud->GetCachedGeometry().GetAccumulatedLayoutTransform().GetScale();
+			if (SlotScale > KINDA_SMALL_NUMBER && HudScale > KINDA_SMALL_NUMBER)
+			{
+				Size *= SlotScale / HudScale;
+			}
+		}
+	}
+	Hud->SetHeldStack(Held.Id, Held.Count, Size, Settings.HeldOpacity);
 	if (Inventory->IsHolding() && FSlateApplication::IsInitialized())
 	{
 		Hud->MoveHeldStack(FSlateApplication::Get().GetCursorPos());

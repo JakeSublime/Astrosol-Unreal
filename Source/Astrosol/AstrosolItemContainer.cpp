@@ -63,7 +63,7 @@ FAstrosolInventorySettings FAstrosolInventorySettings::Load()
 	S.InfoStripHeight = Num(TEXT("inventory_info_strip_px"), 110.0f, 60.0f, 300.0f);
 	S.BottomReserve = Num(TEXT("inventory_bottom_reserve_px"), 130.0f, 0.0f, 500.0f);
 	S.BackdropOpacity = Num(TEXT("inventory_backdrop_opacity"), 0.45f, 0.0f, 1.0f);
-	S.HeldIconSize = Num(TEXT("inventory_held_icon_px"), 72.0f, 16.0f, 200.0f);
+	S.HeldIconScale = Num(TEXT("inventory_held_icon_scale"), 0.9f, 0.25f, 2.0f);
 	S.HeldOpacity = Num(TEXT("inventory_held_opacity"), 0.95f, 0.1f, 1.0f);
 	S.TakeAllLabel = GetString(TEXT("inventory_take_all_label"), S.TakeAllLabel);
 	S.StoreAllLabel = GetString(TEXT("inventory_store_all_label"), S.StoreAllLabel);

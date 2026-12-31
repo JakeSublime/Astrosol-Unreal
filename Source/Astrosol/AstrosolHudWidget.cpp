@@ -576,7 +576,12 @@ void UAstrosolHudWidget::BuildHud()
 	{
 		HeldCount->SetShadowOffset(FVector2D(1.0f, 1.0f));
 		HeldCount->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 1.0f));
-		Held->AddChildToOverlay(HeldIcon);
+		// Overlay slots default to the top left corner at the brush's own size.
+		if (UOverlaySlot* IconSlot = Held->AddChildToOverlay(HeldIcon))
+		{
+			IconSlot->SetHorizontalAlignment(HAlign_Fill);
+			IconSlot->SetVerticalAlignment(VAlign_Fill);
+		}
 		if (UOverlaySlot* CountSlot = Held->AddChildToOverlay(HeldCount))
 		{
 			CountSlot->SetHorizontalAlignment(HAlign_Right);
@@ -634,6 +639,7 @@ void UAstrosolHudWidget::SetHeldStack(EAstrosolItemId Id, int32 Count, float Siz
 	if (UTexture2D* Texture = AstrosolLoadItemIcon(Id))
 	{
 		HeldIcon->SetBrushFromTexture(Texture, false);
+		HeldIcon->SetDesiredSizeOverride(FVector2D(Size, Size));
 		HeldIcon->SetVisibility(ESlateVisibility::HitTestInvisible);
 	}
 	else
