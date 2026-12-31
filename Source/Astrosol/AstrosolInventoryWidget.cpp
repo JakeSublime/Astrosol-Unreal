@@ -4,1307 +4,1079 @@
 #include "AstrosolCharacter.h"
 #include "AstrosolCraftRecipes.h"
 #include "AstrosolHudWidget.h"
-#include "AstrosolInventoryComponent.h"
-#include "AstrosolItemSlotWidget.h"
 #include "AstrosolSurvivalComponent.h"
-#include "AstrosolUiIcons.h"
-#include "Blueprint/WidgetBlueprintLibrary.h"
-#include "Blueprint/WidgetTree.h"
-#include "Framework/Application/SlateApplication.h"
 #include "Components/Border.h"
-#include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/EditableTextBox.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/ProgressBar.h"
+#include "Components/ScaleBox.h"
 #include "Components/ScrollBox.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
-#include "Components/UniformGridPanel.h"
-#include "Components/UniformGridSlot.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
-#include "Components/Widget.h"
-#include "Engine/Texture2D.h"
-#include "Input/Events.h"
+#include "Components/WidgetSwitcher.h"
+#include "Components/WrapBox.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/PlayerController.h"
+#include "Misc/Paths.h"
+
 #include "Styling/SlateTypes.h"
 
-void UAstrosolCraftAction::HandleClick()
-{
-	if (OwnerWidget)
-	{
-		OwnerWidget->HandleCraftAction(RecipeSlot, Action);
-	}
-}
 
-void UAstrosolRecipeSelect::HandleClick()
+namespace AstrosolScreenUi
 {
-	if (OwnerWidget)
-	{
-		OwnerWidget->HandleRecipeClick(RecipeSlot);
-	}
-}
+	constexpr float ScrollRoom = 12.0f;
+	constexpr int32 RecipeColumns = 7;
+	const TCHAR* CategoryOrder[] = { TEXT("Survival"), TEXT("Materials"), TEXT("Power"), TEXT("Deployables") };
 
-namespace AstrosolInvUi
-{
-	const FLinearColor Panel(0.03f, 0.035f, 0.04f, 0.94f);
-	const FLinearColor Slot(0.05f, 0.055f, 0.06f, 1.0f);
-	const FLinearColor SlotEdge(0.28f, 0.30f, 0.32f, 1.0f);
-	const FLinearColor Text(0.86f, 0.88f, 0.86f, 1.0f);
-	const FLinearColor Muted(0.58f, 0.60f, 0.58f, 1.0f);
-	const FLinearColor Gold(0.86f, 0.68f, 0.22f, 1.0f);
-	const FLinearColor EmptyInfo(0.28f, 0.29f, 0.30f, 0.96f);
-	constexpr float PanelPadX = 16.0f;
-	constexpr float PanelPadY = 12.0f;
-	constexpr float Cell = 88.0f;
-	constexpr float CellPadX = 4.0f;
-	constexpr float CellPadY = 6.0f;
-	constexpr float BackpackIcon = 72.0f;
-	constexpr float EquipIcon = 72.0f;
-	constexpr float QueueCell = 72.0f;
-	constexpr float QueueIcon = 56.0f;
-	constexpr float QueuePadX = 3.0f;
-	constexpr float RecipeIcon = 46.0f;
-	constexpr float InfoWidth = 240.0f;
-	constexpr float InfoHeight = 360.0f;
-	constexpr float InfoGap = 16.0f;
-	constexpr float BackpackGridWidth =
-		AstrosolItems::BackpackColumns * (Cell + CellPadX * 2.0f);
-	constexpr float QueueRowWidth =
-		AstrosolItems::CraftQueueSlots * (QueueCell + QueuePadX * 2.0f);
-	constexpr float CardWidth =
-		(BackpackGridWidth > QueueRowWidth ? BackpackGridWidth : QueueRowWidth) + PanelPadX * 2.0f;
-	constexpr float TitleHeight = 27.0f;
-	constexpr float ButtonHeight = 32.0f;
-	constexpr float HintHeight = 48.0f;
-	constexpr float IntegrityHeight = 19.0f;
-	constexpr float EquipLabelHeight = 16.0f;
-	constexpr int32 BackpackRows = AstrosolItems::BackpackSlots / AstrosolItems::BackpackColumns;
-	constexpr float InventoryContentHeight =
-		TitleHeight + 6.0f
-		+ ButtonHeight
-		+ 6.0f + HintHeight + 4.0f
-		+ IntegrityHeight
-		+ 4.0f + 6.0f + CellPadY + Cell + EquipLabelHeight + CellPadY
-		+ BackpackRows * (Cell + CellPadY * 2.0f);
-	constexpr float CardHeight = InventoryContentHeight + PanelPadY * 2.0f;
+	int32 CategoryRank(const FString& Name)
+	{
+		for (int32 Index = 0; Index < UE_ARRAY_COUNT(CategoryOrder); ++Index)
+		{
+			if (Name.Equals(CategoryOrder[Index], ESearchCase::IgnoreCase)) return Index;
+		}
+		return UE_ARRAY_COUNT(CategoryOrder);
+	}
+
+	FString Or(const FString& Value, const TCHAR* Fallback) { return Value.IsEmpty() ? FString(Fallback) : Value; }
+
+	bool Grows(const FAstrosolUiBlock& Block)
+	{
+		return Block.Type == TEXT("recipes") || Block.Type == TEXT("details") || Block.Type == TEXT("tabs");
+	}
+
+	UClass* FindCustomClass(const FString& Name)
+	{
+		if (Name.StartsWith(TEXT("/Game/")))
+		{
+			FString Path = Name;
+			if (!Path.Contains(TEXT("."))) Path += TEXT(".") + FPaths::GetBaseFilename(Path);
+			if (!Path.EndsWith(TEXT("_C"))) Path += TEXT("_C");
+			return LoadClass<UAstrosolUiCustomScreen>(nullptr, *Path);
+		}
+		FString Path = Name.StartsWith(TEXT("/Script/")) ? Name : TEXT("/Script/Astrosol.") + Name;
+		UClass* Found = FindObject<UClass>(nullptr, *Path);
+		if (!Found && Name.StartsWith(TEXT("U"))) Found = FindObject<UClass>(nullptr, *(TEXT("/Script/Astrosol.") + Name.RightChop(1)));
+		return Found && Found->IsChildOf(UAstrosolUiCustomScreen::StaticClass()) && !Found->HasAnyClassFlags(CLASS_Abstract) ? Found : nullptr;
+	}
 }
 
 void UAstrosolInventoryWidget::SetOwnerCharacter(AAstrosolCharacter* InCharacter)
 {
+	using namespace AstrosolUi;
 	OwnerCharacter = InCharacter;
-	RefreshInventory();
+	if (!RootCanvas && WidgetTree)
+	{
+		RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("InventoryRoot"));
+		WidgetTree->RootWidget = RootCanvas;
+	}
 }
 
 void UAstrosolInventoryWidget::NativeConstruct()
 {
+	using namespace AstrosolUi;
 	Super::NativeConstruct();
-	SetIsFocusable(true);
-	BuildInventory();
-	ShowInventory();
-	RefreshInventory();
+	SetIsFocusable(false);
 }
 
-UButton* UAstrosolInventoryWidget::MakeTextButton(const FName& Name, const FString& Label)
+void UAstrosolInventoryWidget::BuildScreen()
 {
-	UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), Name);
-	UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	if (!Button || !Text)
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory button"),
-			TEXT("UAstrosolInventoryWidget::MakeTextButton"),
-			TEXT("Failed to create an inventory button"));
-		return nullptr;
-	}
-	Text->SetText(FText::FromString(Label));
-	Text->SetColorAndOpacity(FSlateColor(AstrosolInvUi::Text));
-	FSlateFontInfo Font = Text->GetFont();
-	Font.Size = 12;
-	Text->SetFont(Font);
-	Button->SetContent(Text);
-	return Button;
-}
-
-UBorder* UAstrosolInventoryWidget::MakeInfoWindow(
-	const FName& PanelName,
-	TObjectPtr<UTextBlock>& OutName,
-	TObjectPtr<UTextBlock>& OutBlurb)
-{
-	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), PanelName);
-	UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	OutName = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	OutBlurb = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	if (!Panel || !Box || !OutName || !OutBlurb)
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory item info"),
-			TEXT("UAstrosolInventoryWidget::MakeInfoWindow"),
-			TEXT("Failed to create a persistent info window"));
-		return nullptr;
-	}
-
-	Panel->SetBrushColor(AstrosolInvUi::EmptyInfo);
-	Panel->SetPadding(FMargin(12.0f, 10.0f));
-	Panel->SetVisibility(ESlateVisibility::Visible);
-	OutName->SetColorAndOpacity(FSlateColor(AstrosolInvUi::Gold));
-	OutBlurb->SetColorAndOpacity(FSlateColor(AstrosolInvUi::Text));
-	OutBlurb->SetAutoWrapText(true);
-	FSlateFontInfo NameFont = OutName->GetFont();
-	NameFont.Size = 16;
-	OutName->SetFont(NameFont);
-	FSlateFontInfo BlurbFont = OutBlurb->GetFont();
-	BlurbFont.Size = 13;
-	OutBlurb->SetFont(BlurbFont);
-	Box->AddChildToVerticalBox(OutName);
-	if (UVerticalBoxSlot* BlurbSlot = Box->AddChildToVerticalBox(OutBlurb))
-	{
-		BlurbSlot->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 0.0f));
-	}
-	Panel->SetContent(Box);
-	return Panel;
-}
-
-void UAstrosolInventoryWidget::SetInfoWindowShown(UBorder* Panel, bool bShown)
-{
-	if (!Panel)
-	{
-		return;
-	}
-
-	const ESlateVisibility Shown = bShown ? ESlateVisibility::Visible : ESlateVisibility::Collapsed;
-	Panel->SetVisibility(Shown);
-	if (UWidget* InfoParent = Panel->GetParent())
-	{
-		InfoParent->SetVisibility(Shown);
-	}
-}
-
-USizeBox* UAstrosolInventoryWidget::AddCanvasInfoWindow(UCanvasPanel* Root, UBorder* Panel, const FName& SizeName)
-{
-	if (!Root || !Panel || !WidgetTree)
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory info window"),
-			TEXT("UAstrosolInventoryWidget::AddCanvasInfoWindow"),
-			TEXT("Canvas, panel, or widget tree was missing for an info window"));
-		return nullptr;
-	}
-
-	USizeBox* InfoSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), SizeName);
-	if (!InfoSize)
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory info window"),
-			TEXT("UAstrosolInventoryWidget::AddCanvasInfoWindow"),
-			TEXT("Failed to size an info window"));
-		return nullptr;
-	}
-
-	InfoSize->SetWidthOverride(AstrosolInvUi::InfoWidth);
-	InfoSize->SetHeightOverride(AstrosolInvUi::InfoHeight);
-	InfoSize->SetMinDesiredWidth(AstrosolInvUi::InfoWidth);
-	InfoSize->SetMinDesiredHeight(AstrosolInvUi::InfoHeight);
-	InfoSize->SetContent(Panel);
-	if (UCanvasPanelSlot* InfoSlot = Root->AddChildToCanvas(InfoSize))
-	{
-		InfoSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-		InfoSlot->SetAlignment(FVector2D(0.0f, 0.5f));
-		InfoSlot->SetPosition(FVector2D(AstrosolInvUi::CardWidth * 0.5f + AstrosolInvUi::InfoGap, 0.0f));
-		InfoSlot->SetAutoSize(false);
-		InfoSlot->SetSize(FVector2D(AstrosolInvUi::InfoWidth, AstrosolInvUi::InfoHeight));
-		InfoSlot->SetZOrder(30);
-	}
-	else
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory info window"),
-			TEXT("UAstrosolInventoryWidget::AddCanvasInfoWindow"),
-			TEXT("Failed to place an info window on the inventory canvas"));
-	}
-	return InfoSize;
-}
-
-void UAstrosolInventoryWidget::ApplyIcon(UImage* Icon, EAstrosolItemId Id, float IconSize)
-{
-	if (!Icon)
-	{
-		return;
-	}
-	if (Id == EAstrosolItemId::None)
-	{
-		Icon->SetVisibility(ESlateVisibility::Hidden);
-		return;
-	}
-	if (UTexture2D* Texture = AstrosolLoadItemIcon(Id))
-	{
-		Icon->SetBrushFromTexture(Texture, false);
-		FSlateBrush Brush = Icon->GetBrush();
-		Brush.ImageSize = FVector2D(IconSize, IconSize);
-		Icon->SetBrush(Brush);
-		Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
-	}
-	else
-	{
-		Icon->SetVisibility(ESlateVisibility::Hidden);
-	}
-}
-
-void UAstrosolInventoryWidget::FillRecipeIcon(UCanvasPanel* Box, EAstrosolRecipeId RecipeId, float IconSize)
-{
-	if (!Box || !WidgetTree)
-	{
-		return;
-	}
-	Box->ClearChildren();
-	const FAstrosolCraftRecipe* Recipe = RecipeId != EAstrosolRecipeId::None ? AstrosolCraft::FindRecipe(RecipeId) : nullptr;
-	if (!Recipe)
-	{
-		return;
-	}
-	const int32 Count = Recipe->Outputs.Num();
-	const int32 Columns = FMath::CeilToInt(FMath::Sqrt(static_cast<float>(Count)));
-	const int32 Rows = Count > 0 ? FMath::DivideAndRoundUp(Count, Columns) : 0;
-	for (int32 Index = 0; Index < Count; ++Index)
-	{
-		float Size = IconSize;
-		FVector2D At = FVector2D::ZeroVector;
-		if (Count == 2)
-		{
-			// Side by side, with the first output in front and a little lower.
-			Size = IconSize * 0.74f;
-			const float Travel = IconSize - Size;
-			At = Index == 0 ? FVector2D(0.0f, Travel) : FVector2D(Travel, 0.0f);
-		}
-		else if (Count > 2)
-		{
-			Size = IconSize / Columns;
-			const int32 Row = Index / Columns;
-			const int32 InRow = FMath::Min(Columns, Count - Row * Columns);
-			At = FVector2D((IconSize - InRow * Size) * 0.5f + (Index % Columns) * Size, (IconSize - Rows * Size) * 0.5f + Row * Size);
-		}
-		UImage* Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
-		if (!Icon)
-		{
-			AstrosolLogFailure(TEXT("AstrosolInventory recipe icon"), TEXT("UAstrosolInventoryWidget::FillRecipeIcon"), TEXT("Failed to create a recipe icon image"));
-			continue;
-		}
-		ApplyIcon(Icon, Recipe->Outputs[Index].Id, Size);
-		if (UCanvasPanelSlot* IconSlot = Box->AddChildToCanvas(Icon))
-		{
-			IconSlot->SetPosition(At);
-			IconSlot->SetSize(FVector2D(Size, Size));
-			IconSlot->SetZOrder(Count - Index);
-		}
-	}
-}
-
-void UAstrosolInventoryWidget::BuildInventory()
-{
-	if (bBuilt || !WidgetTree)
-	{
-		return;
-	}
-
-	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("InventoryRoot"));
-	if (!Root)
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory root"),
-			TEXT("UAstrosolInventoryWidget::BuildInventory"),
-			TEXT("Failed to create the inventory canvas"));
-		return;
-	}
-	WidgetTree->RootWidget = Root;
-	RootCanvas = Root;
+	using namespace AstrosolUi;
+	UAstrosolInventoryComponent* Inventory = GetInventory();
+	if (!Inventory || !WidgetTree) return;
+	const FAstrosolUiTheme& T = Theme();
 	Settings = FAstrosolInventorySettings::Load();
 
-	USizeBox* CardSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("InventoryCardSize"));
-	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("InventoryPanel"));
-	if (!CardSize || !Panel)
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory card"),
-			TEXT("UAstrosolInventoryWidget::BuildInventory"),
-			TEXT("Failed to create the inventory card"));
-		return;
-	}
-	CardSize->SetWidthOverride(AstrosolInvUi::CardWidth);
-	CardSize->SetHeightOverride(AstrosolInvUi::CardHeight);
-	Panel->SetBrushColor(AstrosolInvUi::Panel);
-	Panel->SetPadding(FMargin(16.0f, 12.0f));
-	CardSize->SetContent(Panel);
-	CardRoot = CardSize;
-	if (UCanvasPanelSlot* PanelSlot = Root->AddChildToCanvas(CardSize))
-	{
-		PanelSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-		PanelSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-		PanelSlot->SetAutoSize(true);
-	}
+	if (!RootCanvas) return;
+	RootCanvas->ClearChildren();
+	Grids.Reset(); Scrolls.Reset(); Live.Reset(); Tabs.Reset(); Tiles.Reset(); QueueTiles.Reset(); Ingredients.Reset();
+	FrameRoot = nullptr; StatusText = TierText = NoRecipes = QueueCount = QueueStatus = AmountText = HeldCountText = nullptr;
+	SearchField = nullptr; CraftableToggle = CraftButton = UseButton = nullptr;
+	TabRow = nullptr; RecipeWrap = nullptr; RecipeScroll = nullptr; QueueBar = nullptr; Details = nullptr; ActionMenu = nullptr;
+	bDetailsBuilt = false;
+	HoverIndex = ActionIndex = PinnedIndex = INDEX_NONE;
+	PinnedItem = EAstrosolItemId::None;
 
-	if (UButton* CloseButton = MakeTextButton(TEXT("CloseInventory"), TEXT("X")))
+	UAstrosolContainerComponent* Container = Inventory->GetOpenContainer();
+	bTransfer = Container != nullptr;
+	const FName Key = Container ? Container->GetUiKey() : AstrosolItems::PieceKey(Inventory->GetSuitSlot());
+	const FString Fallback = Container ? TEXT("storage") : TEXT("crafter");
+	Screen = Resolve(Key, Fallback);
+	if (Screen.bCustom)
 	{
-		CloseButton->OnClicked.AddDynamic(this, &UAstrosolInventoryWidget::HandleCloseInventory);
-		USizeBox* CloseSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("CloseInventorySize"));
-		if (CloseSize)
+		if (UClass* Class = AstrosolScreenUi::FindCustomClass(Screen.CustomWidget))
 		{
-			CloseSize->SetWidthOverride(28.0f);
-			CloseSize->SetHeightOverride(28.0f);
-			CloseSize->SetContent(CloseButton);
-			CardClose = CloseSize;
-			if (UCanvasPanelSlot* CloseSlot = Root->AddChildToCanvas(CloseSize))
-			{
-				CloseSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-				CloseSlot->SetAlignment(FVector2D(1.0f, 0.0f));
-				CloseSlot->SetPosition(FVector2D(AstrosolInvUi::CardWidth * 0.5f - 8.0f, -AstrosolInvUi::CardHeight * 0.5f + 8.0f));
-				CloseSlot->SetAutoSize(false);
-				CloseSlot->SetSize(FVector2D(28.0f, 28.0f));
-				CloseSlot->SetZOrder(50);
-			}
-			else
-			{
-				AstrosolLogFailure(
-					TEXT("AstrosolInventory close button"),
-					TEXT("UAstrosolInventoryWidget::BuildInventory"),
-					TEXT("Failed to place the inventory close button on the canvas"));
-			}
+			CustomScreen = CreateWidget<UAstrosolUiCustomScreen>(GetOwningPlayer(), Class);
 		}
-		else
+		if (CustomScreen)
 		{
-			AstrosolLogFailure(
-				TEXT("AstrosolInventory close button"),
-				TEXT("UAstrosolInventoryWidget::BuildInventory"),
-				TEXT("Failed to create the inventory close button size box"));
+			UCanvasPanelSlot* S = RootCanvas->AddChildToCanvas(CustomScreen);
+			S->SetAnchors(FAnchors(0, 0, 1, 1));
+			S->SetOffsets(FMargin(0.0f));
+			CustomScreen->ScreenOpened(OwnerCharacter, Container ? static_cast<UObject*>(Container) : Inventory);
+			return;
 		}
+		AstrosolLogFailure(TEXT("AstrosolUi custom screen"), TEXT("UAstrosolInventoryWidget::BuildScreen"),
+			FString::Printf(TEXT("%s: '%s' is not a UAstrosolUiCustomScreen"), *Key.ToString(), *Screen.CustomWidget));
+		Screen = Resolve(NAME_None, Fallback);
 	}
+	Kit = FAstrosolUiKit(WidgetTree, Screen.Accent);
 
-	UVerticalBox* Pages = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Pages"));
-	Panel->SetContent(Pages);
+	UBorder* Backdrop = Kit.Make<UBorder>();
+	Backdrop->SetBrushColor(FLinearColor(0, 0, 0, T.BackdropOpacity));
+	UCanvasPanelSlot* BackSlot = RootCanvas->AddChildToCanvas(Backdrop);
+	BackSlot->SetAnchors(FAnchors(0, 0, 1, 1));
+	BackSlot->SetOffsets(FMargin(0.0f));
 
-	InventoryPage = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("InventoryPage"));
-	CraftingPage = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("CraftingPage"));
-	Pages->AddChildToVerticalBox(InventoryPage);
-	if (UVerticalBoxSlot* CraftingPageSlot = Pages->AddChildToVerticalBox(CraftingPage))
+	UVerticalBox* Whole = Kit.Make<UVerticalBox>();
+
+	// Header.
+	UHorizontalBox* Header = Kit.Make<UHorizontalBox>();
+	Add(Header, Kit.Sized(Kit.Panel(nullptr, Box(Kit.Accent, FLinearColor::Transparent, 0, 1), FMargin(0.0f)), 3, 22), FMargin(0, 0, 12, 0));
+	const FString Title = !Screen.Title.IsEmpty() ? Screen.Title : (Container ? Container->GetTitle() : FString(TEXT("Inventory")));
+	UTextBlock* TitleText = Kit.Text(Title.ToUpper(), T.TitleSize, T.Text);
+	TitleText->SetFont(Font(T.TitleSize, EAstrosolFont::Bold, 60));
+	Add(Header, TitleText);
+	bTierSubtitle = Screen.Subtitle == TEXT("{tier}");
+	TierText = Kit.Text(Screen.Subtitle.ToUpper(), T.SmallSize, Kit.Accent);
+	TierText->SetFont(Font(T.SmallSize, EAstrosolFont::Bold, 60));
+	UBorder* Badge = Kit.Panel(TierText, Box(Alpha(Kit.Accent, 0.12f), Alpha(Kit.Accent, 0.6f), 1), FMargin(8, 2));
+	Show(Badge, !Screen.Subtitle.IsEmpty());
+	Add(Header, Badge, FMargin(14, 0, 0, 0));
+	StatusText = Kit.Text(TEXT(""), T.BodySize, T.Warning, EAstrosolFont::Medium);
+	StatusText->SetJustification(ETextJustify::Right);
+	Add(Header, StatusText, FMargin(16, 0), true);
+	Add(Header, Kit.Button(TEXT(""), EAstrosolButtonLook::Quiet, [this]() { if (OwnerCharacter) OwnerCharacter->CloseInventory(); }, TEXT("Close")));
+	Add(Whole, Header, FMargin(0, 0, 0, 12));
+	Add(Whole, Kit.Divider(), FMargin(0, 0, 0, 18));
+
+	// Columns.
+	UHorizontalBox* Columns = Kit.Make<UHorizontalBox>();
+	const TArray<FAstrosolUiBlock>* Regions[] = { &Screen.Left, &Screen.Middle, &Screen.Right };
+	bool bFirst = true;
+	for (int32 Index = 0; Index < 3; ++Index)
 	{
-		CraftingPageSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		if (Regions[Index]->Num() == 0) continue;
+		if (!bFirst) Add(Columns, Kit.Divider(true), FMargin(T.ColumnGap, 0), false, VAlign_Fill);
+		bFirst = false;
+		Add(Columns, BuildColumn(*Regions[Index], Index == 2 ? T.DetailsWidth : 320.0f), FMargin(0.0f), false, VAlign_Fill);
 	}
+	Add(Whole, Kit.Sized(Columns, 0, T.BodyHeight));
 
-	if (UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("InventoryTitle")))
+	// Footer.
+	Add(Whole, Kit.Divider(), FMargin(0, 18, 0, 10));
+	UTextBlock* Hint = Kit.Note(HintText());
+	Hint->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+	// A tiny desired width keeps the hint from widening the frame.
+	UHorizontalBox* Footer = Kit.Make<UHorizontalBox>();
+	Add(Footer, Kit.Sized(Hint, 1), FMargin(0.0f), true);
+	Add(Whole, Footer);
+
+	FrameRoot = Kit.Frame(Whole, FMargin(T.Padding, T.Padding * 0.8f, T.Padding, T.Padding * 0.6f));
+	UScaleBox* Fit = Kit.Make<UScaleBox>();
+	Fit->SetStretch(EStretch::ScaleToFit);
+	Fit->SetStretchDirection(EStretchDirection::DownOnly);
+	Fit->SetContent(FrameRoot);
+	Fit->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	UCanvasPanelSlot* FitSlot = RootCanvas->AddChildToCanvas(Fit);
+	FitSlot->SetAnchors(FAnchors(0, 0, 1, 1));
+	FitSlot->SetOffsets(FMargin(24, 24, 24, T.BottomReserve));
+
+	ActionMenu = Kit.Panel(Kit.Button(TEXT("Use"), EAstrosolButtonLook::Normal, [this]()
 	{
-		Title->SetText(FText::FromString(TEXT("INVENTORY")));
-		Title->SetColorAndOpacity(FSlateColor(AstrosolInvUi::Text));
-		Title->SetJustification(ETextJustify::Center);
-		FSlateFontInfo Font = Title->GetFont();
-		Font.Size = 20;
-		Title->SetFont(Font);
-		if (UVerticalBoxSlot* TitleSlot = InventoryPage->AddChildToVerticalBox(Title))
+		if (UAstrosolInventoryComponent* Inv = GetInventory()) Inv->UseStack(ActionSide, ActionIndex);
+		HideActionMenu();
+		AfterStackChange(EAstrosolStackResult::Done, EAstrosolStackSide::Backpack);
+	}), PanelBrush(1.0f), FMargin(4.0f));
+	ActionMenu->SetVisibility(ESlateVisibility::Collapsed);
+	UCanvasPanelSlot* MenuSlot = RootCanvas->AddChildToCanvas(ActionMenu);
+	MenuSlot->SetAutoSize(true);
+	MenuSlot->SetZOrder(10);
+}
+
+float UAstrosolInventoryWidget::BlockWidth(const FAstrosolUiBlock& Block) const
+{
+	using namespace AstrosolUi;
+	using namespace AstrosolScreenUi;
+	const FAstrosolUiTheme& T = Theme();
+	if (Block.Width > 0) return Block.Width;
+	if (Block.Type == TEXT("grid"))
+	{
+		const int32 Columns = Block.Columns > 0 ? Block.Columns : AstrosolItems::BackpackColumns;
+		const UAstrosolContainerComponent* Container = GetInventory()->GetOpenContainer();
+		const int32 Count = Block.Bind == TEXT("container") ? (Container ? Container->GetSlots().Num() : 0) : AstrosolItems::BackpackSlots;
+		const bool bScrolls = FMath::DivideAndRoundUp(Count, Columns) > (Block.MaxRows > 0 ? Block.MaxRows : 5);
+		return T.GridWidth(Columns) + (bScrolls ? ScrollRoom : 0.0f);
+	}
+	if (Block.Type == TEXT("equipment")) return T.GridWidth(2 + AstrosolItems::UpgradeSlots);
+	if (Block.Type == TEXT("recipes")) return T.GridWidth(Block.Columns > 0 ? Block.Columns : RecipeColumns) + ScrollRoom;
+	if (Block.Type == TEXT("details")) return T.DetailsWidth;
+	float Widest = 0;
+	for (const FAstrosolUiBlock& Child : Block.Children) Widest = FMath::Max(Widest, BlockWidth(Child));
+	return Widest;
+}
+
+UWidget* UAstrosolInventoryWidget::BuildColumn(const TArray<FAstrosolUiBlock>& Blocks, float DefaultWidth)
+{
+	using namespace AstrosolUi;
+	float Width = 0;
+	for (const FAstrosolUiBlock& Block : Blocks) Width = FMath::Max(Width, BlockWidth(Block));
+	if (Width <= 0) Width = DefaultWidth;
+	UVerticalBox* Column = Kit.Make<UVerticalBox>();
+	for (int32 Index = 0; Index < Blocks.Num(); ++Index)
+	{
+		if (UWidget* Made = BuildBlock(Blocks[Index], Width))
 		{
-			TitleSlot->SetHorizontalAlignment(HAlign_Fill);
-			TitleSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 6.0f));
-		}
-	}
-
-	if (UButton* CraftingButton = MakeTextButton(TEXT("OpenCrafting"), TEXT("Crafting  →")))
-	{
-		CraftingButton->OnClicked.AddDynamic(this, &UAstrosolInventoryWidget::ShowCrafting);
-		InventoryPage->AddChildToVerticalBox(CraftingButton);
-	}
-
-	if (UTextBlock* Hint = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("InventoryHint")))
-	{
-		Hint->SetText(FText::FromString(HintText(false)));
-		Hint->SetColorAndOpacity(FSlateColor(AstrosolInvUi::Muted));
-		Hint->SetJustification(ETextJustify::Center);
-		Hint->SetAutoWrapText(true);
-		FSlateFontInfo Font = Hint->GetFont();
-		Font.Size = 11;
-		Hint->SetFont(Font);
-		if (UVerticalBoxSlot* HintSlot = InventoryPage->AddChildToVerticalBox(Hint))
-		{
-			HintSlot->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 4.0f));
-		}
-	}
-
-	IntegrityText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("IntegrityText"));
-	if (IntegrityText)
-	{
-		IntegrityText->SetText(FText::FromString(TEXT("Suit integrity 50%")));
-		IntegrityText->SetColorAndOpacity(FSlateColor(AstrosolInvUi::Gold));
-		IntegrityText->SetJustification(ETextJustify::Center);
-		FSlateFontInfo Font = IntegrityText->GetFont();
-		Font.Size = 14;
-		IntegrityText->SetFont(Font);
-		InventoryPage->AddChildToVerticalBox(IntegrityText);
-	}
-
-	UHorizontalBox* EquipRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("EquipRow"));
-	if (UVerticalBoxSlot* EquipRowSlot = InventoryPage->AddChildToVerticalBox(EquipRow))
-	{
-		EquipRowSlot->SetHorizontalAlignment(HAlign_Center);
-		EquipRowSlot->SetPadding(FMargin(0.0f, 4.0f, 0.0f, 6.0f));
-	}
-	const TCHAR* EquipLabels[] = { TEXT("Suit"), TEXT("Converter"), TEXT("Upgrade"), TEXT("Upgrade"), TEXT("Upgrade") };
-	for (int32 Index = 0; Index < 5; ++Index)
-	{
-		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		UAstrosolItemSlotWidget* SlotWidget = CreateWidget<UAstrosolItemSlotWidget>(this, UAstrosolItemSlotWidget::StaticClass());
-		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		if (!Column || !SlotWidget || !Label)
-		{
-			continue;
-		}
-		SlotWidget->SetupSlot(this, EAstrosolSlotKind::Equipment, Index, AstrosolInvUi::Cell, AstrosolInvUi::EquipIcon);
-		Label->SetText(FText::FromString(EquipLabels[Index]));
-		Label->SetColorAndOpacity(FSlateColor(AstrosolInvUi::Muted));
-		Label->SetJustification(ETextJustify::Center);
-		FSlateFontInfo Font = Label->GetFont();
-		Font.Size = 12;
-		Label->SetFont(Font);
-		Column->AddChildToVerticalBox(SlotWidget);
-		if (UVerticalBoxSlot* LabelSlot = Column->AddChildToVerticalBox(Label))
-		{
-			LabelSlot->SetHorizontalAlignment(HAlign_Center);
-		}
-		if (UHorizontalBoxSlot* EquipSlot = EquipRow->AddChildToHorizontalBox(Column))
-		{
-			EquipSlot->SetPadding(FMargin(4.0f, 6.0f));
-		}
-		EquipSlots.Add(SlotWidget);
-	}
-
-	UUniformGridPanel* Grid = WidgetTree->ConstructWidget<UUniformGridPanel>(UUniformGridPanel::StaticClass(), TEXT("BackpackGrid"));
-	if (Grid)
-	{
-		Grid->SetSlotPadding(FMargin(4.0f, 6.0f));
-	}
-	if (UVerticalBoxSlot* GridBoxSlot = InventoryPage->AddChildToVerticalBox(Grid))
-	{
-		GridBoxSlot->SetHorizontalAlignment(HAlign_Center);
-	}
-	for (int32 Index = 0; Index < AstrosolItems::BackpackSlots; ++Index)
-	{
-		UAstrosolItemSlotWidget* SlotWidget = CreateWidget<UAstrosolItemSlotWidget>(this, UAstrosolItemSlotWidget::StaticClass());
-		if (!SlotWidget)
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolInventory backpack slot"),
-				TEXT("UAstrosolInventoryWidget::BuildInventory"),
-				TEXT("Failed to create a backpack slot"));
-			continue;
-		}
-		SlotWidget->SetupSlot(this, EAstrosolSlotKind::Backpack, Index, AstrosolInvUi::Cell, AstrosolInvUi::BackpackIcon);
-		if (UUniformGridSlot* GridSlot = Grid->AddChildToUniformGrid(SlotWidget, Index / AstrosolItems::BackpackColumns, Index % AstrosolItems::BackpackColumns))
-		{
-			GridSlot->SetHorizontalAlignment(HAlign_Center);
-			GridSlot->SetVerticalAlignment(VAlign_Center);
-		}
-		BackpackSlots.Add(SlotWidget);
-	}
-
-	ItemInfoPanel = MakeInfoWindow(TEXT("ItemInfoPanel"), ItemInfoName, ItemInfoBlurb);
-	if (ItemInfoPanel)
-	{
-		if (!AddCanvasInfoWindow(Root, ItemInfoPanel, TEXT("ItemInfoSize")))
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolInventory item info"),
-				TEXT("UAstrosolInventoryWidget::BuildInventory"),
-				TEXT("Failed to place the inventory item info panel"));
+			Add(Column, Made, FMargin(0, Index > 0 ? 16.0f : 0.0f, 0, 0), AstrosolScreenUi::Grows(Blocks[Index]));
 		}
 	}
+	USizeBox* Size = Kit.Sized(Column, Width);
+	Size->SetClipping(EWidgetClipping::ClipToBounds);
+	return Size;
+}
 
-	CraftInfoPanel = MakeInfoWindow(TEXT("CraftInfoPanel"), CraftInfoName, CraftInfoBlurb);
-	if (CraftInfoPanel)
+UWidget* UAstrosolInventoryWidget::BuildBlock(const FAstrosolUiBlock& Block, float Width)
+{
+	using namespace AstrosolUi;
+	if (Block.Type == TEXT("grid")) return BuildGrid(Block);
+	if (Block.Type == TEXT("equipment")) return BuildEquipment(Block);
+	if (Block.Type == TEXT("transfer")) return BuildTransfer();
+	if (Block.Type == TEXT("recipes")) return BuildRecipes(Block, Width);
+	if (Block.Type == TEXT("queue")) return BuildQueue(Block, Width);
+	if (Block.Type == TEXT("tabs")) return BuildTabs(Block, Width);
+	if (Block.Type == TEXT("heading")) return Kit.Heading(Block.Label);
+	if (Block.Type == TEXT("text"))
 	{
-		if (!AddCanvasInfoWindow(Root, CraftInfoPanel, TEXT("CraftInfoSize")))
-		{
-			AstrosolLogFailure(
-				TEXT("AstrosolInventory craft info"),
-				TEXT("UAstrosolInventoryWidget::BuildInventory"),
-				TEXT("Failed to place the crafting info panel"));
-		}
+		UTextBlock* Label = Kit.Text(Block.Label, Theme().BodySize, Theme().Muted);
+		Label->SetAutoWrapText(true);
+		return Label;
 	}
-
-	BuildTransfer();
-
-	ActionMenu = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ActionMenu"));
-	if (ActionMenu)
+	if (Block.Type == TEXT("details"))
 	{
-		ActionMenu->SetBrushColor(FLinearColor(0.05f, 0.058f, 0.068f, 0.96f));
-		ActionMenu->SetPadding(FMargin(4.0f));
-		ActionMenu->SetVisibility(ESlateVisibility::Collapsed);
-		if (UButton* UseButton = MakeTextButton(TEXT("ActionUse"), TEXT("Use")))
-		{
-			UseButton->OnClicked.AddDynamic(this, &UAstrosolInventoryWidget::HandleUseAction);
-			ActionMenu->SetContent(UseButton);
-		}
-		if (UCanvasPanelSlot* MenuSlot = Root->AddChildToCanvas(ActionMenu))
-		{
-			MenuSlot->SetAutoSize(true);
-			MenuSlot->SetZOrder(40);
-		}
+		UVerticalBox* Column = Kit.Make<UVerticalBox>();
+		Add(Column, Kit.Heading(AstrosolScreenUi::Or(Block.Label, TEXT("Details"))), FMargin(0, 0, 0, 12));
+		Details = Kit.Make<UVerticalBox>();
+		Add(Column, Details, FMargin(0.0f), true);
+		return Column;
 	}
+	return BuildLive(Block);
+}
 
-	if (UTextBlock* CraftTitle = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("CraftingTitle")))
-	{
-		CraftTitle->SetText(FText::FromString(TEXT("CRAFTING")));
-		CraftTitle->SetColorAndOpacity(FSlateColor(AstrosolInvUi::Text));
-		CraftTitle->SetJustification(ETextJustify::Center);
-		FSlateFontInfo Font = CraftTitle->GetFont();
-		Font.Size = 20;
-		CraftTitle->SetFont(Font);
-		CraftingPage->AddChildToVerticalBox(CraftTitle);
-	}
+UAstrosolItemSlotWidget* UAstrosolInventoryWidget::MakeCell(EAstrosolSlotKind Kind, int32 Index, const FString& Ghost)
+{
+	using namespace AstrosolUi;
+	UAstrosolItemSlotWidget* Cell = CreateWidget<UAstrosolItemSlotWidget>(this, UAstrosolItemSlotWidget::StaticClass());
+	Cell->SetupSlot(this, Kind, Index, Kit.Accent, Ghost);
+	return Cell;
+}
 
-	if (UButton* BackButton = MakeTextButton(TEXT("BackToInventory"), TEXT("←  Inventory")))
+UWidget* UAstrosolInventoryWidget::BuildGrid(const FAstrosolUiBlock& Block)
+{
+	using namespace AstrosolUi;
+	const FAstrosolUiTheme& T = Theme();
+	const bool bContainer = Block.Bind == TEXT("container");
+	const UAstrosolContainerComponent* Container = GetInventory()->GetOpenContainer();
+	if (bContainer && !Container)
 	{
-		BackButton->OnClicked.AddDynamic(this, &UAstrosolInventoryWidget::ShowInventory);
-		CraftingPage->AddChildToVerticalBox(BackButton);
+		AstrosolLogFailure(TEXT("AstrosolUi grid"), TEXT("UAstrosolInventoryWidget::BuildGrid"), TEXT("A container grid needs an open container"));
+		return nullptr;
 	}
+	const int32 Count = bContainer ? Container->GetSlots().Num() : AstrosolItems::BackpackSlots;
+	const int32 Columns = Block.Columns > 0 ? Block.Columns : AstrosolItems::BackpackColumns;
+	const int32 MaxRows = Block.MaxRows > 0 ? Block.MaxRows : 5;
+	const int32 Rows = FMath::DivideAndRoundUp(Count, Columns);
 
-	CraftStatusText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("CraftStatus"));
-	if (CraftStatusText)
+	FGrid Grid;
+	Grid.Kind = bContainer ? EAstrosolSlotKind::Container : EAstrosolSlotKind::Backpack;
+	UVerticalBox* Column = Kit.Make<UVerticalBox>();
+	Add(Column, Kit.HeaderRow(AstrosolScreenUi::Or(Block.Label, bContainer ? TEXT("Storage") : TEXT("Backpack")), Grid.Count), FMargin(0, 0, 0, 10));
+	UWrapBox* Wrap = Kit.Make<UWrapBox>();
+	Wrap->SetInnerSlotPadding(FVector2D(T.SlotGap, T.SlotGap));
+	Wrap->SetExplicitWrapSize(true);
+	Wrap->SetWrapSize(T.GridWidth(Columns) + 1);
+	for (int32 Index = 0; Index < Count; ++Index)
 	{
-		CraftStatusText->SetText(FText::FromString(TEXT("Idle")));
-		CraftStatusText->SetColorAndOpacity(FSlateColor(AstrosolInvUi::Muted));
-		CraftStatusText->SetJustification(ETextJustify::Center);
-		FSlateFontInfo Font = CraftStatusText->GetFont();
-		Font.Size = 12;
-		CraftStatusText->SetFont(Font);
-		if (UVerticalBoxSlot* StatusSlot = CraftingPage->AddChildToVerticalBox(CraftStatusText))
-		{
-			StatusSlot->SetPadding(FMargin(0.0f, 6.0f));
-		}
+		UAstrosolItemSlotWidget* Cell = MakeCell(Grid.Kind, Index);
+		Grid.Cells.Add(Cell);
+		Wrap->AddChildToWrapBox(Cell);
 	}
-
-	UHorizontalBox* QueueRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("QueueRow"));
-	if (UVerticalBoxSlot* QueueRowSlot = CraftingPage->AddChildToVerticalBox(QueueRow))
+	if (Rows > MaxRows)
 	{
-		QueueRowSlot->SetHorizontalAlignment(HAlign_Center);
-	}
-	for (int32 Index = 0; Index < AstrosolItems::CraftQueueSlots; ++Index)
-	{
-		USizeBox* Size = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		UBorder* Edge = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		UBorder* Frame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		USizeBox* IconSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		UCanvasPanel* Icon = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
-		if (!Size || !Edge || !Frame || !IconSize || !Icon)
-		{
-			continue;
-		}
-		Size->SetWidthOverride(AstrosolInvUi::QueueCell);
-		Size->SetHeightOverride(AstrosolInvUi::QueueCell);
-		Size->SetMinDesiredWidth(AstrosolInvUi::QueueCell);
-		Size->SetMinDesiredHeight(AstrosolInvUi::QueueCell);
-		Size->SetMaxDesiredWidth(AstrosolInvUi::QueueCell);
-		Size->SetMaxDesiredHeight(AstrosolInvUi::QueueCell);
-		Edge->SetBrushColor(AstrosolInvUi::SlotEdge);
-		Edge->SetPadding(FMargin(1.0f));
-		Edge->SetClipping(EWidgetClipping::ClipToBounds);
-		Frame->SetBrushColor(AstrosolInvUi::Slot);
-		Frame->SetPadding(FMargin(4.0f));
-		Frame->SetClipping(EWidgetClipping::ClipToBounds);
-		IconSize->SetWidthOverride(AstrosolInvUi::QueueIcon);
-		IconSize->SetHeightOverride(AstrosolInvUi::QueueIcon);
-		IconSize->SetContent(Icon);
-		Frame->SetContent(IconSize);
-		Edge->SetContent(Frame);
-		Size->SetContent(Edge);
-		if (UHorizontalBoxSlot* QueueSlot = QueueRow->AddChildToHorizontalBox(Size))
-		{
-			QueueSlot->SetPadding(FMargin(3.0f, 4.0f));
-		}
-		QueueIcons.Add(Icon);
-		QueueShown.Add(EAstrosolRecipeId::None);
-	}
-
-	UVerticalBox* RecipeColumn = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("RecipeColumn"));
-	if (RecipeColumn)
-	{
-		if (UVerticalBoxSlot* RecipeColumnSlot = CraftingPage->AddChildToVerticalBox(RecipeColumn))
-		{
-			RecipeColumnSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-			RecipeColumnSlot->SetPadding(FMargin(0.0f, 8.0f, 0.0f, 0.0f));
-		}
-		RecipeHost = RecipeColumn;
-		BuildRecipeGrid(RecipeColumn);
+		UScrollBox* Scroll = Kit.Scroll(Wrap);
+		Scrolls.Add(Scroll);
+		Grid.Clip = Scroll;
+		Add(Column, Kit.Sized(Scroll, T.GridWidth(Columns) + AstrosolScreenUi::ScrollRoom, T.GridWidth(MaxRows)), FMargin(0.0f), false, HAlign_Left);
 	}
 	else
 	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory craft body"),
-			TEXT("UAstrosolInventoryWidget::BuildInventory"),
-			TEXT("Failed to create the crafting recipe column"));
-		RecipeHost = CraftingPage;
-		BuildRecipeGrid(CraftingPage);
+		Add(Column, Wrap, FMargin(0.0f), false, HAlign_Left);
 	}
-
-	ClearInfoSelection();
-	bBuilt = true;
+	Grids.Add(MoveTemp(Grid));
+	return Column;
 }
 
-UButton* UAstrosolInventoryWidget::BindCraftButton(const FName& Name, const FString& Label, int32 RecipeSlot, int32 Action)
+UWidget* UAstrosolInventoryWidget::BuildEquipment(const FAstrosolUiBlock& Block)
 {
-	UButton* Button = MakeTextButton(Name, Label);
-	if (!Button)
-	{
-		return nullptr;
-	}
+	using namespace AstrosolUi;
+	const FAstrosolUiTheme& T = Theme();
+	FGrid Grid;
+	Grid.Kind = EAstrosolSlotKind::Equipment;
+	UVerticalBox* Column = Kit.Make<UVerticalBox>();
+	UTextBlock* Integrity = nullptr;
+	Add(Column, Kit.HeaderRow(AstrosolScreenUi::Or(Block.Label, TEXT("Equipment")), Integrity), FMargin(0, 0, 0, 10));
 
-	UAstrosolCraftAction* Click = NewObject<UAstrosolCraftAction>(this);
-	if (!Click)
+	UHorizontalBox* Row = Kit.Make<UHorizontalBox>();
+	for (int32 Index = 0; Index < 2 + AstrosolItems::UpgradeSlots; ++Index)
 	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory craft click"),
-			TEXT("UAstrosolInventoryWidget::BindCraftButton"),
-			TEXT("Failed to create a craft button handler"));
-		return Button;
+		const TCHAR* Name = Index == 0 ? TEXT("Suit") : (Index == 1 ? TEXT("Converter") : TEXT("Upgrade"));
+		UAstrosolItemSlotWidget* Cell = MakeCell(EAstrosolSlotKind::Equipment, Index, Name);
+		Grid.Cells.Add(Cell);
+		UVerticalBox* One = Kit.Make<UVerticalBox>();
+		Add(One, Cell, FMargin(0.0f), false, HAlign_Center);
+		Add(One, Kit.Note(Name), FMargin(0, 3, 0, 0), false, HAlign_Center);
+		Add(Row, One, FMargin(Index > 0 ? T.SlotGap : 0.0f, 0, 0, 0));
 	}
-	Click->OwnerWidget = this;
-	Click->RecipeSlot = RecipeSlot;
-	Click->Action = Action;
-	CraftActions.Add(Click);
-	Button->OnClicked.AddDynamic(Click, &UAstrosolCraftAction::HandleClick);
-	return Button;
+	Add(Column, Row, FMargin(0.0f), false, HAlign_Left);
+
+	UProgressBar* Bar = Kit.Bar(Kit.Accent);
+	Add(Column, Kit.Sized(Bar, 0, 3), FMargin(0, 10, 0, 0));
+	Live.Add([this, Bar, Integrity]()
+	{
+		const UAstrosolSurvivalComponent* Stats = OwnerCharacter ? OwnerCharacter->GetSurvival() : nullptr;
+		if (!Stats) return;
+		const float Value = Stats->GetSuitIntegrity();
+		Bar->SetPercent(Value / 100.0f);
+		Bar->SetFillColorAndOpacity(Value <= 20 ? Theme().Danger : (Value <= 40 ? Theme().Warning : Kit.Accent));
+		SetText(Integrity, FString::Printf(TEXT("Integrity %.0f%%"), Value));
+	});
+	Grids.Add(MoveTemp(Grid));
+	return Column;
 }
 
-void UAstrosolInventoryWidget::BuildRecipeGrid(UVerticalBox* Page)
+UWidget* UAstrosolInventoryWidget::BuildTransfer()
 {
-	if (!Page || !WidgetTree)
+	using namespace AstrosolUi;
+	UHorizontalBox* Row = Kit.Make<UHorizontalBox>();
+	Add(Row, Kit.Button(TEXT("Take all"), EAstrosolButtonLook::Primary, [this]() { MoveAll(EAstrosolStackSide::Container); }, TEXT("ArrowLeft")), FMargin(0, 0, 8, 0), true);
+	Add(Row, Kit.Button(TEXT("Store all"), EAstrosolButtonLook::Normal, [this]() { MoveAll(EAstrosolStackSide::Backpack); }, TEXT("ArrowRight")), FMargin(0.0f), true, VAlign_Fill);
+	return Row;
+}
+
+UWidget* UAstrosolInventoryWidget::BuildLive(const FAstrosolUiBlock& Block)
+{
+	using namespace AstrosolUi;
+	const FAstrosolUiTheme& T = Theme();
+	const FString Bind = Block.Bind;
+	const FString Action = Block.Action;
+	const FString Unit = Block.Unit;
+	const float Max = Block.Max;
+	auto Press = [this, Action]()
 	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory recipe grid"),
-			TEXT("UAstrosolInventoryWidget::BuildRecipeGrid"),
-			TEXT("Crafting page was missing when the recipe grid was built"));
-		return;
+		if (Action == TEXT("take_all")) { MoveAll(EAstrosolStackSide::Container); return; }
+		if (Action == TEXT("store_all")) { MoveAll(EAstrosolStackSide::Backpack); return; }
+		AstrosolUiData::Run(Action, OwnerCharacter);
+		if (IsListening()) RefreshInventory();
+	};
+	if (Block.Type == TEXT("button"))
+	{
+		return Kit.Button(Block.Label, EAstrosolButtonLook::Normal, Press);
 	}
 
-	AAstrosolCharacter* Character = OwnerCharacter.Get();
-	UAstrosolInventoryComponent* Inventory = Character ? Character->GetInventory() : nullptr;
-	const EAstrosolCraftTier CrafterTier = Inventory ? Inventory->GetCrafterTier() : EAstrosolCraftTier::Survival;
-	BuiltCrafterTier = CrafterTier;
-	AstrosolCraft::RecipesForCrafter(CrafterTier, VisibleRecipes);
-	CraftCounts.Init(0, VisibleRecipes.Num());
-	LastCraftMax.Init(-1, VisibleRecipes.Num());
-	CraftCountTouched.Init(0, VisibleRecipes.Num());
-	RecipeCountTexts.Reset();
-	CraftActions.Reset();
-	RecipeSelects.Reset();
-	RecipeIconBorders.Reset();
+	UHorizontalBox* Row = Kit.Make<UHorizontalBox>();
+	Add(Row, Kit.Text(Block.Label, T.BodySize, T.Muted), FMargin(0, 0, 12, 0), true);
+	UTextBlock* Value = Kit.Number(TEXT(""));
 
-	UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("RecipeScroll"));
-	UUniformGridPanel* Grid = WidgetTree->ConstructWidget<UUniformGridPanel>(UUniformGridPanel::StaticClass(), TEXT("RecipeGrid"));
-	if (!Scroll || !Grid)
+	if (Block.Type == TEXT("switch"))
 	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory recipe grid"),
-			TEXT("UAstrosolInventoryWidget::BuildRecipeGrid"),
-			TEXT("Failed to create the crafting recipe grid"));
-		return;
+		UBorder* Knob = Kit.Panel(nullptr, Box(FLinearColor::White, FLinearColor::Transparent, 0, 2), FMargin(0.0f));
+		UOverlay* Track = Kit.Make<UOverlay>();
+		UOverlaySlot* KnobSlot = Layer(Track, Kit.Sized(Knob, 14, 14), HAlign_Left, VAlign_Center, FMargin(3.0f));
+		UBorder* Back = Kit.Panel(Track, Box(T.Slot, T.Line, 1), FMargin(0.0f));
+		Add(Row, Value, FMargin(0, 0, 10, 0));
+		Add(Row, Kit.Tile(Kit.Sized(Back, 40, 20), Press));
+		Live.Add([this, Bind, Value, Knob, KnobSlot, Back]()
+		{
+			float V = 0;
+			AstrosolUiData::Read(Bind, OwnerCharacter, V);
+			const bool bOn = V > 0.5f;
+			const FString Want = bOn ? TEXT("ON") : TEXT("OFF");
+			if (Value->GetText().ToString() == Want) return;
+			SetText(Value, Want);
+			KnobSlot->SetHorizontalAlignment(bOn ? HAlign_Right : HAlign_Left);
+			Knob->SetBrush(Box(bOn ? Kit.Accent : Theme().Muted, FLinearColor::Transparent, 0, 2));
+			Back->SetBrush(Box(bOn ? Mix(Theme().Slot, Kit.Accent, 0.2f) : Theme().Slot, bOn ? Kit.Accent : Theme().Line, 1));
+		});
+		return Row;
 	}
 
-	for (int32 RecipeIndex = 0; RecipeIndex < VisibleRecipes.Num(); ++RecipeIndex)
+	Add(Row, Value);
+	UProgressBar* Bar = nullptr;
+	UWidget* Out = Row;
+	if (Block.Type == TEXT("progress") || Block.Type == TEXT("gauge"))
 	{
-		const FAstrosolCraftRecipe* Recipe = AstrosolCraft::FindRecipe(VisibleRecipes[RecipeIndex]);
-		if (!Recipe)
+		const bool bGauge = Block.Type == TEXT("gauge");
+		Bar = Kit.Bar(Kit.Accent);
+		UVerticalBox* Column = Kit.Make<UVerticalBox>();
+		Add(Column, Row, FMargin(0, 0, 0, 6));
+		Add(Column, Kit.Sized(Bar, 0, bGauge ? 10.0f : 4.0f));
+		Out = bGauge ? static_cast<UWidget*>(Kit.Panel(Column, Box(Alpha(T.Raised, 0.6f), Alpha(T.Line, 0.6f), 1), FMargin(12, 10))) : Column;
+	}
+	const bool bGauge = Block.Type == TEXT("gauge");
+	Live.Add([this, Bind, Unit, Max, Value, Bar, bGauge]()
+	{
+		float V = 0;
+		AstrosolUiData::Read(Bind, OwnerCharacter, V);
+		SetText(Value, (FMath::Abs(V) < 10 && !FMath::IsNearlyEqual(V, FMath::RoundToFloat(V)) ? FString::Printf(TEXT("%.1f"), V) : FString::Printf(TEXT("%.0f"), V)) + Unit);
+		if (Bar)
 		{
-			AstrosolLogFailure(
-				TEXT("AstrosolInventory recipe row"),
-				TEXT("UAstrosolInventoryWidget::BuildRecipeGrid"),
-				TEXT("A visible recipe id was missing from the recipe list"));
-			continue;
+			const float Share = FMath::Clamp(V / Max, 0.0f, 1.0f);
+			Bar->SetPercent(Share);
+			// A gauge warns when its supply runs low.
+			if (bGauge) Bar->SetFillColorAndOpacity(Share <= 0.15f ? Theme().Danger : (Share <= 0.3f ? Theme().Warning : Kit.Accent));
 		}
+	});
+	return Out;
+}
 
-		UVerticalBox* Card = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		UHorizontalBox* Header = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		USizeBox* IconSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		UBorder* IconBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-		UButton* IconButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-		USizeBox* IconImageSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		UCanvasPanel* Icon = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass());
-		UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		UHorizontalBox* Controls = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-		UTextBlock* CountText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-		if (!Card || !Header || !IconSize || !IconBorder || !IconButton || !IconImageSize || !Icon || !Title || !Controls || !CountText)
+UWidget* UAstrosolInventoryWidget::BuildTabs(const FAstrosolUiBlock& Block, float Width)
+{
+	using namespace AstrosolUi;
+	UVerticalBox* Column = Kit.Make<UVerticalBox>();
+	UWrapBox* Row = Kit.Make<UWrapBox>();
+	Row->SetInnerSlotPadding(FVector2D(4, 4));
+	UWidgetSwitcher* Pages = Kit.Make<UWidgetSwitcher>();
+	TSharedRef<TArray<UAstrosolUiButton*>> Buttons = MakeShared<TArray<UAstrosolUiButton*>>();
+	for (int32 Index = 0; Index < Block.Children.Num(); ++Index)
+	{
+		UAstrosolUiButton* Tab = Kit.Button(Block.Children[Index].Label, Index == 0 ? EAstrosolButtonLook::Selected : EAstrosolButtonLook::Quiet, [this, Pages, Buttons, Index]()
 		{
-			AstrosolLogFailure(
-				TEXT("AstrosolInventory recipe card"),
-				TEXT("UAstrosolInventoryWidget::BuildRecipeGrid"),
-				TEXT("Failed to create a crafting recipe card"));
-			continue;
-		}
+			Pages->SetActiveWidgetIndex(Index);
+			for (int32 Other = 0; Other < Buttons->Num(); ++Other)
+			{
+				(*Buttons)[Other]->SetLook(Other == Index ? EAstrosolButtonLook::Selected : EAstrosolButtonLook::Quiet, Kit.Accent);
+			}
+		});
+		Buttons->Add(Tab);
+		Row->AddChildToWrapBox(Tab);
+		Pages->AddChild(BuildColumn(Block.Children[Index].Children, Width));
+	}
+	Add(Column, Row, FMargin(0, 0, 0, 12));
+	Add(Column, Pages, FMargin(0.0f), true);
+	return Column;
+}
 
-		IconSize->SetWidthOverride(AstrosolInvUi::RecipeIcon + 8.0f);
-		IconSize->SetHeightOverride(AstrosolInvUi::RecipeIcon + 8.0f);
-		IconSize->SetMinDesiredWidth(AstrosolInvUi::RecipeIcon + 8.0f);
-		IconSize->SetMinDesiredHeight(AstrosolInvUi::RecipeIcon + 8.0f);
-		IconSize->SetMaxDesiredWidth(AstrosolInvUi::RecipeIcon + 8.0f);
-		IconSize->SetMaxDesiredHeight(AstrosolInvUi::RecipeIcon + 8.0f);
-		IconBorder->SetBrushColor(AstrosolInvUi::SlotEdge);
-		IconBorder->SetPadding(FMargin(2.0f));
-		IconImageSize->SetWidthOverride(AstrosolInvUi::RecipeIcon);
-		IconImageSize->SetHeightOverride(AstrosolInvUi::RecipeIcon);
-		IconImageSize->SetMinDesiredWidth(AstrosolInvUi::RecipeIcon);
-		IconImageSize->SetMinDesiredHeight(AstrosolInvUi::RecipeIcon);
-		IconImageSize->SetMaxDesiredWidth(AstrosolInvUi::RecipeIcon);
-		IconImageSize->SetMaxDesiredHeight(AstrosolInvUi::RecipeIcon);
-		Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
-		FillRecipeIcon(Icon, Recipe->Id, AstrosolInvUi::RecipeIcon);
-		IconImageSize->SetContent(Icon);
-		FButtonStyle IconStyle = IconButton->GetStyle();
-		IconStyle.Normal.TintColor = FSlateColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f));
-		IconStyle.Hovered.TintColor = FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.08f));
-		IconStyle.Pressed.TintColor = FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f));
-		IconStyle.NormalPadding = FMargin(0.0f);
-		IconStyle.PressedPadding = FMargin(0.0f);
-		IconButton->SetStyle(IconStyle);
-		IconButton->SetContent(IconImageSize);
-		IconBorder->SetContent(IconButton);
-		IconSize->SetContent(IconBorder);
-		if (UHorizontalBoxSlot* IconSlot = Header->AddChildToHorizontalBox(IconSize))
-		{
-			IconSlot->SetVerticalAlignment(VAlign_Center);
-			IconSlot->SetHorizontalAlignment(HAlign_Left);
-		}
-		RecipeIconBorders.Add(IconBorder);
+// ---------------------------------------------------------------- Crafting
 
-		UAstrosolRecipeSelect* Select = NewObject<UAstrosolRecipeSelect>(this);
-		if (Select)
+UWidget* UAstrosolInventoryWidget::BuildRecipes(const FAstrosolUiBlock& Block, float Width)
+{
+	using namespace AstrosolUi;
+	const FAstrosolUiTheme& T = Theme();
+	UVerticalBox* Column = Kit.Make<UVerticalBox>();
+	UTextBlock* Unused = nullptr;
+	Add(Column, Kit.HeaderRow(AstrosolScreenUi::Or(Block.Label, TEXT("Crafting")), Unused), FMargin(0, 0, 0, 10));
+
+	UHorizontalBox* Filters = Kit.Make<UHorizontalBox>();
+	SearchField = Kit.Make<UEditableTextBox>();
+	StyleField(SearchField, T.BodySize, Kit.Accent);
+	SearchField->SetHintText(FText::FromString(TEXT("Search recipes")));
+	SearchField->SetRevertTextOnEscape(false);
+	SearchField->SetClearKeyboardFocusOnCommit(true);
+	SearchField->SetText(FText::FromString(Search));
+	SearchField->OnTextChanged.AddDynamic(this, &UAstrosolInventoryWidget::HandleSearchChanged);
+	Add(Filters, SearchField, FMargin(0, 0, 8, 0), true, VAlign_Fill);
+	CraftableToggle = Kit.Button(TEXT("Craftable only"), bCraftableOnly ? EAstrosolButtonLook::Selected : EAstrosolButtonLook::Quiet, [this]()
+	{
+		bCraftableOnly = !bCraftableOnly;
+		CraftableToggle->SetLook(bCraftableOnly ? EAstrosolButtonLook::Selected : EAstrosolButtonLook::Quiet, Kit.Accent);
+		RefreshRecipes();
+	});
+	Add(Filters, CraftableToggle, FMargin(0.0f), false, VAlign_Fill);
+	Add(Column, Filters, FMargin(0, 0, 0, 10));
+
+	TabRow = Kit.Make<UHorizontalBox>();
+	Add(Column, TabRow, FMargin(0, 0, 0, 12), false, HAlign_Left);
+
+	RecipeWrap = Kit.Make<UWrapBox>();
+	RecipeWrap->SetInnerSlotPadding(FVector2D(T.SlotGap, T.SlotGap));
+	RecipeWrap->SetExplicitWrapSize(true);
+	RecipeWrap->SetWrapSize(Width - AstrosolScreenUi::ScrollRoom + 1);
+	UVerticalBox* List = Kit.Make<UVerticalBox>();
+	NoRecipes = Kit.Text(TEXT("No recipes match."), T.BodySize, T.Muted);
+	Add(List, NoRecipes, FMargin(0, 12, 0, 0));
+	Add(List, RecipeWrap, FMargin(0.0f), false, HAlign_Left);
+	RecipeScroll = Kit.Scroll(List);
+	Scrolls.Add(RecipeScroll);
+	Add(Column, RecipeScroll, FMargin(0.0f), true);
+	FillRecipes();
+	return Column;
+}
+
+void UAstrosolInventoryWidget::FillRecipes()
+{
+	using namespace AstrosolUi;
+	const FAstrosolUiTheme& T = Theme();
+	TabRow->ClearChildren();
+	RecipeWrap->ClearChildren();
+	Tabs.Reset();
+	Tiles.Reset();
+	BuiltTier = GetInventory()->GetCrafterTier();
+	TArray<EAstrosolRecipeId> Ids;
+	AstrosolCraft::RecipesForCrafter(BuiltTier, Ids);
+
+	TArray<FString> Categories;
+	TSet<FName> Groups;
+	for (EAstrosolRecipeId Id : Ids)
+	{
+		const FAstrosolCraftRecipe* Recipe = AstrosolCraft::FindRecipe(Id);
+		if (!Recipe) continue;
+		if (!Recipe->Group.IsNone())
 		{
-			Select->OwnerWidget = this;
-			Select->RecipeSlot = RecipeIndex;
-			RecipeSelects.Add(Select);
-			IconButton->OnClicked.AddDynamic(Select, &UAstrosolRecipeSelect::HandleClick);
+			if (Groups.Contains(Recipe->Group)) continue;
+			Groups.Add(Recipe->Group);
 		}
+		FRecipeTile Tile;
+		Tile.Id = Id;
+		Tile.Category = Recipe->Category;
+		Tile.Search = Recipe->Title + TEXT(" ") + Recipe->Category;
+		for (EAstrosolRecipeId Option : AstrosolCraft::OptionsFor(Id, BuiltTier))
+		{
+			const FAstrosolCraftRecipe* Way = AstrosolCraft::FindRecipe(Option);
+			if (!Way) continue;
+			for (const FAstrosolCraftAmount& Out : Way->Outputs) Tile.Search += FString(TEXT(" ")) + AstrosolItems::DisplayName(Out.Id);
+			if (!Recipe->Group.IsNone())
+			{
+				for (const FAstrosolCraftAmount& In : Way->Inputs) Tile.Search += FString(TEXT(" ")) + AstrosolItems::DisplayName(In.Id);
+			}
+		}
+		if (!Tile.Category.IsEmpty()) Categories.AddUnique(Tile.Category);
+
+		UOverlay* Stack = Kit.Make<UOverlay>();
+		UCanvasPanel* Icons = Kit.Make<UCanvasPanel>();
+		FillRecipeIcon(WidgetTree, Icons, Id, T.IconSize());
+		Tile.Icon = Kit.Sized(Icons, T.IconSize(), T.IconSize());
+		Layer(Stack, Tile.Icon, HAlign_Center, VAlign_Center);
+		Tile.Count = Kit.Number(TEXT(""));
+		Tile.Count->SetShadowOffset(FVector2D(1, 1));
+		Tile.Count->SetShadowColorAndOpacity(FLinearColor(0, 0, 0, 0.9f));
+		Layer(Stack, Tile.Count, HAlign_Right, VAlign_Bottom, FMargin(0, 0, 5, 2));
+		Tile.Button = Kit.Tile(Stack, [this, Id]() { SelectRecipe(Id); });
+		Tile.Button->SetToolTipText(FText::FromString(Recipe->Title));
+		Tile.Root = Kit.Sized(Tile.Button, T.SlotSize, T.SlotSize);
+		RecipeWrap->AddChildToWrapBox(Tile.Root);
+		Tiles.Add(MoveTemp(Tile));
+	}
+
+	// Only categories that have a recipe get a tab.
+	Categories.Sort([](const FString& A, const FString& B)
+	{
+		const int32 RA = AstrosolScreenUi::CategoryRank(A), RB = AstrosolScreenUi::CategoryRank(B);
+		return RA != RB ? RA < RB : A < B;
+	});
+	if (!Categories.Contains(Category)) Category.Reset();
+	Categories.Insert(FString(), 0);
+	for (const FString& Name : Categories)
+	{
+		UAstrosolUiButton* Tab = Kit.Button(AstrosolScreenUi::Or(Name, TEXT("All")), EAstrosolButtonLook::Quiet, [this, Name]()
+		{
+			Category = Name;
+			RecipeScroll->ScrollToStart();
+			RefreshRecipes();
+		});
+		Add(TabRow, Tab, FMargin(0, 0, 4, 0));
+		Tabs.Emplace(Name, Tab);
+	}
+	if (!Ids.Contains(SelectedRecipe)) SelectedRecipe = EAstrosolRecipeId::None;
+}
+
+void UAstrosolInventoryWidget::HandleSearchChanged(const FText& Text)
+{
+	using namespace AstrosolUi;
+	Search = Text.ToString().TrimStartAndEnd();
+	if (RecipeScroll) RecipeScroll->ScrollToStart();
+	RefreshRecipes();
+}
+
+void UAstrosolInventoryWidget::SelectRecipe(EAstrosolRecipeId Id)
+{
+	using namespace AstrosolUi;
+	HideActionMenu();
+	const bool bSame = SelectedRecipe == Id || (SelectedRecipe != EAstrosolRecipeId::None && AstrosolCraft::OptionsFor(Id, BuiltTier).Contains(SelectedRecipe));
+	if (!bSame || !bOptionChosen)
+	{
+		if (!bSame) CraftAmount = 1;
+		bOptionChosen = false;
+		SelectedRecipe = AutoOption(Id);
+	}
+	PinnedItem = EAstrosolItemId::None;
+	PinnedIndex = INDEX_NONE;
+	RefreshRecipes();
+	RefreshDetails();
+}
+
+EAstrosolRecipeId UAstrosolInventoryWidget::AutoOption(EAstrosolRecipeId Id) const
+{
+	const UAstrosolInventoryComponent* Inventory = GetInventory();
+	if (!Inventory) return Id;
+	const TArray<EAstrosolRecipeId> Options = AstrosolCraft::OptionsFor(Id, BuiltTier);
+	for (EAstrosolRecipeId Option : Options)
+	{
+		if (Inventory->GetMaxCrafts(Option) > 0) return Option;
+	}
+	return Options.Num() > 0 ? Options[0] : Id;
+}
+
+void UAstrosolInventoryWidget::ChooseOption(EAstrosolRecipeId Id)
+{
+	// Clicking the chosen option again goes back to using any of them.
+	bOptionChosen = !(bOptionChosen && SelectedRecipe == Id);
+	SelectedRecipe = bOptionChosen ? Id : AutoOption(Id);
+	bDetailsBuilt = false;
+	RefreshDetails();
+}
+
+void UAstrosolInventoryWidget::RefreshRecipes()
+{
+	using namespace AstrosolUi;
+	UAstrosolInventoryComponent* Inventory = GetInventory();
+	if (!Inventory || !RecipeWrap) return;
+	if (Inventory->GetCrafterTier() != BuiltTier) FillRecipes();
+	for (const auto& Tab : Tabs)
+	{
+		Tab.Value->SetLook(Tab.Key == Category ? EAstrosolButtonLook::Selected : EAstrosolButtonLook::Quiet, Kit.Accent);
+	}
+	int32 Visible = 0;
+	for (FRecipeTile& Tile : Tiles)
+	{
+		const int32 Max = Inventory->PlanGroupCrafts(Tile.Id).Num();
+		const bool bShow = (Category.IsEmpty() || Tile.Category == Category)
+			&& (!bCraftableOnly || Max > 0)
+			&& (Search.IsEmpty() || Tile.Search.Contains(Search));
+		Show(Tile.Root, bShow);
+		if (!bShow) continue;
+		++Visible;
+		Tile.Icon->SetRenderOpacity(Max > 0 ? 1.0f : 0.3f);
+		SetText(Tile.Count, Max > 0 ? FString::FromInt(Max) : FString());
+		const bool bPicked = Tile.Id == SelectedRecipe || (SelectedRecipe != EAstrosolRecipeId::None && AstrosolCraft::OptionsFor(Tile.Id, BuiltTier).Contains(SelectedRecipe));
+		Tile.Button->SetLook(bPicked ? EAstrosolButtonLook::TileSelected : EAstrosolButtonLook::Tile, Kit.Accent);
+	}
+	Show(NoRecipes, Visible == 0);
+}
+
+UWidget* UAstrosolInventoryWidget::BuildQueue(const FAstrosolUiBlock& Block, float Width)
+{
+	using namespace AstrosolUi;
+	const FAstrosolUiTheme& T = Theme();
+	UVerticalBox* Column = Kit.Make<UVerticalBox>();
+	Add(Column, Kit.Divider(), FMargin(0, 0, 0, 14));
+	Add(Column, Kit.HeaderRow(AstrosolScreenUi::Or(Block.Label, TEXT("Queue")), QueueCount), FMargin(0, 0, 0, 8));
+	QueueStatus = Kit.Body(TEXT(""));
+	QueueStatus->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+	Add(Column, QueueStatus, FMargin(0, 0, 0, 6));
+	QueueBar = Kit.Bar(Kit.Accent);
+	Add(Column, Kit.Sized(QueueBar, 0, 4), FMargin(0, 0, 0, 10));
+
+	const int32 Count = AstrosolItems::CraftQueueSlots;
+	const float Size = FMath::FloorToFloat(FMath::Min(T.SlotSize, (Width - T.SlotGap * (Count - 1)) / Count));
+	UHorizontalBox* Row = Kit.Make<UHorizontalBox>();
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		FQueueTile Tile;
+		Tile.Icon = Kit.Make<UCanvasPanel>();
+		UOverlay* Stack = Kit.Make<UOverlay>();
+		Layer(Stack, Kit.Sized(Tile.Icon, Size * T.IconShare, Size * T.IconShare), HAlign_Center, VAlign_Center);
+		Tile.Button = Kit.Tile(Stack, [this, Index]()
+		{
+			UAstrosolInventoryComponent* Inventory = GetInventory();
+			if (!Inventory || !Inventory->GetCraftQueue().IsValidIndex(Index)) return;
+			if (Inventory->CancelQueuedJob(Index)) SetText(StatusText, TEXT(""));
+			else SetText(StatusText, TEXT("That craft has already started"));
+			RefreshInventory();
+		});
+		Add(Row, Kit.Sized(Tile.Button, Size, Size), FMargin(Index > 0 ? T.SlotGap : 0.0f, 0, 0, 0));
+		QueueTiles.Add(Tile);
+	}
+	Add(Column, Row, FMargin(0.0f), false, HAlign_Left);
+	return Column;
+}
+
+void UAstrosolInventoryWidget::RefreshQueue()
+{
+	using namespace AstrosolUi;
+	UAstrosolInventoryComponent* Inventory = GetInventory();
+	if (!Inventory || !QueueBar) return;
+	const TArray<FAstrosolCraftJob>& Queue = Inventory->GetCraftQueue();
+	SetText(QueueCount, FString::Printf(TEXT("%d / %d"), Queue.Num(), AstrosolItems::CraftQueueSlots));
+	FString Status = TEXT("Idle");
+	if (Queue.Num() > 0)
+	{
+		const FAstrosolCraftRecipe* Recipe = AstrosolCraft::FindRecipe(Queue[0].RecipeId);
+		const FString Name = Recipe ? Recipe->Title : FString();
+		Status = Queue[0].bStarted ? FString::Printf(TEXT("%s   %.1f s"), *Name, FMath::Max(Queue[0].RemainingSeconds, 0.0f)) : Name + TEXT("   waiting");
+	}
+	SetText(QueueStatus, Status);
+	QueueStatus->SetColorAndOpacity(FSlateColor(Queue.Num() > 0 ? Theme().Text : Theme().Muted));
+	QueueBar->SetPercent(Inventory->GetCraftProgress());
+	for (int32 Index = 0; Index < QueueTiles.Num(); ++Index)
+	{
+		FQueueTile& Tile = QueueTiles[Index];
+		const bool bHas = Queue.IsValidIndex(Index);
+		const EAstrosolRecipeId Id = bHas ? Queue[Index].RecipeId : EAstrosolRecipeId::None;
+		const bool bRunning = bHas && Queue[Index].bStarted;
+		if (Tile.Shown != Id)
+		{
+			Tile.Shown = Id;
+			const USizeBox* Size = Cast<USizeBox>(Tile.Icon->GetParent());
+			FillRecipeIcon(WidgetTree, Tile.Icon, Id, Size ? Size->GetWidthOverride() : 40.0f);
+		}
+		const FAstrosolCraftRecipe* Recipe = bHas ? AstrosolCraft::FindRecipe(Id) : nullptr;
+		const FString Tip = !Recipe ? FString() : Recipe->Title + (bRunning ? TEXT(" (in progress)") : TEXT(" (click to cancel)"));
+		if (Tile.Button->GetToolTipText().ToString() != Tip) Tile.Button->SetToolTipText(FText::FromString(Tip));
+		Tile.Button->SetLook(bRunning ? EAstrosolButtonLook::TileSelected : EAstrosolButtonLook::Tile, Kit.Accent);
+	}
+}
+
+// ---------------------------------------------------------------- Details
+
+void UAstrosolInventoryWidget::RefreshDetails()
+{
+	using namespace AstrosolUi;
+	UAstrosolInventoryComponent* Inventory = GetInventory();
+	if (!Inventory || !Details) return;
+	const FAstrosolUiTheme& T = Theme();
+
+	EAstrosolItemId Item = Inventory->IsHolding() ? Inventory->GetHeld().Id
+		: (HoverIndex != INDEX_NONE ? ItemIdForSlot(HoverKind, HoverIndex) : EAstrosolItemId::None);
+	if (PinnedIndex != INDEX_NONE && Inventory->GetStack(PinnedSide, PinnedIndex).Id != PinnedItem)
+	{
+		PinnedIndex = INDEX_NONE;
+		PinnedItem = EAstrosolItemId::None;
+	}
+	if (Item == EAstrosolItemId::None) Item = PinnedItem;
+	if (SelectedRecipe != EAstrosolRecipeId::None && !bOptionChosen && Inventory->GetMaxCrafts(SelectedRecipe) == 0) SelectedRecipe = AutoOption(SelectedRecipe);
+	const EAstrosolRecipeId RecipeId = Item == EAstrosolItemId::None && RecipeWrap ? SelectedRecipe : EAstrosolRecipeId::None;
+
+	if (!bDetailsBuilt || Item != ShownItem || RecipeId != ShownRecipe)
+	{
+		bDetailsBuilt = true;
+		ShownItem = Item;
+		ShownRecipe = RecipeId;
+		Details->ClearChildren();
+		Ingredients.Reset();
+		AmountText = HeldCountText = nullptr;
+		CraftButton = UseButton = nullptr;
+		if (Item != EAstrosolItemId::None) BuildItemDetails(Item);
+		else if (RecipeId != EAstrosolRecipeId::None) BuildRecipeDetails(RecipeId);
 		else
 		{
-			AstrosolLogFailure(
-				TEXT("AstrosolInventory recipe click"),
-				TEXT("UAstrosolInventoryWidget::BuildRecipeGrid"),
-				TEXT("Failed to create a recipe icon click handler"));
-		}
-
-		Title->SetText(FText::FromString(Recipe->Title));
-		Title->SetColorAndOpacity(FSlateColor(AstrosolInvUi::Text));
-		FSlateFontInfo TitleFont = Title->GetFont();
-		TitleFont.Size = 12;
-		Title->SetFont(TitleFont);
-		if (UHorizontalBoxSlot* TitleSlot = Header->AddChildToHorizontalBox(Title))
-		{
-			TitleSlot->SetPadding(FMargin(6.0f, 0.0f, 0.0f, 0.0f));
-			TitleSlot->SetVerticalAlignment(VAlign_Center);
-		}
-
-		Card->AddChildToVerticalBox(Header);
-		Card->SetToolTipText(FText::FromString(AstrosolCraft::IngredientLine(*Recipe)));
-
-		if (UButton* MinButton = BindCraftButton(*FString::Printf(TEXT("CraftMin%d"), RecipeIndex), TEXT("Min"), RecipeIndex, 0))
-		{
-			Controls->AddChildToHorizontalBox(MinButton);
-		}
-		if (UButton* DownButton = BindCraftButton(*FString::Printf(TEXT("CraftDown%d"), RecipeIndex), TEXT("-"), RecipeIndex, 1))
-		{
-			Controls->AddChildToHorizontalBox(DownButton);
-		}
-		CountText->SetText(FText::FromString(TEXT("0")));
-		CountText->SetColorAndOpacity(FSlateColor(AstrosolInvUi::Text));
-		Controls->AddChildToHorizontalBox(CountText);
-		if (UButton* UpButton = BindCraftButton(*FString::Printf(TEXT("CraftUp%d"), RecipeIndex), TEXT("+"), RecipeIndex, 2))
-		{
-			Controls->AddChildToHorizontalBox(UpButton);
-		}
-		if (UButton* MaxButton = BindCraftButton(*FString::Printf(TEXT("CraftMax%d"), RecipeIndex), TEXT("Max"), RecipeIndex, 3))
-		{
-			Controls->AddChildToHorizontalBox(MaxButton);
-		}
-		if (UButton* CraftButton = BindCraftButton(*FString::Printf(TEXT("CraftNow%d"), RecipeIndex), TEXT("Craft"), RecipeIndex, 4))
-		{
-			Controls->AddChildToHorizontalBox(CraftButton);
-		}
-		Card->AddChildToVerticalBox(Controls);
-		RecipeCountTexts.Add(CountText);
-
-		if (UUniformGridSlot* GridSlot = Grid->AddChildToUniformGrid(Card, RecipeIndex / 2, RecipeIndex % 2))
-		{
-			GridSlot->SetHorizontalAlignment(HAlign_Fill);
-			GridSlot->SetVerticalAlignment(VAlign_Top);
+			UTextBlock* Empty = Kit.Text(RecipeWrap ? TEXT("Point at an item or select a recipe.") : TEXT("Point at an item to see its details."), T.BodySize, Alpha(T.Muted, 0.7f));
+			Empty->SetAutoWrapText(true);
+			Add(Details, Empty, FMargin(0, 8, 0, 0));
 		}
 	}
 
-	Scroll->SetScrollBarVisibility(ESlateVisibility::Visible);
-	Scroll->SetConsumeMouseWheel(EConsumeMouseWheel::WhenScrollingPossible);
-	Scroll->AddChild(Grid);
-	if (UVerticalBoxSlot* ScrollSlot = Page->AddChildToVerticalBox(Scroll))
+	for (FGrid& Grid : Grids)
 	{
-		ScrollSlot->SetPadding(FMargin(0.0f, 10.0f, 0.0f, 0.0f));
-		ScrollSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		for (UAstrosolItemSlotWidget* Cell : Grid.Cells)
+		{
+			const bool bSide = (Grid.Kind == EAstrosolSlotKind::Backpack && PinnedSide == EAstrosolStackSide::Backpack)
+				|| (Grid.Kind == EAstrosolSlotKind::Container && PinnedSide == EAstrosolStackSide::Container);
+			Cell->SetHighlighted(bSide && Cell->GetSlotIndex() == PinnedIndex && PinnedItem != EAstrosolItemId::None && Cell->GetItemId() == PinnedItem);
+		}
+	}
+
+	if (HeldCountText)
+	{
+		SetText(HeldCountText, FString::Printf(TEXT("%d in backpack"), Inventory->CountItem(Item)));
+		const bool bCanUse = UseButton && !Inventory->IsHolding() && Item == PinnedItem && PinnedIndex != INDEX_NONE
+			&& Inventory->GetStack(PinnedSide, PinnedIndex).Id == Item && Inventory->CanUseStack(PinnedSide, PinnedIndex)
+			&& (PinnedSide == EAstrosolStackSide::Backpack || Settings.bUseFromContainer);
+		Show(UseButton, bCanUse, ESlateVisibility::Visible);
+	}
+	if (CraftButton)
+	{
+		const TArray<EAstrosolRecipeId> Plan = Inventory->PlanGroupCrafts(RecipeId, bOptionChosen);
+		const int32 Max = Plan.Num();
+		CraftAmount = FMath::Clamp(CraftAmount, 1, FMath::Max(Max, 1));
+		for (const FIngredient& Need : Ingredients)
+		{
+			const int32 Have = Inventory->CountItem(Need.Id);
+			int32 Times = 0;
+			for (int32 Index = 0; Index < FMath::Min(CraftAmount, Max); ++Index) Times += Plan[Index] == Need.Option ? 1 : 0;
+			const int32 Total = Need.Need * FMath::Max(Times, 1);
+			SetText(Need.Count, FString::Printf(TEXT("%d / %d"), Have, Total));
+			Need.Count->SetColorAndOpacity(FSlateColor(Have >= Total ? T.Text : T.Danger));
+			Need.Name->SetColorAndOpacity(FSlateColor(Have >= Total ? T.Text : T.Muted));
+		}
+		SetText(AmountText, FString::FromInt(CraftAmount));
+		CraftButton->SetIsEnabled(Max > 0);
+		const bool bQueueFull = Inventory->GetCraftQueue().Num() >= AstrosolItems::CraftQueueSlots;
+		SetText(CraftButton->GetLabel(), Max > 0 ? FString::Printf(TEXT("Craft %d"), CraftAmount) : FString(bQueueFull ? TEXT("Queue full") : TEXT("Missing ingredients")));
+		CraftButton->GetLabel()->SetColorAndOpacity(FSlateColor(Max > 0 ? T.Text : T.Muted));
 	}
 }
 
-void UAstrosolInventoryWidget::RebuildRecipeGridIfNeeded()
+void UAstrosolInventoryWidget::BuildItemDetails(EAstrosolItemId Id)
 {
+	using namespace AstrosolUi;
+	const FAstrosolUiTheme& T = Theme();
+	UHorizontalBox* Top = Kit.Make<UHorizontalBox>();
+	UOverlay* Stack = Kit.Make<UOverlay>();
+	Layer(Stack, Kit.ItemIcon(Id, T.IconSize()), HAlign_Center, VAlign_Center);
+	Add(Top, Kit.Sized(Kit.Panel(Stack, SlotBrush(false, Kit.Accent), FMargin(0.0f)), T.SlotSize, T.SlotSize), FMargin(0, 0, 14, 0));
+	UVerticalBox* Names = Kit.Make<UVerticalBox>();
+	UTextBlock* Name = Kit.Text(AstrosolItems::DisplayName(Id), T.TitleSize - 2, T.Text, EAstrosolFont::Bold);
+	Name->SetAutoWrapText(true);
+	Add(Names, Name);
+	HeldCountText = Kit.Number(TEXT(""));
+	HeldCountText->SetColorAndOpacity(FSlateColor(T.Muted));
+	Add(Names, HeldCountText, FMargin(0, 4, 0, 0));
+	Add(Top, Names, FMargin(0.0f), true);
+	Add(Details, Top, FMargin(0, 0, 0, 16));
+
+	UTextBlock* Blurb = Kit.Text(AstrosolItems::Blurb(Id), T.BodySize, T.Muted);
+	Blurb->SetAutoWrapText(true);
+	Blurb->SetLineHeightPercentage(1.15f);
+	UScrollBox* Scroll = Kit.Scroll(Blurb);
+	Scrolls.RemoveAll([](UScrollBox* S) { return !S->GetParent(); });
+	Scrolls.Add(Scroll);
+	Add(Details, Scroll, FMargin(0.0f), true);
+	if (AstrosolItems::IsConsumable(Id))
+	{
+		UseButton = Kit.Button(TEXT("Use"), EAstrosolButtonLook::Primary, [this]()
+		{
+			if (UAstrosolInventoryComponent* Inv = GetInventory()) Inv->UseStack(PinnedSide, PinnedIndex);
+			AfterStackChange(EAstrosolStackResult::Done, EAstrosolStackSide::Backpack);
+		});
+		Add(Details, UseButton, FMargin(0, 12, 0, 0));
+	}
+}
+
+void UAstrosolInventoryWidget::BuildRecipeDetails(EAstrosolRecipeId Id)
+{
+	using namespace AstrosolUi;
+	const FAstrosolCraftRecipe* Recipe = AstrosolCraft::FindRecipe(Id);
+	if (!Recipe) return;
+	const FAstrosolUiTheme& T = Theme();
+	UHorizontalBox* Top = Kit.Make<UHorizontalBox>();
+	UCanvasPanel* Icons = Kit.Make<UCanvasPanel>();
+	FillRecipeIcon(WidgetTree, Icons, Id, T.IconSize());
+	UOverlay* Stack = Kit.Make<UOverlay>();
+	Layer(Stack, Kit.Sized(Icons, T.IconSize(), T.IconSize()), HAlign_Center, VAlign_Center);
+	Add(Top, Kit.Sized(Kit.Panel(Stack, SlotBrush(false, Kit.Accent), FMargin(0.0f)), T.SlotSize, T.SlotSize), FMargin(0, 0, 14, 0));
+	UVerticalBox* Names = Kit.Make<UVerticalBox>();
+	UTextBlock* Name = Kit.Text(Recipe->Title, T.TitleSize - 2, T.Text, EAstrosolFont::Bold);
+	Name->SetAutoWrapText(true);
+	Add(Names, Name);
+	UTextBlock* Meta = Kit.Number(FString::Printf(TEXT("%s  %.0f s"), *TierName(Recipe->Tier), Recipe->Seconds));
+	Meta->SetColorAndOpacity(FSlateColor(T.Muted));
+	Add(Names, Meta, FMargin(0, 4, 0, 0));
+	Add(Top, Names, FMargin(0.0f), true);
+	Add(Details, Top, FMargin(0, 0, 0, 14));
+
+	UVerticalBox* List = Kit.Make<UVerticalBox>();
+	UVerticalBox* Into = List;
+	auto MakeRow = [&](EAstrosolItemId Item, UTextBlock*& OutName, UTextBlock*& OutCount)
+	{
+		UHorizontalBox* Row = Kit.Make<UHorizontalBox>();
+		Add(Row, Kit.ItemIcon(Item, 28), FMargin(0, 0, 10, 0));
+		OutName = Kit.Body(AstrosolItems::DisplayName(Item));
+		OutName->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+		Add(Row, OutName, FMargin(0, 0, 8, 0), true);
+		OutCount = Kit.Number(TEXT(""));
+		Add(Row, OutCount);
+		Add(Into, Kit.Panel(Row, Box(Alpha(T.Slot, 0.7f)), FMargin(8, 4)), FMargin(0, 0, 0, 4));
+	};
+	Add(List, Kit.Heading(TEXT("Produces")), FMargin(0, 0, 0, 6));
+	for (const FAstrosolCraftAmount& Out : Recipe->Outputs)
+	{
+		UTextBlock *N, *C;
+		MakeRow(Out.Id, N, C);
+		SetText(C, FString::Printf(TEXT("x%d"), Out.Count));
+	}
+	Add(List, Kit.Heading(TEXT("Requires")), FMargin(0, 12, 0, 6));
+	auto AddNeeds = [&](const FAstrosolCraftRecipe& Way)
+	{
+		for (const FAstrosolCraftAmount& In : Way.Inputs)
+		{
+			FIngredient Need;
+			Need.Id = In.Id;
+			Need.Need = In.Count;
+			Need.Option = Way.Id;
+			MakeRow(In.Id, Need.Name, Need.Count);
+			Ingredients.Add(Need);
+		}
+	};
+	const TArray<EAstrosolRecipeId> Options = AstrosolCraft::OptionsFor(Id, BuiltTier);
+	if (Options.Num() <= 1)
+	{
+		AddNeeds(*Recipe);
+	}
+	else
+	{
+		for (int32 Index = 0; Index < Options.Num(); ++Index)
+		{
+			const EAstrosolRecipeId Option = Options[Index];
+			const FAstrosolCraftRecipe* Way = AstrosolCraft::FindRecipe(Option);
+			if (!Way) continue;
+			if (Index > 0)
+			{
+				UHorizontalBox* OrRow = Kit.Make<UHorizontalBox>();
+				Add(OrRow, Kit.Divider(), FMargin(0.0f), true);
+				Add(OrRow, Kit.Text(TEXT("or"), T.BodySize, T.Muted, EAstrosolFont::Medium), FMargin(10, 0));
+				Add(OrRow, Kit.Divider(), FMargin(0.0f), true);
+				Add(List, OrRow, FMargin(0, 4));
+			}
+			Into = Kit.Make<UVerticalBox>();
+			AddNeeds(*Way);
+			const int32 Makes = Way->Outputs.Num() > 0 ? Way->Outputs[0].Count : 0;
+			const int32 Shown = Recipe->Outputs.Num() > 0 ? Recipe->Outputs[0].Count : 0;
+			if (Makes != Shown || !FMath::IsNearlyEqual(Way->Seconds, Recipe->Seconds))
+			{
+				UTextBlock* Extra = Kit.Number(FString::Printf(TEXT("Makes %d in %.0f s"), Makes, Way->Seconds));
+				Extra->SetColorAndOpacity(FSlateColor(T.Muted));
+				Add(Into, Extra, FMargin(4, 0, 0, 4));
+			}
+			UAstrosolUiButton* Pick = Kit.Tile(Into, [this, Option]() { ChooseOption(Option); }, FMargin(4, 4, 4, 0));
+			Pick->SetLook(Option == Id ? EAstrosolButtonLook::TileSelected : EAstrosolButtonLook::Tile, Kit.Accent);
+			Add(List, Pick);
+			Into = List;
+		}
+		UTextBlock* Hint = Kit.Note(bOptionChosen ? TEXT("Using only the chosen option. Click it again to use any.") : TEXT("Uses any option you have. Click one to use only that."));
+		Hint->SetAutoWrapText(true);
+		Add(List, Hint, FMargin(0, 6, 0, 0));
+	}
+	UTextBlock* Blurb = Kit.Text(Recipe->Blurb, T.BodySize, T.Muted);
+	Blurb->SetAutoWrapText(true);
+	Blurb->SetLineHeightPercentage(1.15f);
+	Add(List, Blurb, FMargin(0, 12, 0, 0));
+	UScrollBox* Scroll = Kit.Scroll(List);
+	Scrolls.RemoveAll([](UScrollBox* S) { return !S->GetParent(); });
+	Scrolls.Add(Scroll);
+	Add(Details, Scroll, FMargin(0.0f), true);
+
+	UHorizontalBox* Amount = Kit.Make<UHorizontalBox>();
+	Add(Amount, Kit.Button(TEXT("-"), EAstrosolButtonLook::Normal, [this]() { ChangeAmount(-1); }), FMargin(0.0f), false, VAlign_Fill);
+	AmountText = Kit.Text(TEXT("1"), T.BodySize + 1, T.Text, EAstrosolFont::Numbers);
+	AmountText->SetJustification(ETextJustify::Center);
+	Add(Amount, AmountText, FMargin(0.0f), true);
+	Add(Amount, Kit.Button(TEXT("+"), EAstrosolButtonLook::Normal, [this]() { ChangeAmount(1); }), FMargin(0, 0, 6, 0), false, VAlign_Fill);
+	Add(Amount, Kit.Button(TEXT("Max"), EAstrosolButtonLook::Normal, [this]() { ChangeAmount(1000); }), FMargin(0.0f), false, VAlign_Fill);
+	Add(Details, Amount, FMargin(0, 12, 0, 8));
+	CraftButton = Kit.Button(TEXT("Craft"), EAstrosolButtonLook::Primary, [this]() { CraftSelected(); });
+	Add(Details, CraftButton);
+}
+
+void UAstrosolInventoryWidget::ChangeAmount(int32 Delta)
+{
+	using namespace AstrosolUi;
+	CraftAmount = FMath::Max(1, CraftAmount + Delta);
+	RefreshDetails();
+}
+
+void UAstrosolInventoryWidget::CraftSelected()
+{
+	using namespace AstrosolUi;
 	UAstrosolInventoryComponent* Inventory = GetInventory();
-	const EAstrosolCraftTier CrafterTier = Inventory ? Inventory->GetCrafterTier() : EAstrosolCraftTier::Survival;
-	if (!RecipeHost || CrafterTier == BuiltCrafterTier)
+	if (!Inventory || SelectedRecipe == EAstrosolRecipeId::None) return;
+	const TArray<EAstrosolRecipeId> Plan = Inventory->PlanGroupCrafts(SelectedRecipe, bOptionChosen);
+	bool bQueued = false;
+	for (int32 Index = 0; Index < FMath::Min(CraftAmount, Plan.Num()); ++Index) bQueued |= Inventory->QueueRecipe(Plan[Index], 1);
+	if (bQueued)
 	{
-		return;
+		CraftAmount = 1;
+		SetText(StatusText, TEXT(""));
 	}
-
-	RecipeHost->ClearChildren();
-	SelectedRecipeSlot = INDEX_NONE;
-	BuildRecipeGrid(RecipeHost);
-}
-
-void UAstrosolInventoryWidget::HandleCloseInventory()
-{
-	AAstrosolCharacter* Character = OwnerCharacter.Get();
-	if (!Character)
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory close"),
-			TEXT("UAstrosolInventoryWidget::HandleCloseInventory"),
-			TEXT("Inventory close was clicked with no owner character"));
-		return;
-	}
-	Character->CloseInventory();
-}
-
-void UAstrosolInventoryWidget::ShowCrafting()
-{
-	HideActionMenu();
-	if (UAstrosolInventoryComponent* Inventory = GetInventory())
-	{
-		Inventory->ReturnHeld();
-		RefreshHeld();
-	}
-	HoveredBackpackIndex = INDEX_NONE;
-	bShowingCrafting = true;
-	ClearInfoSelection();
-	if (InventoryPage)
-	{
-		InventoryPage->SetVisibility(ESlateVisibility::Collapsed);
-	}
-	if (CraftingPage)
-	{
-		CraftingPage->SetVisibility(ESlateVisibility::Visible);
-	}
-	SetInfoWindowShown(ItemInfoPanel, false);
-	SetInfoWindowShown(CraftInfoPanel, true);
 	RefreshInventory();
 }
 
-void UAstrosolInventoryWidget::ShowInventory()
+// ---------------------------------------------------------------- Refresh
+
+void UAstrosolInventoryWidget::RefreshInventory()
 {
-	HideActionMenu();
-	bShowingCrafting = false;
-	ClearInfoSelection();
-	if (InventoryPage)
-	{
-		InventoryPage->SetVisibility(ESlateVisibility::Visible);
-	}
-	if (CraftingPage)
-	{
-		CraftingPage->SetVisibility(ESlateVisibility::Collapsed);
-	}
-	SetTransferShown(GetInventory() && GetInventory()->GetOpenContainer());
-	SetInfoWindowShown(ItemInfoPanel, !bTransfer);
-	SetInfoWindowShown(CraftInfoPanel, false);
-	RefreshInventory();
-}
+	using namespace AstrosolUi;
+	UAstrosolInventoryComponent* Inventory = GetInventory();
+	if (!Inventory || !FrameRoot) return;
+	if (bTierSubtitle) SetText(TierText, TierName(Inventory->GetCrafterTier()).ToUpper());
 
-int32 UAstrosolInventoryWidget::GetHoveredBackpackIndex() const
-{
-	if (FSlateApplication::IsInitialized())
+	const UAstrosolContainerComponent* Container = Inventory->GetOpenContainer();
+	for (FGrid& Grid : Grids)
 	{
-		const UAstrosolItemSlotWidget* Under = FindSlotAt(FSlateApplication::Get().GetCursorPos());
-		return Under && Under->GetSlotKind() == EAstrosolSlotKind::Backpack ? Under->GetSlotIndex() : INDEX_NONE;
+		if (Grid.Kind == EAstrosolSlotKind::Equipment)
+		{
+			for (UAstrosolItemSlotWidget* Cell : Grid.Cells) Cell->RefreshSlot(ItemIdForSlot(Grid.Kind, Cell->GetSlotIndex()), 1);
+			continue;
+		}
+		if (Grid.Kind == EAstrosolSlotKind::Container && !Container) continue;
+		const TArray<FAstrosolItemStack>& Stacks = Grid.Kind == EAstrosolSlotKind::Container ? Container->GetSlots() : Inventory->GetBackpack();
+		int32 Used = 0;
+		for (UAstrosolItemSlotWidget* Cell : Grid.Cells)
+		{
+			const int32 Index = Cell->GetSlotIndex();
+			const bool bFull = Stacks.IsValidIndex(Index) && !Stacks[Index].IsEmpty();
+			Used += bFull ? 1 : 0;
+			Cell->RefreshSlot(bFull ? Stacks[Index].Id : EAstrosolItemId::None, bFull ? Stacks[Index].Count : 0);
+		}
+		SetText(Grid.Count, FString::Printf(TEXT("%d / %d"), Used, Grid.Cells.Num()));
 	}
-
-	return HoveredBackpackIndex;
-}
-
-void UAstrosolInventoryWidget::HideActionMenu()
-{
-	ActionBackpackIndex = INDEX_NONE;
-	if (ActionMenu)
-	{
-		ActionMenu->SetVisibility(ESlateVisibility::Collapsed);
-	}
-}
-
-void UAstrosolInventoryWidget::ShowActionMenu(EAstrosolStackSide Side, int32 BackpackIndex, const FVector2D& ScreenPosition)
-{
-	ActionSide = Side;
-	ActionBackpackIndex = BackpackIndex;
-	if (!ActionMenu || !RootCanvas)
-	{
-		return;
-	}
-
-	ActionMenu->SetVisibility(ESlateVisibility::Visible);
-	if (UCanvasPanelSlot* MenuSlot = Cast<UCanvasPanelSlot>(ActionMenu->Slot))
-	{
-		const FGeometry& RootGeometry = RootCanvas->GetCachedGeometry();
-		FVector2D Local = RootGeometry.AbsoluteToLocal(ScreenPosition);
-		MenuSlot->SetPosition(Local);
-	}
+	for (const TFunction<void()>& Update : Live) Update();
+	RefreshRecipes();
+	RefreshQueue();
+	RefreshDetails();
 }
 
 EAstrosolItemId UAstrosolInventoryWidget::ItemIdForSlot(EAstrosolSlotKind Kind, int32 Index) const
 {
-	AAstrosolCharacter* Character = OwnerCharacter.Get();
-	UAstrosolInventoryComponent* Inventory = Character ? Character->GetInventory() : nullptr;
-	if (!Inventory)
+	using namespace AstrosolUi;
+	const UAstrosolInventoryComponent* Inventory = GetInventory();
+	if (!Inventory) return EAstrosolItemId::None;
+	switch (Kind)
 	{
-		return EAstrosolItemId::None;
-	}
-	if (Kind == EAstrosolSlotKind::Backpack)
-	{
-		const TArray<FAstrosolItemStack>& Backpack = Inventory->GetBackpack();
-		if (!Backpack.IsValidIndex(Index) || Backpack[Index].IsEmpty())
-		{
-			return EAstrosolItemId::None;
-		}
-		return Backpack[Index].Id;
-	}
-	if (Kind == EAstrosolSlotKind::Container)
-	{
-		return Inventory->GetStack(EAstrosolStackSide::Container, Index).Id;
-	}
-	if (Kind == EAstrosolSlotKind::Equipment)
-	{
-		if (Index == 0)
-		{
-			return Inventory->GetSuitSlot();
-		}
-		if (Index == 1)
-		{
-			return Inventory->GetConverterSlot();
-		}
-		return Inventory->GetUpgradeSlot(Index - 2);
-	}
-	return EAstrosolItemId::None;
-}
-
-void UAstrosolInventoryWidget::ClearInfoSelection()
-{
-	SelectedSlotIndex = INDEX_NONE;
-	SelectedRecipeSlot = INDEX_NONE;
-	RefreshInfoWindows();
-	ApplySelectionHighlights();
-}
-
-void UAstrosolInventoryWidget::RefreshInfoWindows()
-{
-	auto FillWindow = [this](UBorder* Panel, UTextBlock* Name, UTextBlock* Blurb, const FString& Title, const FString& Body)
-	{
-		if (!Panel || !Name || !Blurb)
-		{
-			return;
-		}
-		const bool bFilled = !Title.IsEmpty();
-		Panel->SetBrushColor(bFilled ? AstrosolInvUi::Panel : AstrosolInvUi::EmptyInfo);
-		Name->SetText(FText::FromString(Title));
-		Blurb->SetText(FText::FromString(Body));
-		const bool bShowInventoryInfo = Panel == ItemInfoPanel && !bShowingCrafting && !bTransfer;
-		const bool bShowCraftInfo = Panel == CraftInfoPanel && bShowingCrafting;
-		SetInfoWindowShown(Panel, bShowInventoryInfo || bShowCraftInfo);
-	};
-
-	FString ItemTitle;
-	FString ItemBody;
-	if (!bShowingCrafting)
-	{
-		const EAstrosolItemId Id = InfoItemId();
-		if (Id != EAstrosolItemId::None)
-		{
-			ItemTitle = AstrosolItems::DisplayName(Id);
-			ItemBody = AstrosolItems::Blurb(Id);
-		}
-	}
-	FillWindow(ItemInfoPanel, ItemInfoName, ItemInfoBlurb, ItemTitle, ItemBody);
-	if (TransferInfoName && TransferInfoBlurb)
-	{
-		TransferInfoName->SetText(FText::FromString(ItemTitle));
-		TransferInfoBlurb->SetText(FText::FromString(ItemBody));
-	}
-
-	FString RecipeTitle;
-	FString RecipeBody;
-	if (bShowingCrafting && VisibleRecipes.IsValidIndex(SelectedRecipeSlot))
-	{
-		if (const FAstrosolCraftRecipe* Recipe = AstrosolCraft::FindRecipe(VisibleRecipes[SelectedRecipeSlot]))
-		{
-			RecipeTitle = Recipe->Title;
-			RecipeBody = FString::Printf(TEXT("%s\n%s"), *Recipe->Blurb, *AstrosolCraft::IngredientLine(*Recipe));
-		}
-	}
-	FillWindow(CraftInfoPanel, CraftInfoName, CraftInfoBlurb, RecipeTitle, RecipeBody);
-}
-
-void UAstrosolInventoryWidget::ApplySelectionHighlights()
-{
-	for (int32 Index = 0; Index < EquipSlots.Num(); ++Index)
-	{
-		if (EquipSlots[Index])
-		{
-			EquipSlots[Index]->SetHighlighted(
-				!bShowingCrafting
-				&& SelectedSlotKind == EAstrosolSlotKind::Equipment
-				&& SelectedSlotIndex == Index);
-		}
-	}
-	for (int32 Index = 0; Index < BackpackSlots.Num(); ++Index)
-	{
-		if (BackpackSlots[Index])
-		{
-			BackpackSlots[Index]->SetHighlighted(
-				!bShowingCrafting
-				&& SelectedSlotKind == EAstrosolSlotKind::Backpack
-				&& SelectedSlotIndex == Index);
-		}
-	}
-	for (const TArray<TObjectPtr<UAstrosolItemSlotWidget>>* Group : { &TransferBackpackSlots, &TransferEquipSlots, &ContainerSlots })
-	{
-		for (UAstrosolItemSlotWidget* Cell : *Group)
-		{
-			if (Cell)
-			{
-				Cell->SetHighlighted(Cell->GetSlotKind() == SelectedSlotKind && Cell->GetSlotIndex() == SelectedSlotIndex);
-			}
-		}
-	}
-	for (int32 Index = 0; Index < RecipeIconBorders.Num(); ++Index)
-	{
-		if (RecipeIconBorders[Index])
-		{
-			const bool bSelected = bShowingCrafting && SelectedRecipeSlot == Index;
-			RecipeIconBorders[Index]->SetBrushColor(bSelected ? AstrosolInvUi::Gold : AstrosolInvUi::SlotEdge);
-			RecipeIconBorders[Index]->SetPadding(FMargin(bSelected ? 3.0f : 2.0f));
-		}
+	case EAstrosolSlotKind::Backpack: return Inventory->GetStack(EAstrosolStackSide::Backpack, Index).Id;
+	case EAstrosolSlotKind::Container: return Inventory->GetStack(EAstrosolStackSide::Container, Index).Id;
+	case EAstrosolSlotKind::Equipment:
+		return Index == 0 ? Inventory->GetSuitSlot() : (Index == 1 ? Inventory->GetConverterSlot() : Inventory->GetUpgradeSlot(Index - 2));
+	default: return EAstrosolItemId::None;
 	}
 }
 
-void UAstrosolInventoryWidget::ShowItemInfo(EAstrosolItemId Id)
+void UAstrosolInventoryWidget::ShowActionMenu(EAstrosolStackSide Side, int32 Index, const FVector2D& ScreenPosition)
 {
-	if (Id == EAstrosolItemId::None)
+	using namespace AstrosolUi;
+	if (!ActionMenu) return;
+	ActionSide = Side;
+	ActionIndex = Index;
+	ActionMenu->SetVisibility(ESlateVisibility::Visible);
+	if (UCanvasPanelSlot* S = Cast<UCanvasPanelSlot>(ActionMenu->Slot))
 	{
-		ClearInfoSelection();
-		return;
-	}
-	RefreshInfoWindows();
-	ApplySelectionHighlights();
-}
-
-void UAstrosolInventoryWidget::ShowRecipeInfo(int32 RecipeSlot)
-{
-	SelectedRecipeSlot = RecipeSlot;
-	SelectedSlotIndex = INDEX_NONE;
-	RefreshInfoWindows();
-	ApplySelectionHighlights();
-}
-
-void UAstrosolInventoryWidget::HandleRecipeClick(int32 RecipeSlot)
-{
-	HideActionMenu();
-	ShowRecipeInfo(RecipeSlot);
-}
-
-void UAstrosolInventoryWidget::HandleUseAction()
-{
-	if (UAstrosolInventoryComponent* Inventory = GetInventory())
-	{
-		Inventory->UseStack(ActionSide, ActionBackpackIndex);
-	}
-	HideActionMenu();
-	AfterStackChange(EAstrosolStackResult::Done, EAstrosolStackSide::Backpack);
-}
-
-FReply UAstrosolInventoryWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
-{
-	HideActionMenu();
-	if (bShowingCrafting)
-	{
-		ClearInfoSelection();
-	}
-	return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
-}
-
-int32 UAstrosolInventoryWidget::MaxCraftsForSlot(int32 RecipeSlot) const
-{
-	if (!VisibleRecipes.IsValidIndex(RecipeSlot))
-	{
-		return 0;
-	}
-	AAstrosolCharacter* Character = OwnerCharacter.Get();
-	UAstrosolInventoryComponent* Inventory = Character ? Character->GetInventory() : nullptr;
-	return Inventory ? Inventory->GetMaxCrafts(VisibleRecipes[RecipeSlot]) : 0;
-}
-
-void UAstrosolInventoryWidget::SetCraftCount(int32 RecipeSlot, int32 NewCount, bool bManual)
-{
-	if (!CraftCounts.IsValidIndex(RecipeSlot))
-	{
-		return;
-	}
-
-	const int32 MaxCount = MaxCraftsForSlot(RecipeSlot);
-	CraftCounts[RecipeSlot] = FMath::Clamp(NewCount, 0, MaxCount);
-	if (bManual && CraftCountTouched.IsValidIndex(RecipeSlot))
-	{
-		CraftCountTouched[RecipeSlot] = 1;
-	}
-	if (RecipeCountTexts.IsValidIndex(RecipeSlot) && RecipeCountTexts[RecipeSlot])
-	{
-		RecipeCountTexts[RecipeSlot]->SetText(FText::FromString(FString::FromInt(CraftCounts[RecipeSlot])));
+		S->SetPosition(RootCanvas->GetCachedGeometry().AbsoluteToLocal(ScreenPosition));
 	}
 }
 
-void UAstrosolInventoryWidget::HandleCraftAction(int32 RecipeSlot, int32 Action)
+void UAstrosolInventoryWidget::HideActionMenu()
 {
-	if (!VisibleRecipes.IsValidIndex(RecipeSlot) || !CraftCounts.IsValidIndex(RecipeSlot))
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory craft action"),
-			TEXT("UAstrosolInventoryWidget::HandleCraftAction"),
-			TEXT("Craft control pointed at a recipe slot that is not on the grid"));
-		return;
-	}
-
-	switch (Action)
-	{
-	case 0:
-		SetCraftCount(RecipeSlot, 0, true);
-		break;
-	case 1:
-		SetCraftCount(RecipeSlot, CraftCounts[RecipeSlot] - 1, true);
-		break;
-	case 2:
-		SetCraftCount(RecipeSlot, CraftCounts[RecipeSlot] + 1, true);
-		break;
-	case 3:
-		SetCraftCount(RecipeSlot, MaxCraftsForSlot(RecipeSlot), true);
-		break;
-	case 4:
-		if (AAstrosolCharacter* Character = OwnerCharacter.Get())
-		{
-			if (UAstrosolInventoryComponent* Inventory = Character->GetInventory())
-			{
-				Inventory->QueueRecipe(VisibleRecipes[RecipeSlot], CraftCounts[RecipeSlot]);
-			}
-		}
-		SetCraftCount(RecipeSlot, 0, true);
-		RefreshInventory();
-		break;
-	default:
-		AstrosolLogFailure(
-			TEXT("AstrosolInventory craft action"),
-			TEXT("UAstrosolInventoryWidget::HandleCraftAction"),
-			TEXT("Craft control used an unknown action"));
-		break;
-	}
+	using namespace AstrosolUi;
+	ActionIndex = INDEX_NONE;
+	Show(ActionMenu, false);
 }
 
-void UAstrosolInventoryWidget::RefreshInventory()
+bool UAstrosolInventoryWidget::IsTyping() const
 {
-	if (!bBuilt)
+	using namespace AstrosolUi;
+	return SearchField && SearchField->HasKeyboardFocus();
+}
+
+void UAstrosolInventoryWidget::LeaveSearch()
+{
+	using namespace AstrosolUi;
+	if (IsTyping() && FSlateApplication::IsInitialized())
 	{
-		BuildInventory();
+		FSlateApplication::Get().SetAllUserFocusToGameViewport();
 	}
-
-	AAstrosolCharacter* Character = OwnerCharacter.Get();
-	UAstrosolInventoryComponent* Inventory = Character ? Character->GetInventory() : nullptr;
-	const UAstrosolSurvivalComponent* Stats = Character ? Character->GetSurvival() : nullptr;
-	if (!Inventory)
-	{
-		return;
-	}
-
-	RebuildRecipeGridIfNeeded();
-
-	if (bTransfer)
-	{
-		RefreshTransfer();
-		RefreshInfoWindows();
-		ApplySelectionHighlights();
-		return;
-	}
-
-	if (IntegrityText && Stats)
-	{
-		IntegrityText->SetText(FText::FromString(FString::Printf(TEXT("Suit integrity %.0f%%"), Stats->GetSuitIntegrity())));
-	}
-
-	const EAstrosolItemId EquipIds[] = {
-		Inventory->GetSuitSlot(),
-		Inventory->GetConverterSlot(),
-		Inventory->GetUpgradeSlot(0),
-		Inventory->GetUpgradeSlot(1),
-		Inventory->GetUpgradeSlot(2)
-	};
-	for (int32 Index = 0; Index < EquipSlots.Num(); ++Index)
-	{
-		if (EquipSlots[Index])
-		{
-			const EAstrosolItemId Id = EquipIds[Index];
-			const bool bSelected = !bShowingCrafting
-				&& SelectedSlotKind == EAstrosolSlotKind::Equipment
-				&& SelectedSlotIndex == Index
-				&& Id != EAstrosolItemId::None;
-			EquipSlots[Index]->RefreshSlot(Id, Id == EAstrosolItemId::None ? 0 : 1, bSelected);
-		}
-	}
-
-	const TArray<FAstrosolItemStack>& Backpack = Inventory->GetBackpack();
-	for (int32 Index = 0; Index < BackpackSlots.Num(); ++Index)
-	{
-		const FAstrosolItemStack& Stack = Backpack.IsValidIndex(Index) ? Backpack[Index] : FAstrosolItemStack();
-		if (BackpackSlots[Index])
-		{
-			const bool bSelected = !bShowingCrafting
-				&& SelectedSlotKind == EAstrosolSlotKind::Backpack
-				&& SelectedSlotIndex == Index
-				&& !Stack.IsEmpty();
-			BackpackSlots[Index]->RefreshSlot(Stack.IsEmpty() ? EAstrosolItemId::None : Stack.Id, Stack.Count, bSelected);
-		}
-	}
-
-	if (CraftStatusText)
-	{
-		CraftStatusText->SetText(FText::FromString(Inventory->GetCraftStatus()));
-	}
-
-	const TArray<FAstrosolCraftJob>& Queue = Inventory->GetCraftQueue();
-	for (int32 Index = 0; Index < QueueIcons.Num(); ++Index)
-	{
-		const EAstrosolRecipeId Shown = Queue.IsValidIndex(Index) ? Queue[Index].RecipeId : EAstrosolRecipeId::None;
-		if (QueueShown.IsValidIndex(Index) && QueueShown[Index] != Shown)
-		{
-			QueueShown[Index] = Shown;
-			FillRecipeIcon(QueueIcons[Index], Shown, AstrosolInvUi::QueueIcon);
-		}
-	}
-
-	for (int32 RecipeIndex = 0; RecipeIndex < VisibleRecipes.Num(); ++RecipeIndex)
-	{
-		const int32 MaxCount = Inventory->GetMaxCrafts(VisibleRecipes[RecipeIndex]);
-		if (CraftCounts.IsValidIndex(RecipeIndex) && LastCraftMax.IsValidIndex(RecipeIndex) && CraftCountTouched.IsValidIndex(RecipeIndex))
-		{
-			if (CraftCountTouched[RecipeIndex] == 0 && CraftCounts[RecipeIndex] == 0 && LastCraftMax[RecipeIndex] <= 0 && MaxCount > 0)
-			{
-				CraftCounts[RecipeIndex] = 1;
-			}
-			CraftCounts[RecipeIndex] = FMath::Clamp(CraftCounts[RecipeIndex], 0, MaxCount);
-			LastCraftMax[RecipeIndex] = MaxCount;
-			if (RecipeCountTexts.IsValidIndex(RecipeIndex) && RecipeCountTexts[RecipeIndex])
-			{
-				RecipeCountTexts[RecipeIndex]->SetText(FText::FromString(FString::FromInt(CraftCounts[RecipeIndex])));
-			}
-		}
-	}
-
-	RefreshInfoWindows();
-	ApplySelectionHighlights();
 }

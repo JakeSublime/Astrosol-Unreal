@@ -1,6 +1,6 @@
 {
   "name": "Dark basalt",
-  "description": "Host rock from 500 to 750 m down. Use it for structure, or grind it into basalt sand.",
+  "description": "Host rock from 500 to 750 m down. Use it for structure.",
   "icon": "assets/art/voxels/dark_basalt/dark_basalt.png",
   "kind": "host",
   "mine_seconds": 4,

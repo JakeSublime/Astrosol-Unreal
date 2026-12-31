@@ -1,6 +1,7 @@
 {
   "name": "Regolith sand",
   "description": "Grinds surface regolith into sand. The sand can be mixed with water to make electrolyte.",
+  "category": "Materials",
   "tier": 0,
   "seconds": 5,
   "order": 10,

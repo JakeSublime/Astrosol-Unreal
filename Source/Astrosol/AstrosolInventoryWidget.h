@@ -6,53 +6,14 @@
 #include "AstrosolItemContainer.h"
 #include "AstrosolItemSlotWidget.h"
 #include "AstrosolItemTypes.h"
+#include "AstrosolUi.h"
 #include "AstrosolInventoryWidget.generated.h"
 
 class AAstrosolCharacter;
-class UBorder;
-class UButton;
-class UCanvasPanel;
-class UImage;
-class USizeBox;
-class UTextBlock;
-class UVerticalBox;
-class UAstrosolInventoryWidget;
-class UScrollBox;
-class UTexture2D;
-class UUniformGridPanel;
 class IInputProcessor;
+class UWrapBox;
 
-UCLASS()
-class UAstrosolCraftAction : public UObject
-{
-	GENERATED_BODY()
-
-public:
-	UPROPERTY()
-	TObjectPtr<UAstrosolInventoryWidget> OwnerWidget;
-
-	int32 RecipeSlot = INDEX_NONE;
-	int32 Action = 0;
-
-	UFUNCTION()
-	void HandleClick();
-};
-
-UCLASS()
-class UAstrosolRecipeSelect : public UObject
-{
-	GENERATED_BODY()
-
-public:
-	UPROPERTY()
-	TObjectPtr<UAstrosolInventoryWidget> OwnerWidget;
-
-	int32 RecipeSlot = INDEX_NONE;
-
-	UFUNCTION()
-	void HandleClick();
-};
-
+/** The shared screen. A template from assets/content/UI decides which blocks it builds. */
 UCLASS()
 class ASTROSOL_API UAstrosolInventoryWidget : public UUserWidget
 {
@@ -72,200 +33,141 @@ public:
 	bool HandlePointerDown(const FKey& Key, const FVector2D& ScreenPosition, const FModifierKeysState& Modifiers);
 	bool HandleKeyDown(const FKey& Key, bool bRepeat, const FModifierKeysState& Modifiers);
 	bool HandleKeyUp(const FKey& Key);
-	void HandleCraftAction(int32 RecipeSlot, int32 Action);
-	void HandleRecipeClick(int32 RecipeSlot);
-	void HideActionMenu();
+	bool HandleWheel(const FKey& Key, const FVector2D& ScreenPosition);
+	bool IsTyping() const;
+	void SelectRecipe(EAstrosolRecipeId Id);
 
 protected:
 	virtual void NativeConstruct() override;
-	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
-
-	UFUNCTION()
-	void ShowCrafting();
-
-	UFUNCTION()
-	void ShowInventory();
-
-	UFUNCTION()
-	void HandleUseAction();
-
-	UFUNCTION()
-	void HandleCloseInventory();
-
-	UFUNCTION()
-	void HandleTakeAll();
-
-	UFUNCTION()
-	void HandleStoreAll();
 
 private:
+	UFUNCTION()
+	void HandleSearchChanged(const FText& Text);
+
+	struct FGrid
+	{
+		EAstrosolSlotKind Kind = EAstrosolSlotKind::Backpack;
+		TArray<UAstrosolItemSlotWidget*> Cells;
+		UTextBlock* Count = nullptr;
+		UWidget* Clip = nullptr;
+	};
+	struct FRecipeTile
+	{
+		EAstrosolRecipeId Id = EAstrosolRecipeId::None;
+		FString Category;
+		FString Search;
+		UWidget* Root = nullptr;
+		UAstrosolUiButton* Button = nullptr;
+		UWidget* Icon = nullptr;
+		UTextBlock* Count = nullptr;
+	};
+	struct FQueueTile
+	{
+		EAstrosolRecipeId Shown = EAstrosolRecipeId::None;
+		UAstrosolUiButton* Button = nullptr;
+		UCanvasPanel* Icon = nullptr;
+	};
+	struct FIngredient
+	{
+		EAstrosolItemId Id = EAstrosolItemId::None;
+		int32 Need = 0;
+		EAstrosolRecipeId Option = EAstrosolRecipeId::None;
+		UTextBlock* Name = nullptr;
+		UTextBlock* Count = nullptr;
+	};
+
 	UPROPERTY()
 	TObjectPtr<AAstrosolCharacter> OwnerCharacter;
-
 	UPROPERTY()
 	TObjectPtr<UCanvasPanel> RootCanvas;
-
 	UPROPERTY()
-	TObjectPtr<UVerticalBox> InventoryPage;
-
-	UPROPERTY()
-	TObjectPtr<UVerticalBox> CraftingPage;
-
-	UPROPERTY()
-	TObjectPtr<UVerticalBox> RecipeHost;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> IntegrityText;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> CraftStatusText;
-
+	TObjectPtr<UAstrosolUiCustomScreen> CustomScreen;
 	UPROPERTY()
 	TObjectPtr<UBorder> ActionMenu;
 
-	UPROPERTY()
-	TObjectPtr<UBorder> ItemInfoPanel;
+	// Children of RootCanvas, which keeps them alive.
+	UWidget* FrameRoot = nullptr;
+	UTextBlock* StatusText = nullptr;
+	UTextBlock* TierText = nullptr;
+	TArray<FGrid> Grids;
+	TArray<UScrollBox*> Scrolls;
+	TArray<TFunction<void()>> Live;
 
-	UPROPERTY()
-	TObjectPtr<UTextBlock> ItemInfoName;
+	UEditableTextBox* SearchField = nullptr;
+	UAstrosolUiButton* CraftableToggle = nullptr;
+	UHorizontalBox* TabRow = nullptr;
+	UWrapBox* RecipeWrap = nullptr;
+	UScrollBox* RecipeScroll = nullptr;
+	UTextBlock* NoRecipes = nullptr;
+	TArray<TPair<FString, UAstrosolUiButton*>> Tabs;
+	TArray<FRecipeTile> Tiles;
+	TArray<FQueueTile> QueueTiles;
+	UTextBlock* QueueCount = nullptr;
+	UTextBlock* QueueStatus = nullptr;
+	UProgressBar* QueueBar = nullptr;
 
-	UPROPERTY()
-	TObjectPtr<UTextBlock> ItemInfoBlurb;
-
-	UPROPERTY()
-	TObjectPtr<UBorder> CraftInfoPanel;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> CraftInfoName;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> CraftInfoBlurb;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UAstrosolItemSlotWidget>> BackpackSlots;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UAstrosolItemSlotWidget>> EquipSlots;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UCanvasPanel>> QueueIcons;
-	TArray<EAstrosolRecipeId> QueueShown;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UTextBlock>> RecipeCountTexts;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UAstrosolCraftAction>> CraftActions;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UAstrosolRecipeSelect>> RecipeSelects;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UBorder>> RecipeIconBorders;
-
-	UPROPERTY()
-	TObjectPtr<UWidget> CardRoot;
-
-	UPROPERTY()
-	TObjectPtr<UWidget> CardClose;
-
-	UPROPERTY()
-	TObjectPtr<UWidget> TransferRoot;
-
-	UPROPERTY()
-	TObjectPtr<UWidget> TransferBackdrop;
-
-	UPROPERTY()
-	TObjectPtr<UWidget> TransferLeft;
-
-	UPROPERTY()
-	TObjectPtr<UWidget> TransferRight;
-
-	UPROPERTY()
-	TObjectPtr<UWidget> TransferMiddle;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> TransferTitle;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> TransferStatus;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> TransferInfoName;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> TransferInfoBlurb;
-
-	UPROPERTY()
-	TObjectPtr<UScrollBox> ContainerScroll;
-
-	UPROPERTY()
-	TObjectPtr<UUniformGridPanel> ContainerGrid;
-
-	UPROPERTY()
-	TObjectPtr<USizeBox> ContainerGridSize;
-
-	UPROPERTY()
-	TObjectPtr<UTexture2D> ArrowLeft;
-
-	UPROPERTY()
-	TObjectPtr<UTexture2D> ArrowRight;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UAstrosolItemSlotWidget>> TransferBackpackSlots;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UAstrosolItemSlotWidget>> TransferEquipSlots;
-
-	UPROPERTY()
-	TArray<TObjectPtr<UAstrosolItemSlotWidget>> ContainerSlots;
+	UVerticalBox* Details = nullptr;
+	TArray<FIngredient> Ingredients;
+	UTextBlock* AmountText = nullptr;
+	UTextBlock* HeldCountText = nullptr;
+	UAstrosolUiButton* CraftButton = nullptr;
+	UAstrosolUiButton* UseButton = nullptr;
 
 	TSharedPtr<IInputProcessor> Listener;
 	FAstrosolInventorySettings Settings;
+	FAstrosolUiKit Kit;
+	FAstrosolUiScreen Screen;
 	bool bTransfer = false;
 	bool bQuickHeld = false;
+	bool bCraftableOnly = false;
+	bool bTierSubtitle = false;
+	EAstrosolCraftTier BuiltTier = EAstrosolCraftTier::Survival;
+	FString Search;
+	FString Category;
+	EAstrosolRecipeId SelectedRecipe = EAstrosolRecipeId::None;
+	EAstrosolItemId PinnedItem = EAstrosolItemId::None;
+	EAstrosolItemId ShownItem = EAstrosolItemId::None;
+	EAstrosolRecipeId ShownRecipe = EAstrosolRecipeId::None;
+	bool bDetailsBuilt = false;
+	int32 CraftAmount = 1;
+	/** True once the player clicked one option of a grouped recipe. */
+	bool bOptionChosen = false;
+	EAstrosolSlotKind HoverKind = EAstrosolSlotKind::Backpack;
+	int32 HoverIndex = INDEX_NONE;
 	EAstrosolStackSide ActionSide = EAstrosolStackSide::Backpack;
-
-	TArray<EAstrosolRecipeId> VisibleRecipes;
-	TArray<int32> CraftCounts;
-	TArray<int32> LastCraftMax;
-	TArray<uint8> CraftCountTouched;
-
-	bool bBuilt = false;
-	bool bShowingCrafting = false;
-	EAstrosolCraftTier BuiltCrafterTier = EAstrosolCraftTier::Survival;
-	int32 HoveredBackpackIndex = INDEX_NONE;
-	int32 ActionBackpackIndex = INDEX_NONE;
-	EAstrosolSlotKind SelectedSlotKind = EAstrosolSlotKind::Backpack;
-	int32 SelectedSlotIndex = INDEX_NONE;
-	int32 SelectedRecipeSlot = INDEX_NONE;
-
-	void BuildInventory();
-	void BuildRecipeGrid(UVerticalBox* Page);
-	void RebuildRecipeGridIfNeeded();
-	UButton* MakeTextButton(const FName& Name, const FString& Label);
-	UButton* BindCraftButton(const FName& Name, const FString& Label, int32 RecipeSlot, int32 Action);
-	void ApplyIcon(UImage* Icon, EAstrosolItemId Id, float IconSize = 68.0f);
-	/** Fills a square with the icon of every output of a recipe. */
-	void FillRecipeIcon(UCanvasPanel* Box, EAstrosolRecipeId RecipeId, float IconSize);
-	void SetCraftCount(int32 RecipeSlot, int32 NewCount, bool bManual);
-	int32 MaxCraftsForSlot(int32 RecipeSlot) const;
-	void ShowActionMenu(EAstrosolStackSide Side, int32 BackpackIndex, const FVector2D& ScreenPosition);
-	void ShowItemInfo(EAstrosolItemId Id);
-	void ShowRecipeInfo(int32 RecipeSlot);
-	void ClearInfoSelection();
-	void RefreshInfoWindows();
-	void ApplySelectionHighlights();
-	void SetInfoWindowShown(UBorder* Panel, bool bShown);
-	USizeBox* AddCanvasInfoWindow(UCanvasPanel* Root, UBorder* Panel, const FName& SizeName);
-	UBorder* MakeInfoWindow(
-		const FName& PanelName,
-		TObjectPtr<UTextBlock>& OutName,
-		TObjectPtr<UTextBlock>& OutBlurb);
-	EAstrosolItemId ItemIdForSlot(EAstrosolSlotKind Kind, int32 Index) const;
-	EAstrosolItemId InfoItemId() const;
+	int32 ActionIndex = INDEX_NONE;
+	EAstrosolStackSide PinnedSide = EAstrosolStackSide::Backpack;
+	int32 PinnedIndex = INDEX_NONE;
 
 	UAstrosolInventoryComponent* GetInventory() const;
+	void BuildScreen();
+	UWidget* BuildColumn(const TArray<FAstrosolUiBlock>& Blocks, float DefaultWidth);
+	UWidget* BuildBlock(const FAstrosolUiBlock& Block, float Width);
+	float BlockWidth(const FAstrosolUiBlock& Block) const;
+	UAstrosolItemSlotWidget* MakeCell(EAstrosolSlotKind Kind, int32 Index, const FString& Ghost = FString());
+	UWidget* BuildGrid(const FAstrosolUiBlock& Block);
+	UWidget* BuildEquipment(const FAstrosolUiBlock& Block);
+	UWidget* BuildTransfer();
+	UWidget* BuildRecipes(const FAstrosolUiBlock& Block, float Width);
+	UWidget* BuildQueue(const FAstrosolUiBlock& Block, float Width);
+	UWidget* BuildLive(const FAstrosolUiBlock& Block);
+	UWidget* BuildTabs(const FAstrosolUiBlock& Block, float Width);
+	void FillRecipes();
+	void RefreshRecipes();
+	void RefreshQueue();
+	void RefreshDetails();
+	void BuildItemDetails(EAstrosolItemId Id);
+	void BuildRecipeDetails(EAstrosolRecipeId Id);
+	EAstrosolRecipeId AutoOption(EAstrosolRecipeId Id) const;
+	void ChooseOption(EAstrosolRecipeId Id);
+	void ChangeAmount(int32 Delta);
+	void CraftSelected();
+	void LeaveSearch();
+	FString HintText() const;
+
+	EAstrosolItemId ItemIdForSlot(EAstrosolSlotKind Kind, int32 Index) const;
+	void ShowActionMenu(EAstrosolStackSide Side, int32 Index, const FVector2D& ScreenPosition);
+	void HideActionMenu();
 	bool IsListening() const;
 	bool IsQuickDown(const FModifierKeysState& Modifiers) const;
 	UAstrosolItemSlotWidget* FindSlotAt(const FVector2D& ScreenPosition) const;
@@ -274,13 +176,4 @@ private:
 	void AfterStackChange(EAstrosolStackResult Result, EAstrosolStackSide Target);
 	void RefreshHeld();
 	void MoveAll(EAstrosolStackSide From);
-	void SetTransferShown(bool bShown);
-	void BuildTransfer();
-	void BuildContainerSlots(int32 Count);
-	void RefreshTransfer();
-	UWidget* MakeTransferButton(bool bTake);
-	UTexture2D* MakeArrowTexture(bool bLeft);
-	UTextBlock* MakeLabel(const FString& Text, const FLinearColor& Color, int32 Size);
-	UBorder* MakeTransferPanel(UVerticalBox* Content);
-	FString HintText(bool bForTransfer) const;
 };

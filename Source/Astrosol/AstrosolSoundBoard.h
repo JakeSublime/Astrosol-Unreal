@@ -8,7 +8,7 @@ class AAstrosolCharacter;
 class UAstrosolPcmWave;
 class UAudioComponent;
 
-/** Sounds of the drop pod opening. The first three loop. */
+/** Sounds of the drop pod opening, from assets/audio/pod-sounds. The first three loop. */
 enum class EAstrosolPodSound : uint8
 {
 	Alarm,
@@ -16,6 +16,7 @@ enum class EAstrosolPodSound : uint8
 	Thrusters,
 	Touchdown,
 	HatchBlast,
+	Fall,
 	Count
 };
 
@@ -56,6 +57,8 @@ public:
 	void TrackHeadTurn(const FRotator& Look, float DeltaSeconds, bool bActive);
 	void PlaySunshade(bool bDown);
 	void PlaySuitClick();
+	void PlayUiClick();
+	void PlayInventory(bool bOpen);
 	void PlayFootstep(bool bLeft);
 	/** 1 is full thrust, a smaller share is air steering, 0 stops the loop. */
 	void SetJumpJetSound(float Share);
@@ -80,7 +83,7 @@ public:
 	static constexpr float OneShotVolume = 0.45f;
 	static constexpr float PodVolume = 1.0f;
 	static constexpr float BreathVolume = 0.20f;
-	static constexpr float SuitHumVolume = 0.12f;
+	static constexpr float SuitHumVolume = 0.25f;
 	static constexpr float GasLeakVolume = 0.45f;
 
 private:
@@ -155,7 +158,7 @@ private:
 	UAstrosolPcmWave* LoadOgg(const TCHAR* FileName, bool bLoop);
 	bool FindOggPath(const TCHAR* FileName, FString& OutPath) const;
 	UAudioComponent* MakePlayer(UAstrosolPcmWave* Wave, float Volume, bool bStartPlaying);
-	void PlayCue(UAstrosolPcmWave* Wave, const TCHAR* CueName);
+	void PlayCue(UAstrosolPcmWave* Wave, const TCHAR* CueName, float Volume = -1.0f);
 	void StopConverterBlip();
 	void SetLoopPlaying(UAudioComponent* Player, UAstrosolPcmWave* Wave, bool bActive, const TCHAR* LoopName);
 
@@ -192,7 +195,16 @@ private:
 	TArray<TObjectPtr<UAudioComponent>> SunshadeVoices;
 
 	UPROPERTY()
-	TObjectPtr<UAstrosolPcmWave> FabricWave;
+	TArray<TObjectPtr<UAstrosolPcmWave>> FabricWaves;
+
+	UPROPERTY()
+	TObjectPtr<UAstrosolPcmWave> InventoryOpenWave;
+
+	UPROPERTY()
+	TObjectPtr<UAstrosolPcmWave> InventoryCloseWave;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UAudioComponent>> InventoryVoices;
 
 	UPROPERTY()
 	TArray<TObjectPtr<UAudioComponent>> FabricVoices;
@@ -255,6 +267,8 @@ private:
 	int32 CurrentRadiation = INDEX_NONE;
 	int32 NextSunshadeVoice = 0;
 	int32 NextFabricVoice = 0;
+	int32 LastFabricIndex = INDEX_NONE;
+	int32 NextInventoryVoice = 0;
 	int32 NextClickVoice = 0;
 	int32 NextGruntVoice = 0;
 	int32 NextHungerVoice = 0;
@@ -266,6 +280,7 @@ private:
 	bool bSuitSoundsLoaded = false;
 	bool bSunshadeDown = false;
 	bool bJumpJetPlaying = false;
+	bool bHumCut = false;
 	bool bHeadTracking = false;
 	bool bWasLowHealth = false;
 	bool bWasHungry = false;

@@ -59,6 +59,9 @@ Later, the companion can be an insect.
 
 Survival drain, the wrist display, inventory, the survival suit recipes, climate control, the survival jump jet, and the sprint cost are in the game. The suit work below is still ahead.
 
+### Taking the suit off
+The suit can be taken off and swapped, but only inside a room pressurized with oxygen. Everywhere else it stays on. This arrives with the sealed rooms under Building.
+
 ### Modular plates
 External plates have their own integrity and set how well the suit takes hits. Plates are swapped, crafted, and repaired.
 
@@ -98,7 +101,7 @@ Raising Grox's processing improves how sharply it notices, how well it reads mem
 A find or a new craft can give Grox an idea. You send him to research it.
 
 ### Waypoints
-There is no minimap. From the wrist, set a waypoint and Grox remembers it. Choose one to return to, and a small arrow guides you there.
+The minimap is in the game on the wrist and in the drop pod. From the wrist map, set a waypoint and Grox remembers it. Choose one to return to, and a small arrow guides you there.
 
 ## Inventory
 
@@ -112,7 +115,7 @@ The backpack uses mass. There is no limit on how many of one material or item yo
 
 ## Crafting
 
-Refining recipes for every ore and rock layer are in the game, from tier 0 to tier 4, along with the suit repair kit. The crafting work below is still ahead.
+Refining recipes for every ore are in the game, from tier 0 to tier 4, along with regolith, breccia, and silica sand and the suit repair kit. Sands from the deeper rock layers are switched off. The crafting work below is still ahead.
 
 ### Food production
 Food grows past emergency rations, from simple production up to crops.
@@ -121,7 +124,7 @@ Food grows past emergency rations, from simple production up to crops.
 Recipes extend from refined materials through components and finished parts to higher tiers.
 
 ### Sodium
-Sodium becomes the first battery metal. Lithium comes later, from the deep brine.
+Sodium goes into the sodium battery, the third step on the battery ladder. Lithium comes later, from the deep brine, for the two best batteries.
 
 ### Rare earths
 Rare earth concentrate gets uses of its own. Neodymium oxide becomes the laser metal.
@@ -136,7 +139,7 @@ Plutonium is refined from uranium. It is never mined.
 Lithium carbonate, graphite powder, and gold ingots get sources and uses. Art for these already exists in `Content/Astrosol/Items`.
 
 ### Material uses
-Every refined material gets a use, such as glass and optics from silica sand.
+Every refined material gets a use, such as glass and optics from silica sand. The switched-off rock sands can come back once they have uses.
 
 ### Kits
 Med kits get a recipe.
@@ -168,6 +171,14 @@ Solar works in daylight only. Thorium is the milder first nuclear step. Uranium 
 ### Power storage
 Batteries, then capacitors and supercapacitors, hold charge on the same empty-to-full scale.
 
+Batteries, from worst to best:
+
+1. Basic electrolytic battery
+2. Sulfuric acid battery
+3. Sodium battery
+4. Lithium-ion battery
+5. Lithium graphite battery
+
 ### Grid readout
 Selecting a grid shows generation, load, storage, and cable status.
 
@@ -197,13 +208,16 @@ When the research ends, every entry on the list has been learned.
 ## Building
 
 ### Stations
-Placed shelters, storage, and fabrication machines take over work the suit panel cannot do. Sealed rooms can hold atmosphere.
+Placed shelters, storage, and fabrication machines take over work the suit panel cannot do. Sealed rooms can hold atmosphere. A room pressurized with oxygen is the only place the suit can come off.
 
 ### Conveyors
 Ducts move materials from raw to component to finished part to the next tier.
 
+### Ladders
+Ladders can be placed in the world and climbed up and down.
+
 ### Elevators
-Vertical travel is industrial lifts, not flight boots.
+Long vertical travel is industrial lifts, not flight boots.
 
 ### Automation
 Machines run those chains on their own. They share the compute pool with research. The single research focus stays the default.
@@ -226,6 +240,8 @@ Display, audio, and controls from the main menu. Some balance values can be chan
 
 ## UI
 
+The shared UI system, with JSON templates and per-object screens, is in the game. Future storage units and machines describe their screens with it.
+
 ### Splash
 A splash screen comes before the main menu.
 
@@ -233,7 +249,7 @@ A splash screen comes before the main menu.
 The game opens on a main menu with New Game, Continue, Load, Settings, and Exit.
 
 ### Pause menu
-A pause menu stops play.
+A basic pause menu with Resume and Quit game is in the game. Saving and settings will join it.
 
 ### Readouts
 Grox keeps a dialogue log. The pack can show its energy list. Research status stays on a readout.

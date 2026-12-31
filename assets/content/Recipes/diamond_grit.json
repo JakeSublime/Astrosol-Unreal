@@ -1,6 +1,7 @@
 {
   "name": "Diamond grit",
   "description": "Crushes diamond into diamond grit. Kept for later crafting.",
+  "category": "Materials",
   "tier": 3,
   "seconds": 15,
   "order": 13,

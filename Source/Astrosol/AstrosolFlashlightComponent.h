@@ -24,9 +24,13 @@ public:
 
 	virtual void BeginPlay() override;
 
+	/** True while the lamp is lit. */
 	bool IsOn() const { return bLampOn; }
+	/** True while the switch is on, even when the suit has no power for the lamp. */
+	bool IsSwitchedOn() const { return bSwitchedOn; }
 	void Toggle();
-	void ForceOff();
+	/** Silently lights or darkens a switched-on lamp as suit power comes and goes. */
+	void UpdatePower();
 	void AttachToHelmet();
 
 private:
@@ -37,6 +41,7 @@ private:
 	TObjectPtr<UPointLightComponent> InteriorLamp;
 
 	bool bLampOn = false;
+	bool bSwitchedOn = false;
 	bool bMountedOnHelmet = false;
 
 	void EnsureLamp();

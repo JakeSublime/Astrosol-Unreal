@@ -263,6 +263,7 @@ private:
 	int32 OreSiteSize = 10;
 	int32 OrePocketPeriod = 3;
 	float OrePocketThreshold = 0.82f;
+	float OreVisibility = 0.75f;
 	TArray<FAstrosolHostLayer> HostLayers;
 	TArray<FAstrosolOreSpawn> Ores;
 	TArray<FAstrosolTerrainTable::EKind> MaterialKinds;

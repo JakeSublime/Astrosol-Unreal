@@ -13,8 +13,7 @@
   "spawn": {
     "min_depth": 1500,
     "max_depth": 1750,
-    "rarity": "rare",
-    "site_span": 28,
+    "rarity": 1,
     "salt": 15427,
     "order": 13
   }

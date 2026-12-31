@@ -8,6 +8,7 @@ class AAstrosolCharacter;
 class AVoxelWorld;
 class UAstrosolContainerComponent;
 class UAstrosolMoonInvokerComponent;
+class UAstrosolWristDisplay;
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
 class UProceduralMeshComponent;
@@ -25,7 +26,8 @@ enum class EAstrosolDropPodCue : uint8
 	ThrustersEase,
 	ThrustersStop,
 	Touchdown,
-	HatchBlast
+	HatchBlast,
+	Fall
 };
 
 /**
@@ -56,6 +58,10 @@ public:
 	FVector GetExitGround() const { return Landing.TransformPosition(ExitGround); }
 	/** Updates the locker prompt. Called on a short timer. */
 	void UpdateLockerPrompt();
+
+	/** For the automated capture: starts the fall or blows the hatch. */
+	void CaptureSkipTo(bool bBlowHatch);
+	FVector CaptureScreenPoint(int32 Index) const;
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -158,6 +164,18 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UAstrosolContainerComponent> Locker;
+
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> ScreenMesh;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UAstrosolWristDisplay>> Screens;
+
+	float ScreenRefreshSeconds = 0.0f;
+	void BuildScreens();
+	void UpdateScreens(float DeltaSeconds);
+	void RefreshScreens();
+	void TurnOffScreens();
 
 	TWeakObjectPtr<AAstrosolCharacter> Rider;
 	TWeakObjectPtr<AVoxelWorld> VoxelWorld;

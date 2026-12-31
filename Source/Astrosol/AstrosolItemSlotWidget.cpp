@@ -1,161 +1,84 @@
 #include "AstrosolItemSlotWidget.h"
 
-#include "Astrosol.h"
 #include "AstrosolInventoryWidget.h"
-#include "AstrosolUiIcons.h"
-#include "Blueprint/WidgetTree.h"
+#include "AstrosolUi.h"
 #include "Components/Border.h"
 #include "Components/Image.h"
 #include "Components/Overlay.h"
-#include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
-#include "Engine/Texture2D.h"
-#include "Input/Events.h"
 
-void UAstrosolItemSlotWidget::SetupSlot(
-	UAstrosolInventoryWidget* InOwner,
-	EAstrosolSlotKind InKind,
-	int32 InIndex,
-	float InCellSize,
-	float InIconSize)
+void UAstrosolItemSlotWidget::SetupSlot(UAstrosolInventoryWidget* InOwner, EAstrosolSlotKind InKind, int32 InIndex, const FLinearColor& InAccent, const FString& Ghost)
 {
+	using namespace AstrosolUi;
 	OwnerInventory = InOwner;
 	SlotKind = InKind;
 	SlotIndex = InIndex;
-	CellSize = InCellSize;
-	IconSize = InIconSize;
-	BuildSlot();
-	if (USizeBox* Size = Cast<USizeBox>(GetRootWidget()))
+	Accent = InAccent;
+	const FAstrosolUiTheme& T = Theme();
+	const FAstrosolUiKit Kit(WidgetTree, Accent);
+	IconSize = T.IconSize();
+
+	UOverlay* Stack = Kit.Make<UOverlay>();
+	Glow = Kit.Panel(nullptr, Box(Alpha(Accent, 0.16f)), FMargin(0.0f));
+	Glow->SetVisibility(ESlateVisibility::HitTestInvisible);
+	Glow->SetRenderOpacity(0.0f);
+	Layer(Stack, Glow);
+	if (!Ghost.IsEmpty())
 	{
-		Size->SetWidthOverride(CellSize);
-		Size->SetHeightOverride(CellSize);
-		Size->SetMinDesiredWidth(CellSize);
-		Size->SetMinDesiredHeight(CellSize);
-		Size->SetMaxDesiredWidth(CellSize);
-		Size->SetMaxDesiredHeight(CellSize);
+		GhostIcon = Kit.Glyph(Ghost, IconSize * 0.7f, Alpha(T.Muted, 0.4f));
+		Layer(Stack, GhostIcon, HAlign_Center, VAlign_Center);
 	}
+	Icon = Kit.Make<UImage>();
+	Layer(Stack, Kit.Sized(Icon, IconSize, IconSize), HAlign_Center, VAlign_Center);
+	CountText = Kit.Number(TEXT(""));
+	CountText->SetShadowOffset(FVector2D(1.0f, 1.0f));
+	CountText->SetShadowColorAndOpacity(FLinearColor(0, 0, 0, 0.9f));
+	Layer(Stack, CountText, HAlign_Right, VAlign_Bottom, FMargin(0, 0, 5, 2));
+
+	SlotBorder = Kit.Panel(Stack, SlotBrush(false, Accent), FMargin(0.0f));
+	WidgetTree->RootWidget = Kit.Sized(SlotBorder, T.SlotSize, T.SlotSize);
+	RefreshSlot(EAstrosolItemId::None, 0);
 }
 
 void UAstrosolItemSlotWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 	SetVisibility(ESlateVisibility::Visible);
-	BuildSlot();
-}
-
-void UAstrosolItemSlotWidget::BuildSlot()
-{
-	if (bBuilt || !WidgetTree)
-	{
-		return;
-	}
-
-	USizeBox* Size = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("SlotSize"));
-	SlotBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("SlotBorder"));
-	UOverlay* Overlay = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass(), TEXT("SlotOverlay"));
-	USizeBox* IconBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("SlotIconSize"));
-	Icon = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), TEXT("SlotIcon"));
-	CountText = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("SlotCount"));
-	if (!Size || !SlotBorder || !Overlay || !IconBox || !Icon || !CountText)
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolItemSlot build"),
-			TEXT("UAstrosolItemSlotWidget::BuildSlot"),
-			TEXT("Failed to create an inventory slot widget"));
-		return;
-	}
-
-	Size->SetWidthOverride(CellSize);
-	Size->SetHeightOverride(CellSize);
-	Size->SetMinDesiredWidth(CellSize);
-	Size->SetMinDesiredHeight(CellSize);
-	Size->SetMaxDesiredWidth(CellSize);
-	Size->SetMaxDesiredHeight(CellSize);
-	SlotBorder->SetBrushColor(FLinearColor(0.28f, 0.30f, 0.32f, 1.0f));
-	SlotBorder->SetPadding(FMargin(1.0f));
-	UBorder* Inner = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("SlotInner"));
-	if (!Inner)
-	{
-		AstrosolLogFailure(
-			TEXT("AstrosolItemSlot inner"),
-			TEXT("UAstrosolItemSlotWidget::BuildSlot"),
-			TEXT("Failed to create the inner slot border"));
-		return;
-	}
-	Inner->SetBrushColor(FLinearColor(0.05f, 0.055f, 0.06f, 1.0f));
-	Inner->SetPadding(FMargin(4.0f));
-	IconBox->SetWidthOverride(IconSize);
-	IconBox->SetHeightOverride(IconSize);
-	IconBox->SetContent(Icon);
-	CountText->SetColorAndOpacity(FSlateColor(FLinearColor(0.86f, 0.88f, 0.86f, 1.0f)));
-	FSlateFontInfo Font = CountText->GetFont();
-	Font.Size = 10;
-	CountText->SetFont(Font);
-	if (UOverlaySlot* IconSlot = Overlay->AddChildToOverlay(IconBox))
-	{
-		IconSlot->SetHorizontalAlignment(HAlign_Center);
-		IconSlot->SetVerticalAlignment(VAlign_Center);
-	}
-	if (UOverlaySlot* CountSlot = Overlay->AddChildToOverlay(CountText))
-	{
-		CountSlot->SetHorizontalAlignment(HAlign_Right);
-		CountSlot->SetVerticalAlignment(VAlign_Top);
-		CountSlot->SetPadding(FMargin(0.0f, 2.0f, 3.0f, 0.0f));
-	}
-	Inner->SetContent(Overlay);
-	SlotBorder->SetContent(Inner);
-	Size->SetContent(SlotBorder);
-	WidgetTree->RootWidget = Size;
-	bBuilt = true;
 }
 
 void UAstrosolItemSlotWidget::SetHighlighted(bool bSelected)
 {
-	if (SlotBorder)
+	if (SlotBorder && bHighlighted != bSelected)
 	{
-		SlotBorder->SetBrushColor(bSelected
-			? FLinearColor(0.86f, 0.68f, 0.22f, 1.0f)
-			: FLinearColor(0.28f, 0.30f, 0.32f, 1.0f));
-		SlotBorder->SetPadding(FMargin(bSelected ? 2.0f : 1.0f));
+		bHighlighted = bSelected;
+		SlotBorder->SetBrush(AstrosolUi::SlotBrush(bSelected, Accent));
 	}
 }
 
-void UAstrosolItemSlotWidget::RefreshSlot(EAstrosolItemId Id, int32 Count, bool bSelected)
+void UAstrosolItemSlotWidget::RefreshSlot(EAstrosolItemId Id, int32 Count)
 {
-	BuildSlot();
-	ItemId = (Id == EAstrosolItemId::None || Count <= 0) ? EAstrosolItemId::None : Id;
-	SetHighlighted(bSelected);
-	if (Icon)
+	const EAstrosolItemId NewId = Count > 0 ? Id : EAstrosolItemId::None;
+	const int32 NewCount = NewId == EAstrosolItemId::None ? 0 : Count;
+	if (!Icon || (NewId == ItemId && NewCount == ShownCount))
 	{
-		if (ItemId == EAstrosolItemId::None)
-		{
-			Icon->SetVisibility(ESlateVisibility::Hidden);
-		}
-		else if (UTexture2D* Texture = AstrosolLoadItemIcon(ItemId))
-		{
-			Icon->SetBrushFromTexture(Texture, false);
-			FSlateBrush Brush = Icon->GetBrush();
-			Brush.ImageSize = FVector2D(IconSize, IconSize);
-			Icon->SetBrush(Brush);
-			Icon->SetVisibility(ESlateVisibility::HitTestInvisible);
-		}
-		else
-		{
-			Icon->SetVisibility(ESlateVisibility::Hidden);
-		}
+		return;
 	}
-	if (CountText)
+	if (NewId != ItemId || ShownCount < 0)
 	{
-		CountText->SetText(ItemId == EAstrosolItemId::None || Count <= 0
-			? FText::GetEmpty()
-			: FText::FromString(FString::FromInt(Count)));
+		AstrosolUi::SetItemIcon(Icon, NewId, IconSize);
+		AstrosolUi::Show(GhostIcon, NewId == EAstrosolItemId::None, ESlateVisibility::HitTestInvisible);
 	}
+	ItemId = NewId;
+	ShownCount = NewCount;
+	const bool bCount = NewCount > 0 && SlotKind != EAstrosolSlotKind::Equipment;
+	CountText->SetText(bCount ? FText::FromString(FString::FromInt(NewCount)) : FText::GetEmpty());
 }
 
 void UAstrosolItemSlotWidget::NativeOnMouseEnter(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
 	Super::NativeOnMouseEnter(InGeometry, InMouseEvent);
+	AstrosolUi::Fade(Glow, 1.0f, AstrosolUi::Theme().HoverSeconds);
 	if (OwnerInventory)
 	{
 		OwnerInventory->HandleSlotHover(SlotKind, SlotIndex);
@@ -165,6 +88,7 @@ void UAstrosolItemSlotWidget::NativeOnMouseEnter(const FGeometry& InGeometry, co
 void UAstrosolItemSlotWidget::NativeOnMouseLeave(const FPointerEvent& InMouseEvent)
 {
 	Super::NativeOnMouseLeave(InMouseEvent);
+	AstrosolUi::Fade(Glow, 0.0f, AstrosolUi::Theme().HoverSeconds);
 	if (OwnerInventory)
 	{
 		OwnerInventory->HandleSlotUnhover(SlotKind, SlotIndex);

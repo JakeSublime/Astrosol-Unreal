@@ -553,6 +553,26 @@ void UAstrosolSuitComponent::StartPodFall(float SecondsToGround)
 		return;
 	}
 	StartFall(EClip::PodFall);
+	PodScreenOn = PodScreenOff = -1.0f;
+	if (const UAnimSequence* Fall = Clip(EClip::PodFall))
+	{
+		for (const FAnimSyncMarker& Marker : Fall->AuthoredSyncMarkers)
+		{
+			if (Marker.MarkerName == FName(TEXT("WristScreenOn")))
+			{
+				PodScreenOn = Marker.Time;
+			}
+			else if (Marker.MarkerName == FName(TEXT("WristScreenOff")))
+			{
+				PodScreenOff = Marker.Time;
+			}
+		}
+		if (PodScreenOn < 0.0f || PodScreenOff <= PodScreenOn)
+		{
+			AstrosolLogFailure(TEXT("AstrosolSuit pod fall markers"), TEXT("UAstrosolSuitComponent::StartPodFall"),
+				TEXT("pod_fall is missing WristScreenOn or WristScreenOff, so the wrist screen stays dark during the fall"));
+		}
+	}
 	// Stretch the opening so the hands meet the ground as the carry ends.
 	FallRate = FMath::Clamp(AstrosolSuit::PodHandsDown / FMath::Max(SecondsToGround, 0.05f), 0.25f, 3.0f);
 }
@@ -823,6 +843,14 @@ void UAstrosolSuitComponent::ClickWrist()
 	WristDisplay->HandleClick(PC, OwnerCharacter->GetSurvival());
 }
 
+void UAstrosolSuitComponent::StepWristPage(int32 Step)
+{
+	if (IsWristRaised())
+	{
+		WristDisplay->StepPage(Step);
+	}
+}
+
 bool UAstrosolSuitComponent::ProjectWristScreen(APlayerController* PC, FVector2D& OutViewport) const
 {
 	return WristDisplay && WristDisplay->ProjectCenterToViewport(PC, OutViewport);
@@ -911,10 +939,15 @@ void UAstrosolSuitComponent::UpdateWrist(float DeltaTime)
 		Pose.WristMoveWeight = Approach(Pose.WristMoveWeight, 0.0f, DeltaTime, ArmBlend);
 	}
 
+	if (AAstrosolCharacter* MutableOwner = Character())
+	{
+		MutableOwner->SetWristRaised(IsWristRaised());
+	}
 	if (WristDisplay)
 	{
-		WristDisplay->SetShown(bUp, OwnerCharacter->GetSurvival());
-		if (Wrist == EWrist::Up)
+		const bool bPodCheck = bFalling && BodyClip == EClip::PodFall && Pose.Body.Time >= PodScreenOn && Pose.Body.Time < PodScreenOff;
+		WristDisplay->SetShown(bUp || bPodCheck, OwnerCharacter->GetSurvival());
+		if (Wrist == EWrist::Up && OwnerCharacter->IsWristCursorActive())
 		{
 			// Hover has to follow the mouse and the swaying arm this frame.
 			APlayerController* PC = Cast<APlayerController>(OwnerCharacter->GetController());
@@ -925,10 +958,6 @@ void UAstrosolSuitComponent::UpdateWrist(float DeltaTime)
 			WristDisplay->ClearHover();
 		}
 		WristDisplay->Advance(DeltaTime);
-	}
-	if (AAstrosolCharacter* MutableOwner = Character())
-	{
-		MutableOwner->SetWristCursor(WristDisplay && Wrist == EWrist::Up);
 	}
 }
 

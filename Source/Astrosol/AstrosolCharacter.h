@@ -13,6 +13,7 @@ class UAstrosolHudWidget;
 class UAstrosolInventoryComponent;
 class UAstrosolInventoryWidget;
 class UAstrosolJumpJetComponent;
+class UAstrosolPauseWidget;
 class UAstrosolMiningComponent;
 class UAstrosolSuitComponent;
 class UAstrosolSurvivalComponent;
@@ -94,6 +95,9 @@ class ASTROSOL_API AAstrosolCharacter : public ACharacter
 	UPROPERTY()
 	TObjectPtr<UAstrosolCheatWidget> CheatWidget;
 
+	UPROPERTY()
+	TObjectPtr<UAstrosolPauseWidget> PauseWidget;
+
 public:
 	AAstrosolCharacter();
 
@@ -115,6 +119,10 @@ public:
 	bool IsWristCursorActive() const { return bWristCursor; }
 	/** Frees the cursor for the wrist display, or gives the mouse back to look. */
 	void SetWristCursor(bool bActive);
+	/** Called by the suit as the wrist display comes up or goes down. */
+	void SetWristRaised(bool bRaised);
+	bool IsPauseMenuOpen() const { return bPauseOpen; }
+	void SetPauseMenuOpen(bool bOpen);
 	bool IsInventoryOpen() const { return bInventoryOpen; }
 	void CloseInventory();
 	/** Opens the backpack beside a container. */
@@ -204,6 +212,16 @@ protected:
 	void PlaceStarted();
 	void PlaceCompleted();
 	void HandleEscape();
+	void BindPlayKey(UInputComponent* Input, const FKey& Key, void (AAstrosolCharacter::*Handler)());
+	void BindGroupedKeys(UInputComponent* Input);
+	bool IsWristGroupActive() const;
+	void ToggleWristCursor();
+	void WristNextPage();
+	void WristPreviousPage();
+	void StepHotbar(int32 Step);
+	void HotbarNext();
+	void HotbarPrevious();
+	void StartUiCapture();
 	void Hotbar1();
 	void Hotbar2();
 	void Hotbar3();
@@ -221,6 +239,13 @@ private:
 	bool bDropPodLookLocked = false;
 	bool bInventoryOpen = false;
 	bool bWristCursor = false;
+	bool bWristCursorWanted = false;
+	bool bPauseOpen = false;
+	FKey PauseKey;
+	FKey TakenJumpKey;
+	FKey TakenUseKey;
+	FKey TakenInventoryKey;
+	TArray<FKey> TakenMoveKeys;
 	bool bCheatMenuOpen = false;
 	bool bIgnoreSpawnLand = true;
 	bool bWasAirborne = false;

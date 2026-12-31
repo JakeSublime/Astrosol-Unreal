@@ -1,6 +1,7 @@
 {
   "name": "Thorium oxide",
   "description": "Refines thorite with sulfur into thorium oxide. Kept for later power.",
+  "category": "Power",
   "tier": 2,
   "seconds": 20,
   "order": 13,

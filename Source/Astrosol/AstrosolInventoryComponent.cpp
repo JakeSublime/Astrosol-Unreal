@@ -130,6 +130,59 @@ int32 UAstrosolInventoryComponent::GetMaxCrafts(EAstrosolRecipeId RecipeId) cons
 	return FMath::Max(0, FMath::Min(CountAffordableCrafts(*Recipe), FreeSlots));
 }
 
+TArray<EAstrosolRecipeId> UAstrosolInventoryComponent::PlanGroupCrafts(EAstrosolRecipeId First, bool bOnlyFirst) const
+{
+	TArray<EAstrosolRecipeId> Plan;
+	TArray<EAstrosolRecipeId> Options;
+	if (bOnlyFirst)
+	{
+		Options.Add(First);
+	}
+	else
+	{
+		Options = AstrosolCraft::OptionsFor(First, GetCrafterTier());
+		Options.Remove(First);
+		Options.Insert(First, 0);
+	}
+	const int32 FreeSlots = AstrosolItems::CraftQueueSlots - CraftQueue.Num();
+	// Options can share an ingredient, such as water, so each planned craft sets its share aside.
+	TMap<EAstrosolItemId, int32> Left;
+	for (EAstrosolRecipeId Id : Options)
+	{
+		const FAstrosolCraftRecipe* Recipe = AstrosolCraft::FindRecipe(Id);
+		if (!Recipe || !AstrosolCraft::CrafterCanUse(GetCrafterTier(), Recipe->Tier))
+		{
+			continue;
+		}
+		int32 Affordable = CountAffordableCrafts(*Recipe);
+		for (const FAstrosolCraftAmount& Input : Recipe->Inputs)
+		{
+			if (!Left.Contains(Input.Id))
+			{
+				Left.Add(Input.Id, CountItem(Input.Id));
+			}
+			if (Input.Count > 0)
+			{
+				Affordable = FMath::Min(Affordable, Left[Input.Id] / Input.Count);
+			}
+		}
+		Affordable = FMath::Min(Affordable, FreeSlots - Plan.Num());
+		if (Affordable <= 0)
+		{
+			continue;
+		}
+		for (const FAstrosolCraftAmount& Input : Recipe->Inputs)
+		{
+			Left[Input.Id] -= Input.Count * Affordable;
+		}
+		for (int32 Index = 0; Index < Affordable; ++Index)
+		{
+			Plan.Add(Id);
+		}
+	}
+	return Plan;
+}
+
 void UAstrosolInventoryComponent::SetSelectedHotbar(int32 Index)
 {
 	if (Index >= 0 && Index < AstrosolItems::HotbarSlots)
@@ -361,6 +414,30 @@ bool UAstrosolInventoryComponent::UseBackpackItem(int32 BackpackIndex)
 
 	ClearHotbarIfGone(Id);
 	return true;
+}
+
+bool UAstrosolInventoryComponent::CancelQueuedJob(int32 Index)
+{
+	if (!CraftQueue.IsValidIndex(Index) || CraftQueue[Index].bStarted)
+	{
+		return false;
+	}
+	CraftQueue.RemoveAt(Index);
+	return true;
+}
+
+float UAstrosolInventoryComponent::GetCraftProgress() const
+{
+	if (CraftQueue.Num() == 0 || !CraftQueue[0].bStarted)
+	{
+		return 0.0f;
+	}
+	const FAstrosolCraftRecipe* Recipe = AstrosolCraft::FindRecipe(CraftQueue[0].RecipeId);
+	if (!Recipe || Recipe->Seconds <= 0.0f)
+	{
+		return 1.0f;
+	}
+	return FMath::Clamp(1.0f - CraftQueue[0].RemainingSeconds / Recipe->Seconds, 0.0f, 1.0f);
 }
 
 bool UAstrosolInventoryComponent::QueueRecipe(EAstrosolRecipeId RecipeId, int32 Count)

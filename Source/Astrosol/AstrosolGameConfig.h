@@ -20,7 +20,12 @@ namespace AstrosolGameConfig
 	FString GetString(const TCHAR* Key, const FString& Fallback);
 	FLinearColor GetColor(const TCHAR* Key, const FLinearColor& Fallback);
 	FKey GetBind(const TCHAR* Action, const FKey& Fallback);
+	/** The player's saved choice, or mouse_sensitivity from Config/controls.cfg. */
 	float GetMouseSensitivity();
+	void SetMouseSensitivity(float Value);
+	void SaveMouseSensitivity();
+	constexpr float MouseSensitivityMin = 0.1f;
+	constexpr float MouseSensitivityMax = 3.0f;
 
 	/** Entries of one section, in the order they appear in that file. */
 	void GetSection(const TCHAR* FileName, const TCHAR* Section, TArray<TPair<FString, FString>>& Out);

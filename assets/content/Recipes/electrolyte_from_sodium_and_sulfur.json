@@ -1,6 +1,8 @@
 {
-  "name": "Electrolyte from sodium and sulfur",
-  "description": "Mixes sodium, sulfur, and water to make electrolyte. Electrolyte is used to craft the basic suit recharger.",
+  "name": "Electrolyte",
+  "description": "Mixes sodium, sulfur, and water into a larger batch of electrolyte. Electrolyte is used to craft the basic suit recharger.",
+  "category": "Materials",
+  "group": "electrolyte",
   "tier": 1,
   "seconds": 6,
   "order": 40,

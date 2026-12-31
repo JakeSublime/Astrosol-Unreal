@@ -3,6 +3,7 @@
 #include "Astrosol.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/DateTime.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -40,6 +41,7 @@ namespace AstrosolGameConfig
 			TEXT("dust.cfg"),
 			TEXT("drop_pod.cfg"),
 			TEXT("inventory.cfg"),
+			TEXT("ui.cfg"),
 			TEXT("suit.cfg"),
 			TEXT("jump_jet.cfg"),
 			TEXT("footprints.cfg"),
@@ -406,9 +408,54 @@ namespace AstrosolGameConfig
 		return Key;
 	}
 
+	namespace
+	{
+		float GSavedSensitivity = 0.0f;
+		bool bSavedSensitivityRead = false;
+		const TCHAR* SensitivitySection = TEXT("Astrosol.Controls");
+	}
+
 	float GetMouseSensitivity()
 	{
-		return FMath::Max(GetFloat(TEXT("mouse_sensitivity"), 1.0f), 0.01f);
+		if (!bSavedSensitivityRead && GConfig)
+		{
+			bSavedSensitivityRead = true;
+			float Saved = 0.0f;
+			if (GConfig->GetFloat(SensitivitySection, TEXT("MouseSensitivity"), Saved, GGameUserSettingsIni))
+			{
+				if (FMath::IsFinite(Saved) && Saved > 0.0f)
+				{
+					GSavedSensitivity = FMath::Clamp(Saved, MouseSensitivityMin, MouseSensitivityMax);
+				}
+				else
+				{
+					AstrosolLogFailure(TEXT("AstrosolGameConfig sensitivity"), TEXT("AstrosolGameConfig::GetMouseSensitivity"),
+						TEXT("The saved mouse sensitivity is invalid, so mouse_sensitivity from Config/controls.cfg is used"));
+				}
+			}
+		}
+		return GSavedSensitivity > 0.0f ? GSavedSensitivity : FMath::Max(GetFloat(TEXT("mouse_sensitivity"), 1.0f), 0.01f);
+	}
+
+	void SetMouseSensitivity(float Value)
+	{
+		bSavedSensitivityRead = true;
+		GSavedSensitivity = FMath::Clamp(Value, MouseSensitivityMin, MouseSensitivityMax);
+	}
+
+	void SaveMouseSensitivity()
+	{
+		if (!GConfig)
+		{
+			AstrosolLogFailure(TEXT("AstrosolGameConfig sensitivity"), TEXT("AstrosolGameConfig::SaveMouseSensitivity"),
+				TEXT("No config cache, so mouse sensitivity lasts only for this run"));
+			return;
+		}
+		if (GSavedSensitivity > 0.0f)
+		{
+			GConfig->SetFloat(SensitivitySection, TEXT("MouseSensitivity"), GSavedSensitivity, GGameUserSettingsIni);
+			GConfig->Flush(false, GGameUserSettingsIni);
+		}
 	}
 
 	void GetSection(const TCHAR* FileName, const TCHAR* Section, TArray<TPair<FString, FString>>& Out)

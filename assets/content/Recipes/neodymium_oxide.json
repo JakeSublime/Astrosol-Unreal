@@ -1,6 +1,7 @@
 {
   "name": "Neodymium oxide",
   "description": "Refines rare earth concentrate into neodymium oxide. Neodymium is the laser metal. Kept for later lasers.",
+  "category": "Materials",
   "tier": 3,
   "seconds": 25,
   "order": 11,

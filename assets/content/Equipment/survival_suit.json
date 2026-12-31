@@ -8,5 +8,11 @@
   "jet_burn_seconds": 3,
   "jet_thrust": 9,
   "jet_max_climb_speed": 4,
-  "hydrogen_tank_seconds": 60
+  "hydrogen_tank_seconds": 60,
+  "ui": {
+    "use_shared": true,
+    "template": "crafter",
+    "overrides": { "title": "Survival suit" },
+    "add": []
+  }
 }

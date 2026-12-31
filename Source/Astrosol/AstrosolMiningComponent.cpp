@@ -1,4 +1,6 @@
 #include "AstrosolMiningComponent.h"
+
+#include "AstrosolMinimap.h"
 #include "AstrosolDropPod.h"
 
 #include "Astrosol.h"
@@ -1638,19 +1640,20 @@ bool UAstrosolMiningComponent::FinishMine()
 
 	const FName AimedKey = AstrosolMining::KeyForMaterialIndex(CurrentMineMaterialIndex());
 	const EAstrosolItemId YieldId = AstrosolItems::YieldItemId(AimMaterial);
-	if (AimedKey.IsNone() || YieldId == EAstrosolItemId::None)
+	if (AimedKey.IsNone() || AimMaterial == EAstrosolItemId::None)
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolMining yield"),
 			TEXT("UAstrosolMiningComponent::FinishMine"),
 			FString::Printf(
-				TEXT("Aimed voxel index %d key %s has no yield item in the content registry, so the voxel stayed"),
+				TEXT("Aimed voxel index %d key %s is not in the content registry, so the voxel stayed"),
 				CurrentMineMaterialIndex(),
 				*AimedKey.ToString()));
 		return false;
 	}
 
-	if (!Inventory->CanAddItem(YieldId, 1))
+	// A voxel with an empty yield still breaks and adds nothing to the backpack.
+	if (YieldId != EAstrosolItemId::None && !Inventory->CanAddItem(YieldId, 1))
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolMining backpack full"),
@@ -1753,7 +1756,8 @@ void UAstrosolMiningComponent::CompleteMineBreak(FIntVector AimedVoxel, EAstroso
 	TrimSurroundedMineSpikes(EditedBounds, AimedVoxel);
 	RequestMineRemesh(EditedBounds, AimedVoxel);
 
-	if (!Inventory->CanAddItem(YieldId, 1) || Survival->GetSuitEnergy() < Cost)
+	const bool bYields = YieldId != EAstrosolItemId::None;
+	if ((bYields && !Inventory->CanAddItem(YieldId, 1)) || Survival->GetSuitEnergy() < Cost)
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolMining deposit"),
@@ -1762,7 +1766,7 @@ void UAstrosolMiningComponent::CompleteMineBreak(FIntVector AimedVoxel, EAstroso
 		return;
 	}
 
-	if (!Survival->ConsumeSuitEnergy(Cost) || !Inventory->AddItem(YieldId, 1))
+	if (!Survival->ConsumeSuitEnergy(Cost) || (bYields && !Inventory->AddItem(YieldId, 1)))
 	{
 		AstrosolLogFailure(
 			TEXT("AstrosolMining deposit"),
@@ -2109,6 +2113,10 @@ UAstrosolHudWidget* UAstrosolMiningComponent::HudWidget() const
 
 void UAstrosolMiningComponent::NotifyTerrainEditedAt(const FVector& WorldPoint)
 {
+	if (UAstrosolMinimapSubsystem* Map = UAstrosolMinimapSubsystem::Get(this))
+	{
+		Map->NotifyTerrainEdited(WorldPoint);
+	}
 	if (UAstrosolRockField* RockField = UAstrosolRockField::Get(this))
 	{
 		RockField->NotifyTerrainEdited(WorldPoint);

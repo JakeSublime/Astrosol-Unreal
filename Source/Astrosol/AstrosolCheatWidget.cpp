@@ -6,6 +6,7 @@
 #include "AstrosolInventoryComponent.h"
 #include "AstrosolSurvivalComponent.h"
 #include "AstrosolUiIcons.h"
+#include "AstrosolUi.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -30,13 +31,13 @@
 
 namespace AstrosolCheatUi
 {
-	const FLinearColor Panel(0.04f, 0.045f, 0.05f, 1.0f);
-	const FLinearColor Text(0.86f, 0.88f, 0.86f, 1.0f);
-	const FLinearColor Muted(0.58f, 0.60f, 0.58f, 1.0f);
-	const FLinearColor Gold(0.86f, 0.68f, 0.22f, 1.0f);
-	const FLinearColor Field(0.05f, 0.055f, 0.06f, 1.0f);
-	const FLinearColor Row(0.07f, 0.075f, 0.08f, 1.0f);
-	const FLinearColor RowSelected(0.18f, 0.15f, 0.08f, 1.0f);
+	FLinearColor Panel, Text, Muted, Gold, Field, Row, RowSelected;
+	void LoadTheme()
+	{
+		const FAstrosolUiTheme& T = AstrosolUi::Theme();
+		Panel = T.Panel; Text = T.Text; Muted = T.Muted; Gold = T.Accent;
+		Field = T.Slot; Row = T.Raised; RowSelected = AstrosolUi::Mix(T.Slot, T.Accent, 0.25f);
+	}
 	constexpr float LabelWidth = 108.0f;
 	constexpr float FieldWidth = 72.0f;
 	constexpr float ButtonWidth = 62.0f;
@@ -311,9 +312,7 @@ UTextBlock* UAstrosolCheatWidget::MakeLabel(const FString& Text, const FLinearCo
 	}
 	Label->SetText(FText::FromString(Text));
 	Label->SetColorAndOpacity(FSlateColor(Color));
-	FSlateFontInfo Font = Label->GetFont();
-	Font.Size = Size;
-	Label->SetFont(Font);
+	Label->SetFont(AstrosolUi::Font(Size));
 	return Label;
 }
 
@@ -329,6 +328,15 @@ UButton* UAstrosolCheatWidget::MakeTextButton(const FName& Name, const FString& 
 			TEXT("Failed to create a cheat menu button"));
 		return nullptr;
 	}
+	const FAstrosolUiTheme& T = AstrosolUi::Theme();
+	FButtonStyle Style = Button->GetStyle();
+	Style.SetNormal(AstrosolUi::Box(T.Raised, T.Line, 1.0f));
+	Style.SetHovered(AstrosolUi::Box(AstrosolUi::Mix(T.Raised, T.Accent, 0.15f), T.Accent, 1.0f));
+	Style.SetPressed(AstrosolUi::Box(T.Slot, T.Accent, 1.0f));
+	Style.SetDisabled(AstrosolUi::Box(T.Slot, T.Line, 1.0f));
+	Style.SetNormalPadding(FMargin(8.0f, 3.0f));
+	Style.SetPressedPadding(FMargin(8.0f, 3.0f));
+	Button->SetStyle(Style);
 	Button->SetContent(Text);
 	if (OutLabel)
 	{
@@ -348,6 +356,15 @@ UCheckBox* UAstrosolCheatWidget::MakePauseCheck(const FName& Name)
 			TEXT("Failed to create a pause checkbox"));
 		return nullptr;
 	}
+	const FAstrosolUiTheme& T = AstrosolUi::Theme();
+	FCheckBoxStyle Style = Check->GetWidgetStyle();
+	FSlateBrush Off = AstrosolUi::Box(T.Slot, T.Muted, 1.0f);
+	FSlateBrush OffOver = AstrosolUi::Box(T.Slot, T.Accent, 1.0f);
+	FSlateBrush On = AstrosolUi::Box(T.Accent, T.Accent, 1.0f);
+	Off.ImageSize = OffOver.ImageSize = On.ImageSize = FVector2D(16.0f, 16.0f);
+	Style.SetUncheckedImage(Off).SetUncheckedHoveredImage(OffOver).SetUncheckedPressedImage(OffOver);
+	Style.SetCheckedImage(On).SetCheckedHoveredImage(On).SetCheckedPressedImage(On);
+	Check->SetWidgetStyle(Style);
 	return Check;
 }
 
@@ -358,18 +375,7 @@ void UAstrosolCheatWidget::StyleField(UEditableTextBox* Field)
 		return;
 	}
 
-	Field->SetForegroundColor(AstrosolCheatUi::Text);
-	FEditableTextBoxStyle Style = Field->GetWidgetStyle();
-	Style.BackgroundImageNormal.TintColor = FSlateColor(AstrosolCheatUi::Field);
-	Style.BackgroundImageHovered.TintColor = FSlateColor(AstrosolCheatUi::Field);
-	Style.BackgroundImageFocused.TintColor = FSlateColor(FLinearColor(0.08f, 0.085f, 0.09f, 1.0f));
-	Style.BackgroundImageReadOnly.TintColor = FSlateColor(AstrosolCheatUi::Field);
-	Style.ForegroundColor = FSlateColor(AstrosolCheatUi::Text);
-	Style.FocusedForegroundColor = FSlateColor(AstrosolCheatUi::Text);
-	FSlateFontInfo Font = Style.TextStyle.Font;
-	Font.Size = 13;
-	Style.SetFont(Font);
-	Field->SetWidgetStyle(Style);
+	AstrosolUi::StyleField(Field, 12.0f, AstrosolCheatUi::Gold);
 }
 
 UEditableTextBox* UAstrosolCheatWidget::MakeStatField(const FName& Name)
@@ -396,8 +402,8 @@ void UAstrosolCheatWidget::StyleSlider(USlider* Slider)
 	}
 	Slider->IsFocusable = false;
 	FSliderStyle Style = Slider->GetWidgetStyle();
-	Style.NormalBarImage.TintColor = FSlateColor(AstrosolCheatUi::Field);
-	Style.HoveredBarImage.TintColor = FSlateColor(FLinearColor(0.10f, 0.11f, 0.12f, 1.0f));
+	Style.NormalBarImage.TintColor = FSlateColor(AstrosolUi::Theme().Line);
+	Style.HoveredBarImage.TintColor = FSlateColor(AstrosolUi::Theme().Muted);
 	Style.NormalThumbImage.TintColor = FSlateColor(AstrosolCheatUi::Gold);
 	Style.HoveredThumbImage.TintColor = FSlateColor(AstrosolCheatUi::Gold);
 	Slider->SetWidgetStyle(Style);
@@ -434,6 +440,7 @@ UScrollBox* UAstrosolCheatWidget::MakeTabScroll(const FName& Name, UVerticalBox*
 		OutBox = nullptr;
 		return nullptr;
 	}
+	AstrosolUi::StyleScroll(Scroll);
 	Scroll->SetScrollBarVisibility(ESlateVisibility::Visible);
 	Scroll->AddChild(OutBox);
 	return Scroll;
@@ -533,6 +540,7 @@ void UAstrosolCheatWidget::BuildCheatMenu()
 		return;
 	}
 	WidgetTree->RootWidget = Root;
+	AstrosolCheatUi::LoadTheme();
 	Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 
 	USizeBox* PanelSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("CheatPanelSize"));
@@ -550,7 +558,7 @@ void UAstrosolCheatWidget::BuildCheatMenu()
 	PanelSize->SetWidthOverride(AstrosolCheatUi::PanelWidth);
 	PanelSize->SetHeightOverride(AstrosolCheatUi::PanelHeight);
 	PanelSize->SetVisibility(ESlateVisibility::Visible);
-	Panel->SetBrushColor(AstrosolCheatUi::Panel);
+	Panel->SetBrush(AstrosolUi::PanelBrush(0.97f));
 	Panel->SetPadding(FMargin(12.0f, 10.0f));
 	Panel->SetVisibility(ESlateVisibility::Visible);
 	Panel->SetRenderOpacity(1.0f);
@@ -965,6 +973,7 @@ void UAstrosolCheatWidget::BuildPlayerTab(UVerticalBox* Box)
 
 	USizeBox* ListSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("ItemListSize"));
 	ItemListBox = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("ItemList"));
+	AstrosolUi::StyleScroll(ItemListBox);
 	ItemListInner = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ItemListInner"));
 	if (ListSize && ItemListBox && ItemListInner)
 	{
@@ -1611,9 +1620,9 @@ void UAstrosolCheatWidget::PopulateItemList()
 		}
 
 		FButtonStyle Style = Button->GetStyle();
-		Style.Normal.TintColor = FSlateColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.0f));
-		Style.Hovered.TintColor = FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.08f));
-		Style.Pressed.TintColor = FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f));
+		Style.Normal = AstrosolUi::Box(FLinearColor::Transparent);
+		Style.Hovered = AstrosolUi::Box(FLinearColor(1.0f, 1.0f, 1.0f, 0.08f));
+		Style.Pressed = AstrosolUi::Box(FLinearColor(1.0f, 1.0f, 1.0f, 0.12f));
 		Button->SetStyle(Style);
 		Button->SetContent(Row);
 		BindClick(Button, [this, Id]() { SelectItem(Id); });

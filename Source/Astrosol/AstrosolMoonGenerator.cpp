@@ -87,6 +87,8 @@ FAstrosolMoonGeneratorInstance::FAstrosolMoonGeneratorInstance(UAstrosolMoonGene
 	OreSiteSize = FMath::Max(AstrosolGameConfig::GetInt(TEXT("ore_site_size"), 10), 1);
 	OrePocketPeriod = FMath::Max(AstrosolGameConfig::GetInt(TEXT("ore_pocket_period"), 3), 1);
 	OrePocketThreshold = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("ore_pocket_threshold"), 0.82f), 0.0f, 1.0f);
+	// Stays above the 0.05 that mining needs to see ore.
+	OreVisibility = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("ore_visibility"), 0.75f), 0.1f, 1.0f);
 	CopyTerrainTable();
 }
 
@@ -1624,7 +1626,7 @@ float FAstrosolMoonGeneratorInstance::CurvePercent(const FAstrosolOreSpawn& Ore,
 
 bool FAstrosolMoonGeneratorInstance::OreSiteHit(int32 X, int32 Y, int32 Z, const FAstrosolOreSpawn& Ore, float Curve) const
 {
-	if (Ore.SiteSpan <= 0 || Curve <= 0.0f)
+	if (Ore.SiteShare <= 0.0f || Curve <= 0.0f)
 	{
 		return false;
 	}
@@ -1632,12 +1634,8 @@ bool FAstrosolMoonGeneratorInstance::OreSiteHit(int32 X, int32 Y, int32 Z, const
 	const int32 Cy = FloorDiv(Y, OreSiteSize);
 	const int32 Cz = FloorDiv(Z, OreSiteSize);
 	const int32 Host = Hash3(Cx + Ore.Salt, Cy - Ore.Salt, Cz + Ore.Salt * 3);
-	if (PosMod(Host, Ore.SiteSpan) != 0)
-	{
-		return false;
-	}
-	const float Unit = static_cast<float>(Hash3(Cx + Ore.Salt + 17, Cy - Ore.Salt - 9, Cz + Ore.Salt) & 0xffff) / 65535.f;
-	return Unit < (Curve / 100.0f);
+	// One roll against rarity, multiplier, and curve together. Decimal rarities land between whole-number odds.
+	return static_cast<float>(Host) / 2147483648.0f < Ore.SiteShare * (Curve / 100.0f);
 }
 
 int32 FAstrosolMoonGeneratorInstance::OreIndexAt(int32 X, int32 Y, int32 Z, float Depth) const
@@ -1782,8 +1780,8 @@ FVoxelMaterial FAstrosolMoonGeneratorInstance::MaterialFromColumn(
 		else if (IsOreIndex(Index))
 		{
 			const int32 Host = HostIndexForDepth(FMath::Max(Depth, 0.0f));
-			Builder.AddMultiIndex(Host, 0.55f);
-			Builder.AddMultiIndex(Index, 0.45f);
+			Builder.AddMultiIndex(Host, 1.0f - OreVisibility);
+			Builder.AddMultiIndex(Index, OreVisibility);
 		}
 		else if (Index == MatBedrock)
 		{

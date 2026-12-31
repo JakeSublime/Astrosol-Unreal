@@ -18,7 +18,8 @@ struct FAstrosolOreSpawn
 	int32 MaterialIndex = INDEX_NONE;
 	float MinDepth = 0.0f;
 	float MaxDepth = 0.0f;
-	int32 SiteSpan = 7;
+	/** Share of ore sites, 0 to 1, before the depth curve applies. */
+	float SiteShare = 0.0f;
 	int32 Salt = 0;
 	/** Already expanded to three or more points. */
 	TArray<FAstrosolOreCurvePoint> Curve;

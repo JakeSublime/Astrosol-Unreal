@@ -1,6 +1,7 @@
 {
   "name": "Magnesium powder",
   "description": "Refines olivine into magnesium powder. Kept for later crafting.",
+  "category": "Materials",
   "tier": 3,
   "seconds": 20,
   "order": 12,

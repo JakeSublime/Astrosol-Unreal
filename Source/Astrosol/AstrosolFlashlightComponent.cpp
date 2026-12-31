@@ -50,6 +50,7 @@ void UAstrosolFlashlightComponent::BeginPlay()
 	AttachLampToCamera();
 	AttachToHelmet();
 	bLampOn = false;
+	bSwitchedOn = false;
 	ApplyLampState();
 }
 
@@ -308,25 +309,24 @@ void UAstrosolFlashlightComponent::Toggle()
 	EnsureLamp();
 	AttachToHelmet();
 
-	if (!bLampOn && !CanTurnOn())
-	{
-		return;
-	}
-
-	bLampOn = !bLampOn;
+	bSwitchedOn = !bSwitchedOn;
+	bLampOn = bSwitchedOn && CanTurnOn();
 	ApplyLampState();
 	PlayFlashlightCue();
 }
 
-void UAstrosolFlashlightComponent::ForceOff()
+void UAstrosolFlashlightComponent::UpdatePower()
 {
-	if (!bLampOn)
+	if (!bSwitchedOn)
 	{
 		return;
 	}
-
-	bLampOn = false;
-	ApplyLampState();
+	const bool bLit = CanTurnOn();
+	if (bLit != bLampOn)
+	{
+		bLampOn = bLit;
+		ApplyLampState();
+	}
 }
 
 void UAstrosolFlashlightComponent::ApplyLampState()

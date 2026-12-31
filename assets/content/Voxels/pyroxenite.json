@@ -1,6 +1,6 @@
 {
   "name": "Pyroxenite",
-  "description": "Host rock from 1250 to 1500 m down. Use it for structure, or grind it into sand.",
+  "description": "Host rock from 1250 to 1500 m down. Use it for structure.",
   "icon": "assets/art/voxels/pyroxenite/pyroxenite.png",
   "kind": "host",
   "mine_seconds": 6,

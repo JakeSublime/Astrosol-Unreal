@@ -38,11 +38,12 @@ namespace AstrosolSound
 
 	// Same order as EAstrosolPodSound.
 	const FPodSound PodSounds[] = {
-		{ TEXT("pod-alarm.ogg"), TEXT("pod_alarm_volume"), true },
-		{ TEXT("pod-rattle.ogg"), TEXT("pod_rattle_volume"), true },
-		{ TEXT("pod-thrusters.ogg"), TEXT("pod_thrusters_volume"), true },
-		{ TEXT("pod-touchdown.ogg"), TEXT("pod_touchdown_volume"), false },
-		{ TEXT("pod-hatch-blast.ogg"), TEXT("pod_hatch_blast_volume"), false },
+		{ TEXT("pod-sounds/pod-alarm.ogg"), TEXT("pod_alarm_volume"), true },
+		{ TEXT("pod-sounds/pod-rattle.ogg"), TEXT("pod_rattle_volume"), true },
+		{ TEXT("pod-sounds/pod-thrusters.ogg"), TEXT("pod_thrusters_volume"), true },
+		{ TEXT("pod-sounds/pod-touchdown.ogg"), TEXT("pod_touchdown_volume"), false },
+		{ TEXT("pod-sounds/pod-hatch-blast.ogg"), TEXT("pod_hatch_blast_volume"), false },
+		{ TEXT("pod-sounds/pod-fall.ogg"), TEXT("pod_fall_volume"), false },
 	};
 	static_assert(UE_ARRAY_COUNT(PodSounds) == static_cast<int32>(EAstrosolPodSound::Count), "Each pod sound needs a file");
 
@@ -136,7 +137,11 @@ void UAstrosolSoundBoard::PlayLand()
 void UAstrosolSoundBoard::PlayFlashlight()
 {
 	EnsureLoaded();
-	PlayCue(FlashlightWave, TEXT("flashlight"));
+	const float Volume = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("flashlight_volume"), 1.0f), 0.0f, 4.0f);
+	if (Volume > 0.0f)
+	{
+		PlayCue(FlashlightWave, TEXT("flashlight"), Volume);
+	}
 }
 
 void UAstrosolSoundBoard::PlayMine()
@@ -594,7 +599,7 @@ UAudioComponent* UAstrosolSoundBoard::MakePlayer(UAstrosolPcmWave* Wave, float V
 	return Player;
 }
 
-void UAstrosolSoundBoard::PlayCue(UAstrosolPcmWave* Wave, const TCHAR* CueName)
+void UAstrosolSoundBoard::PlayCue(UAstrosolPcmWave* Wave, const TCHAR* CueName, float Volume)
 {
 	if (!Wave)
 	{
@@ -624,10 +629,10 @@ void UAstrosolSoundBoard::PlayCue(UAstrosolPcmWave* Wave, const TCHAR* CueName)
 		return;
 	}
 
-	Wave->RestartPlayback();
 	Voice->Stop();
+	Wave->RestartPlayback();
 	Voice->SetSound(Wave);
-	Voice->SetVolumeMultiplier(AstrosolSound::CueVolume());
+	Voice->SetVolumeMultiplier(Volume >= 0.0f ? Volume : AstrosolSound::CueVolume());
 	Voice->Play();
 }
 

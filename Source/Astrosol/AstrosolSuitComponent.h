@@ -63,6 +63,8 @@ public:
 	void TryToggleVisor();
 	void SetWristHeld(bool bHeld);
 	void ClickWrist();
+	void StepWristPage(int32 Step);
+	bool IsWristRaised() const { return WristDisplay && bWristHeld && (Wrist == EWrist::Raising || Wrist == EWrist::Up); }
 	bool ProjectWristScreen(class APlayerController* PC, FVector2D& OutViewport) const;
 	void RefreshWrist();
 	void UpdateLeakLoopFromSurvival();
@@ -141,6 +143,9 @@ private:
 	bool bFalling = false;
 	float FallRate = 1.0f;
 	float FallSeconds = 0.0f;
+	/** Span of pod_fall, in seconds, when the wrist screen is lit. */
+	float PodScreenOn = -1.0f;
+	float PodScreenOff = -1.0f;
 	float HeavyFallDamage = 20.0f;
 
 	EAstrosolItemId HeldItem = EAstrosolItemId::None;

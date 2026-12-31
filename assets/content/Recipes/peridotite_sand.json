@@ -1,6 +1,8 @@
 {
   "name": "Peridotite sand",
   "description": "Grinds peridotite into sand. Kept for later crafting.",
+  "category": "Materials",
+  "enabled": false,
   "tier": 4,
   "seconds": 10,
   "order": 0,

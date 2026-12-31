@@ -1,6 +1,7 @@
 {
   "name": "Rare earth concentrate",
   "description": "Refines merrillite with sulfur into rare earth concentrate. Rare earths are one resource.",
+  "category": "Materials",
   "tier": 3,
   "seconds": 20,
   "order": 10,

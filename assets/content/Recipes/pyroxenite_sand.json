@@ -1,6 +1,8 @@
 {
   "name": "Pyroxenite sand",
   "description": "Grinds pyroxenite into sand. Kept for later crafting.",
+  "category": "Materials",
+  "enabled": false,
   "tier": 3,
   "seconds": 8,
   "order": 1,

@@ -28,19 +28,8 @@ struct FAstrosolInventorySettings
 	bool bClearHotbarOnStore = true;
 	bool bCloseOnInteract = true;
 
-	float CellSize = 80.0f;
-	float CellGap = 4.0f;
-	int32 ContainerColumns = 6;
-	int32 ContainerMaxRows = 6;
-	float ButtonColumnWidth = 150.0f;
-	float InfoStripHeight = 110.0f;
-	float BottomReserve = 130.0f;
-	float BackdropOpacity = 0.45f;
 	float HeldIconScale = 0.9f;
 	float HeldOpacity = 0.95f;
-	FString TakeAllLabel = TEXT("Take all");
-	FString StoreAllLabel = TEXT("Store all");
-	FLinearColor Accent = FLinearColor(0.86f, 0.68f, 0.22f, 1.0f);
 
 	FKey InteractKey;
 	FKey CloseKey;
@@ -49,6 +38,10 @@ struct FAstrosolInventorySettings
 	FKey QuickKey;
 	FKey MenuKey;
 	FKey ClearHotbarKey;
+	FKey PauseKey;
+	FKey SearchKey;
+	FKey ScrollUpKey;
+	FKey ScrollDownKey;
 
 	static FAstrosolInventorySettings Load();
 	/** How many items a split takes from a stack of Count. */
@@ -86,7 +79,9 @@ class ASTROSOL_API UAstrosolContainerComponent : public UActorComponent
 public:
 	UAstrosolContainerComponent();
 
-	void Setup(const FString& InTitle, int32 SlotCount);
+	/** UiKey names the content whose ui block this container opens. */
+	void Setup(const FString& InTitle, int32 SlotCount, FName InUiKey = NAME_None);
+	FName GetUiKey() const { return UiKey; }
 	const FString& GetTitle() const { return Title; }
 	const TArray<FAstrosolItemStack>& GetSlots() const { return Slots; }
 	TArray<FAstrosolItemStack>& EditSlots() { return Slots; }
@@ -96,4 +91,5 @@ private:
 	TArray<FAstrosolItemStack> Slots;
 
 	FString Title;
+	FName UiKey;
 };

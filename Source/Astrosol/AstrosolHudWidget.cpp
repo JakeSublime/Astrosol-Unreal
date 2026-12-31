@@ -6,6 +6,7 @@
 #include "AstrosolInventoryComponent.h"
 #include "AstrosolItemTypes.h"
 #include "AstrosolUiIcons.h"
+#include "AstrosolUi.h"
 #include "AstrosolSurvivalComponent.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -34,11 +35,16 @@
 
 namespace AstrosolHud
 {
-	const FLinearColor Panel(0.02f, 0.025f, 0.03f, 0.72f);
-	const FLinearColor Text(0.78f, 0.82f, 0.78f, 1.0f);
-	const FLinearColor Muted(0.52f, 0.56f, 0.54f, 1.0f);
-	const FLinearColor Gold(0.86f, 0.68f, 0.22f, 1.0f);
-	const FLinearColor Slot(0.04f, 0.045f, 0.05f, 0.88f);
+	FLinearColor Panel, Text, Muted, Gold, Slot;
+	void LoadTheme()
+	{
+		const FAstrosolUiTheme& T = AstrosolUi::Theme();
+		Panel = AstrosolUi::Alpha(T.Panel, T.HudOpacity);
+		Text = T.Text;
+		Muted = T.Muted;
+		Gold = T.Accent;
+		Slot = AstrosolUi::Alpha(T.Slot, T.HudOpacity);
+	}
 	constexpr float HotbarSlot = 72.0f;
 	constexpr float HotbarIcon = 56.0f;
 	const FLinearColor Caution(1.0f, 0.38f, 0.03f, 1.0f);
@@ -59,7 +65,7 @@ namespace AstrosolHud
 	const FLinearColor JumpJetOrange(1.0f, 0.55f, 0.08f, 0.95f);
 	const FLinearColor JumpJetRed(1.0f, 0.12f, 0.08f, 0.95f);
 
-	/** White warning triangle with a dark rim and exclamation mark, tinted when shown. */
+	/** White outline triangle and exclamation mark on a clear background, tinted when shown. */
 	UTexture2D* MakeWarningTexture()
 	{
 		constexpr int32 Size = 128;
@@ -103,9 +109,9 @@ namespace AstrosolHud
 				const float Mark = FMath::Min(
 					ToSegment(P, FVector2f(64.0f, 48.0f), FVector2f(64.0f, 76.0f)) - 6.5f,
 					(P - FVector2f(64.0f, 96.0f)).Size() - 7.0f);
-				const float Fill = FMath::Clamp(0.5f - (D + 5.0f), 0.0f, 1.0f) * FMath::Clamp(0.5f + Mark, 0.0f, 1.0f);
-				const uint8 Shade = static_cast<uint8>(Fill * 255.0f);
-				Pixels[Y * Size + X] = FColor(Shade, Shade, Shade, static_cast<uint8>(FMath::Clamp(0.5f - D, 0.0f, 1.0f) * 255.0f));
+				const float Rim = FMath::Abs(D + 5.5f) - 5.5f;
+				const float Cover = FMath::Clamp(0.5f - FMath::Min(Rim, Mark) / 3.0f, 0.0f, 1.0f);
+				Pixels[Y * Size + X] = FColor(255, 255, 255, static_cast<uint8>(Cover * 255.0f));
 			}
 		}
 		Mip.BulkData.Unlock();
@@ -132,7 +138,7 @@ bool UAstrosolHudWidget::CrosshairIsHidden() const
 {
 	if (const AAstrosolCharacter* Character = OwnerCharacter.Get())
 	{
-		return Character->IsInventoryOpen() || Character->IsCheatMenuOpen();
+		return Character->IsInventoryOpen() || Character->IsCheatMenuOpen() || Character->IsPauseMenuOpen();
 	}
 	return CrosshairRoot && CrosshairRoot->GetVisibility() == ESlateVisibility::Collapsed;
 }
@@ -208,9 +214,9 @@ UTextBlock* UAstrosolHudWidget::MakeLabel(const FString& Text, const FLinearColo
 	}
 	Label->SetText(FText::FromString(Text));
 	Label->SetColorAndOpacity(FSlateColor(Color));
-	FSlateFontInfo Font = Label->GetFont();
-	Font.Size = Size;
-	Label->SetFont(Font);
+	Label->SetFont(AstrosolUi::Font(Size + 1, EAstrosolFont::Medium));
+	Label->SetShadowOffset(FVector2D(1.0f, 1.0f));
+	Label->SetShadowColorAndOpacity(FLinearColor(0, 0, 0, 0.6f));
 	return Label;
 }
 
@@ -231,6 +237,7 @@ void UAstrosolHudWidget::BuildHud()
 		return;
 	}
 	WidgetTree->RootWidget = Root;
+	AstrosolHud::LoadTheme();
 	Root->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 
 	constexpr int32 VignetteSize = 256;
@@ -416,6 +423,7 @@ void UAstrosolHudWidget::BuildHud()
 	FpsText = MakeLabel(TEXT("60.0"), AstrosolHud::Text, 12);
 	if (FpsText)
 	{
+		FpsText->SetFont(AstrosolUi::Font(11, EAstrosolFont::Numbers));
 		FpsText->SetVisibility(ESlateVisibility::HitTestInvisible);
 		if (UCanvasPanelSlot* FpsSlot = Root->AddChildToCanvas(FpsText))
 		{
@@ -428,6 +436,7 @@ void UAstrosolHudWidget::BuildHud()
 	DebugInfoText = MakeLabel(TEXT(""), AstrosolHud::Text, 11);
 	if (DebugInfoText)
 	{
+		DebugInfoText->SetFont(AstrosolUi::Font(10, EAstrosolFont::Numbers));
 		DebugInfoText->SetVisibility(ESlateVisibility::Collapsed);
 		if (UCanvasPanelSlot* DebugSlot = Root->AddChildToCanvas(DebugInfoText))
 		{
@@ -499,11 +508,14 @@ void UAstrosolHudWidget::BuildHud()
 			SlotSize->SetWidthOverride(AstrosolHud::HotbarSlot);
 			SlotSize->SetHeightOverride(AstrosolHud::HotbarSlot);
 			SlotSize->SetVisibility(ESlateVisibility::Visible);
-			SlotBorder->SetPadding(FMargin(2.0f));
-			SlotBorder->SetBrushColor(AstrosolHud::Slot);
+			SlotBorder->SetPadding(FMargin(1.0f));
+			SlotBorder->SetBrush(AstrosolUi::SlotBrush(false, AstrosolHud::Gold, AstrosolHud::Slot.A));
 			SlotBorder->SetVisibility(ESlateVisibility::Visible);
-			SlotInner->SetPadding(FMargin(4.0f));
-			SlotInner->SetBrushColor(AstrosolHud::Slot);
+			SlotInner->SetPadding(FMargin(2.0f));
+			SlotInner->SetBrushColor(FLinearColor::Transparent);
+			Count->SetFont(AstrosolUi::Font(10, EAstrosolFont::Numbers));
+			Number->SetFont(AstrosolUi::Font(9, EAstrosolFont::Numbers));
+			Number->SetColorAndOpacity(FSlateColor(AstrosolHud::Text));
 			if (UOverlaySlot* IconSlot = SlotOverlay->AddChildToOverlay(Icon))
 			{
 				IconSlot->SetHorizontalAlignment(HAlign_Center);
@@ -512,8 +524,8 @@ void UAstrosolHudWidget::BuildHud()
 			if (UOverlaySlot* CountOverlaySlot = SlotOverlay->AddChildToOverlay(Count))
 			{
 				CountOverlaySlot->SetHorizontalAlignment(HAlign_Right);
-				CountOverlaySlot->SetVerticalAlignment(VAlign_Top);
-				CountOverlaySlot->SetPadding(FMargin(0.0f, 2.0f, 3.0f, 0.0f));
+				CountOverlaySlot->SetVerticalAlignment(VAlign_Bottom);
+				CountOverlaySlot->SetPadding(FMargin(0.0f, 0.0f, 3.0f, 0.0f));
 			}
 			SlotInner->SetContent(SlotOverlay);
 			SlotBorder->SetContent(SlotInner);
@@ -538,13 +550,16 @@ void UAstrosolHudWidget::BuildHud()
 	UVerticalBox* GroxBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("GroxBox"));
 	if (GroxPanel && GroxBox)
 	{
-		GroxPanel->SetBrushColor(AstrosolHud::Panel);
+		const FAstrosolUiTheme& GroxTheme = AstrosolUi::Theme();
+		GroxPanel->SetBrush(AstrosolUi::Box(AstrosolUi::Alpha(GroxTheme.Panel, GroxTheme.GroxOpacity),
+			AstrosolUi::Alpha(GroxTheme.Line, GroxTheme.Line.A * FMath::Min(GroxTheme.GroxOpacity / FMath::Max(GroxTheme.HudOpacity, 0.01f), 1.0f)), 1.0f));
 		GroxPanel->SetPadding(FMargin(12.0f, 8.0f));
 		GroxPanel->SetContent(GroxBox);
 		GroxPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
 		if (UTextBlock* GroxTitle = MakeLabel(TEXT("GROX"), AstrosolHud::Gold, 11))
 		{
-			GroxBox->AddChildToVerticalBox(GroxTitle);
+			GroxTitle->SetFont(AstrosolUi::Font(12, EAstrosolFont::Bold, 80));
+			GroxBox->AddChildToVerticalBox(GroxTitle)->SetPadding(FMargin(0, 0, 0, 4));
 		}
 		const TCHAR* Lines[] = {
 			TEXT("Partial boot. Survival protocols online. Life"),
@@ -574,6 +589,7 @@ void UAstrosolHudWidget::BuildHud()
 	HeldCount = MakeLabel(TEXT(""), FLinearColor::White, 13);
 	if (Held && HeldIcon && HeldCount)
 	{
+		HeldCount->SetFont(AstrosolUi::Font(12, EAstrosolFont::Numbers));
 		HeldCount->SetShadowOffset(FVector2D(1.0f, 1.0f));
 		HeldCount->SetShadowColorAndOpacity(FLinearColor(0.0f, 0.0f, 0.0f, 1.0f));
 		// Overlay slots default to the top left corner at the brush's own size.
@@ -695,7 +711,9 @@ void UAstrosolHudWidget::ApplySunGlare(const FVector2D& SunUV, float Strength, f
 	SunGlareMaterial->SetScalarParameterValue(TEXT("Peak"), Peak);
 	SunGlareMaterial->SetScalarParameterValue(TEXT("RayLength"), RayLength);
 	SunGlareMaterial->SetScalarParameterValue(TEXT("Shade"), Shade);
-	SunGlareImage->SetVisibility(ESlateVisibility::HitTestInvisible);
+	// The HUD draws above an open inventory, so the glare must not cover the menu.
+	const bool bUnderMenu = OwnerCharacter && OwnerCharacter->IsInventoryOpen();
+	SunGlareImage->SetVisibility(bUnderMenu ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 }
 
 void UAstrosolHudWidget::HideSunGlare()
@@ -940,9 +958,13 @@ void UAstrosolHudWidget::RefreshHud()
 		return;
 	}
 
+	if (SunGlareImage && Character->IsInventoryOpen())
+	{
+		SunGlareImage->SetVisibility(ESlateVisibility::Collapsed);
+	}
 	if (CrosshairRoot)
 	{
-		const bool bHideCrosshair = Character->IsInventoryOpen() || Character->IsCheatMenuOpen();
+		const bool bHideCrosshair = CrosshairIsHidden();
 		CrosshairRoot->SetVisibility(bHideCrosshair ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 		if (bHideCrosshair)
 		{
@@ -1040,8 +1062,7 @@ void UAstrosolHudWidget::RefreshHud()
 		if (HotbarBorders.IsValidIndex(Index) && HotbarBorders[Index])
 		{
 			const bool bSelected = Inventory->GetSelectedHotbar() == Index;
-			HotbarBorders[Index]->SetBrushColor(bSelected ? AstrosolHud::Gold : AstrosolHud::Slot);
-			HotbarBorders[Index]->SetPadding(FMargin(bSelected ? 2.0f : 1.0f));
+			HotbarBorders[Index]->SetBrush(AstrosolUi::SlotBrush(bSelected, AstrosolHud::Gold, AstrosolHud::Slot.A));
 		}
 	}
 }

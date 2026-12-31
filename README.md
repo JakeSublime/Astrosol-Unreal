@@ -15,7 +15,7 @@ Radiation comes primarily from the local star during daylight. The gas giant con
 Dust and electrostatic effects are present. Fine regolith can reduce solar efficiency and interfere with unsealed equipment until mitigated. Subsurface layers contain denser materials, anomalies (voids, crystal formations, geothermal features), and increasingly valuable resources the deeper the player digs. Extreme depths contain unique materials and conditions. Surface structures, if present, remain rare and non-architectural.
 
 ## *Survival Systems*
-Tracked needs include health, hunger, thirst, oxygen, radiation exposure, and temperature. Oxygen is initially produced by the suit from processed ice. Later technology allows pressurized volumes. Food production begins simple and advances to crop systems.  
+Tracked needs include health, hunger, thirst, oxygen, radiation exposure, and temperature. Oxygen is initially produced by the suit from processed ice. Later technology allows pressurized volumes. The suit can be removed only inside a room pressurized with oxygen. Food production begins simple and advances to crop systems.  
 
 The suit is a fully customizable exosuit. External plates determine protection and have their own integrity. Internal modular slots accept life-support, shielding, thruster, inventory, and tool modules. Modules degrade over time and can be repaired or replaced. Grox’s own processing capability can be upgraded, improving perceptiveness, memory fragment recovery, and analytical suggestions.
 
@@ -50,9 +50,9 @@ Rebuild and advance in Unreal Engine 5.9. Gameplay work is C++. The world system
 2. If the editor asks to rebuild missing or outdated modules, rebuild.
 3. Play the default map, `MoonWorld` (`/Game/Maps/MoonWorld`).
 
-Controls: WASD moves. The mouse looks. Space jumps.
+Controls: WASD moves. The mouse looks. Space jumps. Left click mines or uses an item, right click places, Tab opens the inventory, E interacts, Q raises the wrist display with vitals and the map, and N toggles the flashlight. All binds are in `Config/controls.cfg`.
 
-Current play is in `GAME_RULES.md`. The full design picture is `Astrosol_Design_Diagram.drawio`. Features still ahead are in `ROADMAP.md`. What shipped is in `CHANGELOG.md`.
+Current play is in `GAME_RULES.md`. The full design picture is `Astrosol_Design_Diagram.drawio`. The next work is in `NEAR_ROADMAP.md` and features further ahead are in `ROADMAP.md`. `CONTENT_GUIDE.md` explains how to add content. Plugins are listed in `DEPENDENCIES.md`. What shipped is in `CHANGELOG.md`.
 
 # *Development Notes*
 

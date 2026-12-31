@@ -9,6 +9,7 @@ class FWidgetRenderer;
 class SAstrosolWristScreen;
 class UAstrosolSurvivalComponent;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class USkeletalMeshComponent;
 class UTextureRenderTarget2D;
 
@@ -97,7 +98,22 @@ struct FAstrosolVitalLimits
 	EAstrosolAlarm WorstAlarm(const FAstrosolVitals& Vitals) const;
 };
 
-/** Draws live vitals onto the screen on the suit's left forearm. */
+/** What a screen shows. Wrist is the suit's own screen; the rest are fixed drop pod screens. */
+enum class EAstrosolScreenKind : uint8 { Wrist, PodLife, PodNav, PodOutside };
+
+/** Readings for the drop pod's outside screen. */
+struct FAstrosolPodReadings
+{
+	float AltitudeM = 0.0f;
+	float DescentMs = 0.0f;
+	float OutsideC = 0.0f;
+	float Rads = 0.0f;
+	/** The landing spot and the way the pod faces, for the NAV map. */
+	FVector GroundCm = FVector::ZeroVector;
+	float HeadingDeg = 0.0f;
+};
+
+/** Draws live vitals onto the screen on the suit's left forearm, or onto a drop pod screen. */
 UCLASS()
 class ASTROSOL_API UAstrosolWristDisplay : public UObject
 {
@@ -105,18 +121,24 @@ class ASTROSOL_API UAstrosolWristDisplay : public UObject
 
 public:
 	bool Attach(USkeletalMeshComponent* Arm, USkeletalMeshComponent* Body);
+	/** Starts a drop pod screen. Aspect is width over height. */
+	bool AttachPod(EAstrosolScreenKind Kind, UMaterialInterface* Base, float Aspect, float Brightness);
+	UMaterialInstanceDynamic* GetMaterial() const { return Material; }
+	void SetPodReadings(const FAstrosolPodReadings& Readings);
 	void Shutdown();
 	virtual void BeginDestroy() override;
 
 	void SetShown(bool bShow, const UAstrosolSurvivalComponent* Survival);
 	/** Called on the UI timer. Tracks trends even while hidden, so arrows are ready on raise. */
 	void Refresh(const UAstrosolSurvivalComponent* Survival);
-	/** Advances the heart wave. Called only while the screen is shown. */
+	/** Advances the heart wave and the map. Called only while the screen is shown. */
 	void Advance(float DeltaSeconds);
 	/** Maps the mouse onto the screen. Call once a frame while the wrist is up. */
 	void UpdateHover(APlayerController* PC);
 	/** Left click on the raised screen. Tabs change page; a SYSTEMS row toggles its switch. */
 	void HandleClick(APlayerController* PC, UAstrosolSurvivalComponent* Survival);
+	/** Moves through the pages, wrapping at either end. */
+	void StepPage(int32 Step);
 	void ClearHover();
 	/** Viewport pixel of the screen center, for placing the cursor when the wrist opens. */
 	bool ProjectCenterToViewport(APlayerController* PC, FVector2D& OutViewport) const;
@@ -145,8 +167,11 @@ private:
 	TArray<FSample> History;
 	float TrendSeconds = 1.0f;
 	TWeakObjectPtr<class AAstrosolSkyRig> Sky;
+	TWeakObjectPtr<const AActor> Viewer;
 
 	void TrackTrends(const FAstrosolVitals& Vitals, double Now);
 	void Draw(float DeltaSeconds);
+	void UpdateMap();
+	void CreateTarget(float Tall = 304.0f);
 	bool MouseToLayout(APlayerController* PC, FVector2D& OutLayout) const;
 };

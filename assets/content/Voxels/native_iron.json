@@ -13,8 +13,8 @@
   "spawn": {
     "min_depth": 5,
     "max_depth": 250,
-    "rarity": "fairly common",
-    "site_span": 5,
+    "rarity": 9,
+    "curve": [[5, 20], [127, 13], [250, 6]],
     "salt": 2207,
     "order": 1
   }

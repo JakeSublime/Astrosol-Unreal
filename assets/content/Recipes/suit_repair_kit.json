@@ -1,6 +1,7 @@
 {
   "name": "Suit repair kit",
   "description": "Builds a repair kit from iron, copper, and silica sand. Use the kit to restore suit integrity.",
+  "category": "Survival",
   "tier": 0,
   "seconds": 10,
   "order": 41,

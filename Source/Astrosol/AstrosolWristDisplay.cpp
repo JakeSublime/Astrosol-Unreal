@@ -2,6 +2,9 @@
 
 #include "Astrosol.h"
 #include "AstrosolGameConfig.h"
+#include "AstrosolMinimap.h"
+#include "GameFramework/Character.h"
+#include "Components/CapsuleComponent.h"
 #include "AstrosolSkyRig.h"
 #include "AstrosolSoundBoard.h"
 #include "AstrosolSurvivalComponent.h"
@@ -28,7 +31,8 @@ namespace AstrosolWrist
 	constexpr float DrawScale = 2.0f;
 	constexpr float Left = 24.0f;
 	constexpr float Right = Width - 24.0f;
-	constexpr int32 PageCount = 3;
+	constexpr int32 PageCount = 4;
+	constexpr int32 MapPage = 3;
 	constexpr float ScreenWidthCm = 11.2f;
 	constexpr float ScreenHeightCm = 7.6f;
 	// The socket sits 1 mm in front of the glass, along the screen normal.
@@ -45,7 +49,7 @@ namespace AstrosolWrist
 	constexpr float SwitchRow0 = 64.0f;
 	constexpr float SwitchRowH = 48.0f;
 	const FName WristSocket(TEXT("WristDisplay_L"));
-	const TCHAR* TabLabels[PageCount] = { TEXT("VITALS"), TEXT("ENV"), TEXT("SYSTEMS") };
+	const TCHAR* TabLabels[PageCount] = { TEXT("VITALS"), TEXT("ENV"), TEXT("SYSTEMS"), TEXT("MAP") };
 
 	const FLinearColor Ink(0.80f, 0.92f, 0.90f);
 	const FLinearColor Dim(0.32f, 0.45f, 0.45f);
@@ -170,16 +174,16 @@ namespace AstrosolWrist
 		}
 
 		/** Align 0 is left, 0.5 center, 1 right. Y is the vertical middle. */
-		void Text(const FString& Value, float X, float Y, float Size, const FLinearColor& Color, float Align = 0.0f) const
+		void Text(const FString& Value, float X, float Y, float Size, const FLinearColor& Color, float Align = 0.0f, int32 Depth = 3) const
 		{
 			const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Bold", Size);
 			const FVector2f Extent = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Value, Font);
-			FSlateDrawElement::MakeText(Out, Layer + 3, At(X - Extent.X * Align, Y - Extent.Y * 0.5f, Extent.X, Extent.Y), Value, Font, ESlateDrawEffect::None, Color);
+			FSlateDrawElement::MakeText(Out, Layer + Depth, At(X - Extent.X * Align, Y - Extent.Y * 0.5f, Extent.X, Extent.Y), Value, Font, ESlateDrawEffect::None, Color);
 		}
 
-		void Line(TArray<FVector2f> Points, const FLinearColor& Color, float Thickness) const
+		void Line(TArray<FVector2f> Points, const FLinearColor& Color, float Thickness, int32 Depth = 2) const
 		{
-			FSlateDrawElement::MakeLines(Out, Layer + 2, Geometry.ToPaintGeometry(), MoveTemp(Points), ESlateDrawEffect::None, Color, true, Thickness * DrawScale);
+			FSlateDrawElement::MakeLines(Out, Layer + Depth, Geometry.ToPaintGeometry(), MoveTemp(Points), ESlateDrawEffect::None, Color, true, Thickness * DrawScale);
 		}
 
 		void Bar(float X, float Y, float W, float H, float Fill, const FLinearColor& Color) const
@@ -378,6 +382,14 @@ public:
 	int32 HoverSwitch = INDEX_NONE;
 	bool bClimateOn = false;
 	float ClimateCost = 0.0f;
+	EAstrosolScreenKind Kind = EAstrosolScreenKind::Wrist;
+	FAstrosolPodReadings Pod;
+	float Tall = AstrosolWrist::Height;
+	TWeakObjectPtr<UAstrosolMinimapSubsystem> Map;
+	FVector2D MapCenter = FVector2D::ZeroVector;
+	float MapYaw = 0.0f;
+
+	bool ShowsMap() const { return Kind == EAstrosolScreenKind::PodNav || (Kind == EAstrosolScreenKind::Wrist && Page == AstrosolWrist::MapPage); }
 
 	void Construct(const FArguments&) {}
 
@@ -388,14 +400,19 @@ public:
 
 	virtual FVector2D ComputeDesiredSize(float) const override
 	{
-		return FVector2D(AstrosolWrist::Width, AstrosolWrist::Height);
+		return FVector2D(AstrosolWrist::Width, Tall);
 	}
 
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle&, bool) const override
 	{
 		using namespace AstrosolWrist;
 		const FPainter P{ Geometry, Out, Layer };
-		P.Box(0.0f, 0.0f, Width, Height, FLinearColor::Black, 0);
+		P.Box(0.0f, 0.0f, Width, Tall, FLinearColor::Black, 0);
+		if (Kind != EAstrosolScreenKind::Wrist)
+		{
+			PaintPod(P);
+			return Layer + 7;
+		}
 		PaintTabs(P);
 		if (Page == 0)
 		{
@@ -404,6 +421,11 @@ public:
 		else if (Page == 1)
 		{
 			PaintEnvironment(P);
+		}
+		else if (Page == MapPage)
+		{
+			PaintMap(P);
+			return Layer + 7;
 		}
 		else
 		{
@@ -424,6 +446,115 @@ public:
 	}
 
 private:
+	/** The shared minimap, turned so the way the viewer faces is up. */
+	void PaintMap(const AstrosolWrist::FPainter& P) const
+	{
+		using namespace AstrosolWrist;
+		const FVector2f Min(Left, 52.0f);
+		const FVector2f Extent(Right - Left, Tall - 64.0f);
+		const FVector2f Half = Extent * 0.5f;
+		const FVector2f C = Min + Half;
+		P.Line({ Min, Min + FVector2f(Extent.X, 0), Min + Extent, Min + FVector2f(0, Extent.Y), Min }, Dim, 2.0f, 3);
+		const UAstrosolMinimapSubsystem* M = Map.Get();
+		const FSlateBrush* Brush = M ? M->GetBrush() : nullptr;
+		if (!Brush)
+		{
+			P.Text(TEXT("SCANNING"), C.X, C.Y, 18.0f, Dim, 0.5f);
+			return;
+		}
+		const float Yaw = FMath::DegreesToRadians(MapYaw);
+		const FVector2D Fwd(FMath::Cos(Yaw), FMath::Sin(Yaw));
+		const FVector2D Side(-Fwd.Y, Fwd.X);
+		const float Scale = Half.Y / (M->GetRangeM() * 100.0f);
+		auto ToScreen = [&](const FVector2D& D) { return FVector2f(FVector2D::DotProduct(D, Side), -FVector2D::DotProduct(D, Fwd)); };
+		auto ToEdge = [&](FVector2f D, float Inset)
+		{
+			const float K = FMath::Max(FMath::Abs(D.X) / (Half.X - Inset), FMath::Abs(D.Y) / (Half.Y - Inset));
+			return K > 0.0001f ? D / K : D;
+		};
+		auto MapTag = [&P](const FString& Text, FVector2f At, float Align)
+		{
+			const float W = P.Measure(Text, 12.0f);
+			P.Box(At.X - W * Align - 4.0f, At.Y - 10.0f, W + 8.0f, 20.0f, FLinearColor::Black, 5);
+			P.Text(Text, At.X, At.Y, 12.0f, Ink, Align, 6);
+		};
+
+		const float Span = static_cast<float>(M->GetImageSideCm()) * Scale;
+		const FVector2f Middle = C + ToScreen(M->GetImageMinCm() + FVector2D(M->GetImageSideCm() * 0.5) - MapCenter) * Scale;
+		P.Out.PushClip(FSlateClippingZone(P.At(Min.X, Min.Y, Extent.X, Extent.Y)));
+		const FGeometry Turned = P.Geometry.MakeChild(FVector2f(Span, Span), FSlateLayoutTransform(Middle - FVector2f(Span * 0.5f)),
+			FSlateRenderTransform(FQuat2f(-Yaw - UE_HALF_PI)), FVector2f(0.5f, 0.5f));
+		FSlateDrawElement::MakeBox(P.Out, P.Layer + 1, Turned.ToPaintGeometry(), Brush, ESlateDrawEffect::None, FLinearColor::White);
+		P.Out.PopClip();
+
+		if (Kind == EAstrosolScreenKind::Wrist)
+		{
+			for (const FAstrosolMapMarker& Marker : M->GetMarkers())
+			{
+				FVector2f D = ToScreen(Marker.WorldCm - MapCenter) * Scale;
+				if (FMath::Abs(D.X) > Half.X - 12.0f || FMath::Abs(D.Y) > Half.Y - 12.0f)
+				{
+					D = ToEdge(D, 12.0f);
+				}
+				const FVector2f A = C + D;
+				P.Box(A.X - 7.0f, A.Y - 7.0f, 14.0f, 14.0f, FLinearColor::Black, 4);
+				P.Box(A.X - 4.0f, A.Y - 4.0f, 8.0f, 8.0f, Yellow, 5);
+				if (FMath::Abs(D.Y) < Half.Y - 30.0f && FMath::Abs(D.X) < Half.X - 24.0f)
+				{
+					MapTag(Marker.Label, A + FVector2f(0.0f, 20.0f), 0.5f);
+				}
+			}
+		}
+
+		const TArray<FVector2f> Arrow = { C + FVector2f(0, -11), C + FVector2f(8, 9), C + FVector2f(0, 4), C + FVector2f(-8, 9), C + FVector2f(0, -11) };
+		P.Line(Arrow, FLinearColor::Black, 6.0f, 5);
+		P.Line(Arrow, Orange, 3.0f, 6);
+
+		MapTag(TEXT("N"), C + ToEdge(ToScreen(FVector2D(1.0, 0.0)), 13.0f), 0.5f);
+		MapTag(FString::Printf(TEXT("%.0f m"), M->GetRangeM()), FVector2f(Min.X + 8.0f, Min.Y + Extent.Y - 13.0f), 0.0f);
+		if (M->IsUnderground())
+		{
+			MapTag(TEXT("UNDERGROUND"), FVector2f(Min.X + Extent.X - 8.0f, Min.Y + Extent.Y - 13.0f), 1.0f);
+		}
+	}
+
+	void PaintPod(const AstrosolWrist::FPainter& P) const
+	{
+		using namespace AstrosolWrist;
+		const TCHAR* Title = Kind == EAstrosolScreenKind::PodLife ? TEXT("LIFE SUPPORT") : (Kind == EAstrosolScreenKind::PodNav ? TEXT("NAV") : TEXT("OUTSIDE"));
+		P.Box(Left, TabTop, Right - Left, TabHeight, Hover, 1);
+		P.Box(Left, TabTop + TabHeight - 4.0f, Right - Left, 4.0f, Ink, 2);
+		P.Text(Title, Width * 0.5f, TabTop + TabHeight * 0.5f - 1.0f, 17.0f, Ink, 0.5f);
+		const float Top = 56.0f;
+		const float Room = Tall - Top - 12.0f;
+		if (Kind == EAstrosolScreenKind::PodLife)
+		{
+			// Spread the wrist layout over the taller screen.
+			const float Shift = FMath::Max(Tall - Height, 0.0f);
+			PaintVitals(P, Shift * 0.25f, Shift * 0.75f / 5.0f);
+		}
+		else if (Kind == EAstrosolScreenKind::PodNav)
+		{
+			PaintMap(P);
+		}
+		else
+		{
+			const float Step = Room / 5.0f;
+			auto Row = [&](int32 I, const TCHAR* Name, const FString& Value)
+			{
+				const float Y = Top + Step * (I + 0.5f);
+				P.Box(Left, Y - Step * 0.5f + 3.0f, Right - Left, Step - 6.0f, Track, 1);
+				P.Text(Name, Left + 12.0f, Y, 17.0f, Dim);
+				P.Text(Value, Right - 12.0f, Y, 22.0f, Ink, 1.0f);
+			};
+			Row(0, TEXT("ALTITUDE"), FString::Printf(TEXT("%.0f m"), Pod.AltitudeM));
+			Row(1, TEXT("DESCENT"), FString::Printf(TEXT("%.1f m/s"), Pod.DescentMs));
+			Row(2, TEXT("TEMP"), FString::Printf(TEXT("%.0f\u00B0C"), Pod.OutsideC));
+			Row(3, TEXT("RADIATION"), FString::Printf(TEXT("%.1f rad/s"), Pod.Rads));
+			Row(4, TEXT("TIME"), Clock.IsEmpty() ? FString(TEXT("--:--")) : Clock);
+		}
+	}
+
 	void PaintTabs(const AstrosolWrist::FPainter& P) const
 	{
 		using namespace AstrosolWrist;
@@ -442,11 +573,11 @@ private:
 			{
 				P.Box(X, Y, W, H, FLinearColor(0.14f, 0.24f, 0.24f), 2);
 			}
-			P.Text(TabLabels[Index], X + W * 0.5f, Y + H * 0.5f - (bActive ? 1.0f : 0.0f), 15.0f, bActive || bHover ? Ink : Dim, 0.5f);
+			P.Text(TabLabels[Index], X + W * 0.5f, Y + H * 0.5f - (bActive ? 1.0f : 0.0f), 13.0f, bActive || bHover ? Ink : Dim, 0.5f);
 		}
 	}
 
-	void PaintVitals(const AstrosolWrist::FPainter& P) const
+	void PaintVitals(const AstrosolWrist::FPainter& P, float Drop = 0.0f, float Spread = 0.0f) const
 	{
 		using namespace AstrosolWrist;
 		const FLinearColor Color = HealthColor(Vitals.Health);
@@ -460,19 +591,21 @@ private:
 		{
 			const float U = static_cast<float>(Step) / Steps;
 			const float Phase = FMath::Frac(Beat - (1.0f - U) * Span);
-			Points.Add(FVector2f(Left + U * 270.0f, 78.0f - Heartbeat(Phase) * Amplitude));
+			Points.Add(FVector2f(Left + U * 270.0f, 78.0f + Drop - Heartbeat(Phase) * Amplitude));
 		}
 		P.Line(MoveTemp(Points), Color, 3.5f);
-		P.Text(FString::Printf(TEXT("%.0f%%"), Vitals.Health), Right, 72.0f, 26.0f, Color, 1.0f);
+		P.Text(FString::Printf(TEXT("%.0f%%"), Vitals.Health), Right, 72.0f + Drop, 26.0f, Color, 1.0f);
 
 		using EStat = EAstrosolTrendStat;
 		using L = FAstrosolVitalLimits;
-		P.Row(TEXT("O2"), VitalRow0, Vitals.Oxygen, L::Supply(Vitals.Oxygen, Limits.LowOxygen), Trends.Get(EStat::Oxygen));
-		P.Row(TEXT("WATER"), VitalRow0 + VitalRowStep, Vitals.Thirst, L::Supply(Vitals.Thirst, Limits.LowThirst), Trends.Get(EStat::Thirst));
-		P.Row(TEXT("FOOD"), VitalRow0 + VitalRowStep * 2.0f, Vitals.Hunger, L::Supply(Vitals.Hunger, Limits.LowHunger), Trends.Get(EStat::Hunger));
-		P.Row(TEXT("POWER"), VitalRow0 + VitalRowStep * 3.0f, Vitals.Energy, L::Supply(Vitals.Energy, Limits.LowEnergy), Trends.Get(EStat::Energy));
-		P.Row(TEXT("SUIT"), VitalRow0 + VitalRowStep * 4.0f, Vitals.Integrity, L::Supply(Vitals.Integrity, Limits.LowIntegrity), Trends.Get(EStat::Integrity));
-		P.Row(TEXT("H2"), VitalRow0 + VitalRowStep * 5.0f, Vitals.Hydrogen, Limits.Hydrogen(Vitals.Hydrogen), Trends.Get(EStat::Hydrogen));
+		const float Row0 = VitalRow0 + Drop;
+		const float RowStep = VitalRowStep + Spread;
+		P.Row(TEXT("O2"), Row0, Vitals.Oxygen, L::Supply(Vitals.Oxygen, Limits.LowOxygen), Trends.Get(EStat::Oxygen));
+		P.Row(TEXT("WATER"), Row0 + RowStep, Vitals.Thirst, L::Supply(Vitals.Thirst, Limits.LowThirst), Trends.Get(EStat::Thirst));
+		P.Row(TEXT("FOOD"), Row0 + RowStep * 2.0f, Vitals.Hunger, L::Supply(Vitals.Hunger, Limits.LowHunger), Trends.Get(EStat::Hunger));
+		P.Row(TEXT("POWER"), Row0 + RowStep * 3.0f, Vitals.Energy, L::Supply(Vitals.Energy, Limits.LowEnergy), Trends.Get(EStat::Energy));
+		P.Row(TEXT("SUIT"), Row0 + RowStep * 4.0f, Vitals.Integrity, L::Supply(Vitals.Integrity, Limits.LowIntegrity), Trends.Get(EStat::Integrity));
+		P.Row(TEXT("H2"), Row0 + RowStep * 5.0f, Vitals.Hydrogen, Limits.Hydrogen(Vitals.Hydrogen), Trends.Get(EStat::Hydrogen));
 	}
 
 	void PaintEnvironment(const AstrosolWrist::FPainter& P) const
@@ -556,19 +689,53 @@ bool UAstrosolWristDisplay::Attach(USkeletalMeshComponent* Arm, USkeletalMeshCom
 			TEXT("WristDisplay_L is missing from the suit body, so the wrist screen cannot be clicked"));
 	}
 
+	CreateTarget();
+	Material->SetScalarParameterValue(TEXT("Brightness"), FMath::Max(AstrosolGameConfig::GetFloat(TEXT("wrist_brightness"), 1.5f), 0.0f));
+	return true;
+}
+
+bool UAstrosolWristDisplay::AttachPod(EAstrosolScreenKind Kind, UMaterialInterface* Base, float Aspect, float Brightness)
+{
+	if (!FApp::CanEverRender() || !FSlateApplication::IsInitialized())
+	{
+		return false;
+	}
+	Material = Base ? UMaterialInstanceDynamic::Create(Base, this) : nullptr;
+	if (!Material)
+	{
+		AstrosolLogFailure(TEXT("AstrosolWrist pod screen"), TEXT("UAstrosolWristDisplay::AttachPod"), TEXT("No screen material, so a drop pod screen stays blank"));
+		return false;
+	}
+	CreateTarget(FMath::Max(AstrosolWrist::Width / FMath::Max(Aspect, 0.5f), AstrosolWrist::Height));
+	Screen->Kind = Kind;
+	Screen->Page = Kind == EAstrosolScreenKind::PodLife ? 0 : 1;
+	Material->SetScalarParameterValue(TEXT("Brightness"), Brightness);
+	return true;
+}
+
+void UAstrosolWristDisplay::SetPodReadings(const FAstrosolPodReadings& Readings)
+{
+	if (Screen.IsValid())
+	{
+		Screen->Pod = Readings;
+		bDirty = true;
+	}
+}
+
+void UAstrosolWristDisplay::CreateTarget(float Tall)
+{
 	Target = NewObject<UTextureRenderTarget2D>(this);
 	Target->ClearColor = FLinearColor::Black;
 	Target->Filter = TF_Bilinear;
-	Target->InitCustomFormat(AstrosolWrist::Width * AstrosolWrist::DrawScale, AstrosolWrist::Height * AstrosolWrist::DrawScale, PF_B8G8R8A8, false);
+	Target->InitCustomFormat(AstrosolWrist::Width * AstrosolWrist::DrawScale, FMath::RoundToInt(Tall * AstrosolWrist::DrawScale), PF_B8G8R8A8, false);
 	Target->UpdateResourceImmediate(true);
 	Renderer = new FWidgetRenderer(false, true);
 	Screen = SNew(SAstrosolWristScreen);
+	Screen->Tall = Tall;
 	Screen->Limits = FAstrosolVitalLimits::Load();
 	TrendSeconds = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("wrist_trend_seconds"), 1.0f), 0.25f, 10.0f);
 
 	Material->SetTextureParameterValue(TEXT("ScreenTexture"), Target);
-	Material->SetScalarParameterValue(TEXT("Brightness"), FMath::Max(AstrosolGameConfig::GetFloat(TEXT("wrist_brightness"), 1.5f), 0.0f));
-	return true;
 }
 
 void UAstrosolWristDisplay::Shutdown()
@@ -642,6 +809,7 @@ void UAstrosolWristDisplay::Refresh(const UAstrosolSurvivalComponent* Survival)
 	{
 		return;
 	}
+	Viewer = Survival->GetOwner();
 	const FAstrosolVitals Vitals = FAstrosolVitals::Read(*Survival);
 	TrackTrends(Vitals, World->GetTimeSeconds());
 	if (!bShown)
@@ -673,9 +841,47 @@ void UAstrosolWristDisplay::Advance(float DeltaSeconds)
 		return;
 	}
 	Screen->Beat = 100.0f + FMath::Fmod(Screen->Beat - 100.0f + DeltaSeconds * Screen->BeatsPerSecond(), 1000.0f);
+	if (Screen->ShowsMap())
+	{
+		UpdateMap();
+	}
 	if (bDirty || Screen->Page == 0)
 	{
 		Draw(DeltaSeconds);
+	}
+}
+
+void UAstrosolWristDisplay::UpdateMap()
+{
+	const AActor* Actor = Viewer.Get();
+	UAstrosolMinimapSubsystem* Map = UAstrosolMinimapSubsystem::Get(Actor);
+	if (!Map)
+	{
+		return;
+	}
+	const bool bPod = Screen->Kind == EAstrosolScreenKind::PodNav;
+	FVector Feet = bPod ? Screen->Pod.GroundCm : Actor->GetActorLocation();
+	float Yaw = Screen->Pod.HeadingDeg;
+	if (!bPod)
+	{
+		const ACharacter* Character = Cast<ACharacter>(Actor);
+		if (Character && Character->GetCapsuleComponent())
+		{
+			Feet.Z -= Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+		}
+		const APawn* Pawn = Cast<APawn>(Actor);
+		Yaw = static_cast<float>(Pawn ? Pawn->GetControlRotation().Yaw : Actor->GetActorRotation().Yaw);
+	}
+	const FVector2D Center(Feet.X, Feet.Y);
+	const bool bNew = Map->Update(Feet, bPod);
+	// Redraw only when something on the map moved.
+	if (bNew || Screen->Map.Get() != Map || FVector2D::DistSquared(Center, Screen->MapCenter) > 100.0
+		|| FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, Screen->MapYaw)) > 0.25f)
+	{
+		Screen->Map = Map;
+		Screen->MapCenter = Center;
+		Screen->MapYaw = Yaw;
+		bDirty = true;
 	}
 }
 
@@ -683,7 +889,7 @@ void UAstrosolWristDisplay::Draw(float DeltaSeconds)
 {
 	if (Renderer && Target && Screen.IsValid())
 	{
-		const FVector2D Size(AstrosolWrist::Width * AstrosolWrist::DrawScale, AstrosolWrist::Height * AstrosolWrist::DrawScale);
+		const FVector2D Size(AstrosolWrist::Width * AstrosolWrist::DrawScale, Target->SizeY);
 		Renderer->DrawWidget(Target.Get(), Screen.ToSharedRef(), AstrosolWrist::DrawScale, Size, DeltaSeconds);
 		bDirty = false;
 	}
@@ -766,6 +972,18 @@ void UAstrosolWristDisplay::UpdateHover(APlayerController* PC)
 	{
 		bDirty = true;
 	}
+}
+
+void UAstrosolWristDisplay::StepPage(int32 Step)
+{
+	if (!Screen.IsValid())
+	{
+		return;
+	}
+	const int32 Count = AstrosolWrist::PageCount;
+	Screen->Page = (Screen->Page + Step % Count + Count) % Count;
+	Screen->HoverSwitch = INDEX_NONE;
+	bDirty = true;
 }
 
 void UAstrosolWristDisplay::HandleClick(APlayerController* PC, UAstrosolSurvivalComponent* Survival)

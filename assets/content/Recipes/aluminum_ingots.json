@@ -1,6 +1,7 @@
 {
   "name": "Aluminum ingots",
   "description": "Smelts anorthite into aluminum ingots. Aluminum is a light metal for later crafting.",
+  "category": "Materials",
   "tier": 1,
   "seconds": 10,
   "order": 0,

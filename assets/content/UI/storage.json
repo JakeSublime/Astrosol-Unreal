@@ -1,0 +1,11 @@
+{
+  "left": [
+    { "type": "equipment" },
+    { "type": "grid", "bind": "backpack", "label": "Backpack", "columns": 6 }
+  ],
+  "middle": [
+    { "type": "grid", "bind": "container", "label": "Storage", "columns": 6, "max_rows": 6 },
+    { "type": "transfer" }
+  ],
+  "right": [ { "type": "details" } ]
+}

@@ -1,6 +1,7 @@
 {
   "name": "Silica sand",
   "description": "Grinds cristobalite into silica sand. The sand is feedstock for glass and optics, and it crafts the suit repair kit.",
+  "category": "Materials",
   "tier": 0,
   "seconds": 5,
   "order": 14,

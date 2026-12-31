@@ -1,6 +1,7 @@
 {
   "name": "Nickel powder",
   "description": "Refines taenite into nickel powder and iron. Nickel toughens gear. Kept for later gear.",
+  "category": "Materials",
   "tier": 2,
   "seconds": 15,
   "order": 11,

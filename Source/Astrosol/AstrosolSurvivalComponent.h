@@ -51,6 +51,8 @@ public:
 
 	/** While hooked up to the drop pod nothing drains, there is no radiation, and core temperature is neutral. */
 	void SetPodLifeSupport(bool bOn, float CabinTempC = 21.0f);
+	/** Open-sky conditions outside the drop pod, which its cabin hides from the suit. */
+	void GetOutsideConditions(float& OutTempC, float& OutRads) const;
 
 	bool ConsumeSuitEnergy(float Amount);
 	/** Hits that are not hunger, thirst, oxygen, heat, cold, or radiation. Plays damage.ogg. */

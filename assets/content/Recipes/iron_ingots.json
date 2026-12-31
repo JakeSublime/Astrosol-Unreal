@@ -1,6 +1,7 @@
 {
   "name": "Iron ingots",
   "description": "Smelts native iron into ingots. Iron ingots are used to craft the basic suit recharger and the suit repair kit.",
+  "category": "Materials",
   "tier": 0,
   "seconds": 10,
   "order": 20,

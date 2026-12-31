@@ -1,6 +1,7 @@
 {
   "name": "Oxygen and hydrogen",
   "description": "Splits ice into breathing oxygen and hydrogen. Oxygen restores the suit tank and hydrogen fuels the jump jet.",
+  "category": "Survival",
   "tier": 0,
   "seconds": 3,
   "order": 1,

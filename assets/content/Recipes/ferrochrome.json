@@ -1,6 +1,7 @@
 {
   "name": "Ferrochrome",
   "description": "Refines chromite into ferrochrome. Chromium hardens gear. Kept for later gear.",
+  "category": "Materials",
   "tier": 2,
   "seconds": 15,
   "order": 12,

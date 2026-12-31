@@ -1,6 +1,7 @@
 {
   "name": "Basic suit recharger",
   "description": "Builds a charged cell from copper, iron, and electrolyte. Use the recharger to restore suit energy.",
+  "category": "Power",
   "tier": 0,
   "seconds": 8,
   "order": 40,

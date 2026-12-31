@@ -39,6 +39,18 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
 	FName Station;
 
+	/** Tab this recipe shows under in the crafter. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	FString Category;
+
+	/** Recipes sharing a group show as one recipe with alternative ways to make it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	FName Group;
+
+	/** A disabled recipe stays loaded but no crafter offers it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	bool bEnabled = true;
+
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
 	EAstrosolCraftTier Tier = EAstrosolCraftTier::Survival;
 

@@ -52,6 +52,8 @@ public:
 	/** Empties the backpack and its hotbar shortcuts. Equipment stays. */
 	void ClearBackpack();
 	int32 GetMaxCrafts(EAstrosolRecipeId RecipeId) const;
+	/** One entry per craft the backpack and free queue slots allow, using First and then the other options of its group. */
+	TArray<EAstrosolRecipeId> PlanGroupCrafts(EAstrosolRecipeId First, bool bOnlyFirst = false) const;
 
 	void SetSelectedHotbar(int32 Index);
 	bool AddItem(EAstrosolItemId Id, int32 Count);
@@ -61,6 +63,10 @@ public:
 	bool UseSelectedHotbar();
 	bool UseBackpackItem(int32 BackpackIndex);
 	bool QueueRecipe(EAstrosolRecipeId RecipeId, int32 Count);
+	/** Drops a queued job that has not started. Its ingredients were never taken. */
+	bool CancelQueuedJob(int32 Index);
+	/** 0 to 1 through the running job. */
+	float GetCraftProgress() const;
 	void AssignHotbarFromBackpack(int32 BackpackIndex, int32 HotbarIndex);
 	void AssignHotbarItem(int32 HotbarIndex, EAstrosolItemId Id);
 	void ClearHotbarSlot(int32 HotbarIndex);

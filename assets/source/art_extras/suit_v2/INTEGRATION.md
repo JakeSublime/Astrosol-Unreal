@@ -25,7 +25,7 @@ These are art assets only. The game still uses the first suit in `/Game/Astrosol
 | `land` | 0.5 | no | `float` frame 0 | standing |
 | `fall_damage_light` | 0.8 | no | standing | standing |
 | `fall_damage_heavy` | 0.967 | no | standing | standing |
-| `pod_fall` | 3.0 | no | standing | standing |
+| `pod_fall` | 8.0 | no | standing | standing |
 | `hold_tool`, `hold_item` | 0.2 | yes | right arm pose | right arm pose |
 | `wrist_raise` | 0.4 | no | standing | `wrist_hold` |
 | `wrist_hold` | 3.0 | yes | `wrist_hold` | `wrist_hold` |
@@ -89,9 +89,9 @@ Every jog, sprint, and wrist locomotion loop has two sync markers on a `Footstep
 
 `fall_damage_light` is two stumbling steps. `fall_damage_heavy` drops to the knees with both hands on the ground in view, then stands. `NEAR_ROADMAP.md` still calls the heavy reaction a face plant. The damage threshold between the two is not set yet.
 
-`pod_fall` replaces `fall_damage` in `TumbleOutOfDropPod`. The player pitches forward, catches on both hands at 0.45 s, slumps onto one side by 0.95 s, looks up around 1.65 s, pushes off one knee at 2.05 s, and stands at 3.0 s. It fits inside the 6 s `MaxGetUpSeconds`. Starting it when the player passes the doorway, so the first 0.45 s overlaps the drop to the ground, will read better than starting it after the carry ends.
+`pod_fall` plays on leaving the drop pod. The player catches on both hands at 0.45 s, slumps back by 1.5 s, looks away from the sun until 2.9 s, turns to the sun by 3.95 s, checks the left wrist from about 5.1 to 6.45 s with the right hand on the ground, and stands at 8.0 s. The sync markers `WristScreenOn` (4.6 s) and `WristScreenOff` (6.7 s) light the display. `MaxGetUpSeconds` is 12 s. `POD_SUN` in `clips.py` holds the sun direction and has to change if `drop_pod_sun_angle_deg` or `day_start_fraction` changes.
 
-Treat all three as fall clips so the camera follows `CameraSocket` and hold poses are off. Camera pitch never goes past 80 degrees. The code currently zeroes camera roll during falls. Keep the roll for `pod_fall`, where the view tilts about 50 degrees while lying on one side.
+Treat all three as fall clips so the camera follows `CameraSocket` and hold poses are off. Camera pitch never goes past 80 degrees. The code currently zeroes camera roll during falls. Keep the roll for `pod_fall`, where the view tilts about 40 degrees after landing.
 
 ## Wrist display
 

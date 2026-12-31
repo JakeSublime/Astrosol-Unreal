@@ -399,6 +399,11 @@ void UAstrosolSurvivalComponent::StepSurvival()
 	UpdateEnvironment();
 	if (bPodLifeSupport)
 	{
+		const AAstrosolCharacter* Rider = Cast<AAstrosolCharacter>(GetOwner());
+		if (Rider && Rider->GetFlashlight())
+		{
+			Rider->GetFlashlight()->UpdatePower();
+		}
 		return;
 	}
 
@@ -448,9 +453,9 @@ void UAstrosolSurvivalComponent::StepSurvival()
 	{
 		SuitEnergy = FMath::Max(0.0f, SuitEnergy - AstrosolSurvival::FlashlightDrain() * Dt);
 	}
-	if (bLampOn && SuitEnergy <= 0.0f && !AstrosolDevFlags::StatIsPaused(EAstrosolDevStat::SuitEnergy))
+	if (Flashlight)
 	{
-		Flashlight->ForceOff();
+		Flashlight->UpdatePower();
 	}
 
 	if (const AAstrosolCharacter* Character = Cast<AAstrosolCharacter>(GetOwner()))
@@ -593,6 +598,15 @@ void UAstrosolSurvivalComponent::UpdateEnvironment()
 		+ AstrosolSurvival::GiantWarmthC() * GiantGain;
 	ExposureTempC = FMath::Lerp(SurfaceC, Sample.UndergroundC, FMath::Clamp(Sample.Shelter, 0.0f, 1.0f));
 	RadsPerSecond = AstrosolSurvival::SunRads() * SunGain + AstrosolSurvival::GiantRads() * GiantGain;
+}
+
+void UAstrosolSurvivalComponent::GetOutsideConditions(float& OutTempC, float& OutRads) const
+{
+	// The pod's hull would shade this reading, so it measures open sky.
+	const float SunGain = SunElevationFactor();
+	const float GiantGain = GiantLampFactor();
+	OutTempC = FMath::Lerp(AstrosolSurvival::NightExposureC(), AstrosolSurvival::DayExposureC(), SunGain) + AstrosolSurvival::GiantWarmthC() * GiantGain;
+	OutRads = AstrosolSurvival::SunRads() * SunGain + AstrosolSurvival::GiantRads() * GiantGain;
 }
 
 float UAstrosolSurvivalComponent::SunElevationFactor() const

@@ -73,11 +73,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
 	float SpawnMaxDepth = 0.0f;
 
+	/** 1 is rarest, 10 is most common. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
-	FString SpawnRarity;
-
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
-	int32 SpawnSiteSpan = INDEX_NONE;
+	float SpawnRarity = 0.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
 	int32 SpawnSalt = INDEX_NONE;

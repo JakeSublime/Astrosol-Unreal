@@ -1,0 +1,13 @@
+{
+  "title": "Inventory",
+  "subtitle": "{tier}",
+  "left": [
+    { "type": "equipment" },
+    { "type": "grid", "bind": "backpack", "label": "Backpack", "columns": 6 }
+  ],
+  "middle": [
+    { "type": "recipes", "label": "Crafting", "columns": 7 },
+    { "type": "queue" }
+  ],
+  "right": [ { "type": "details" } ]
+}

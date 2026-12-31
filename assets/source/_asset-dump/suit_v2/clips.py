@@ -66,6 +66,7 @@ lay = set()
 
 
 def run(p):
+    if '_wrist' in p: return carry_wrist(run(p['_wrist'][0]), *p['_wrist'][1:])
     if '_layer' in p:
         G, W = run(p['_layer'][0]), run(p['_layer'][1])
         # keep the screen steady in view: follow the camera, easing the shoulder back toward the chest
@@ -379,28 +380,73 @@ def side_lie(look=(0, 0, 55), br=0.):
               legl=foot('l', (0, 0, 0)), legr=foot('r', (0, 0, 0)))
 
 
-def pod_fall(t, T=3.0):
-    # slump onto the left side: body leans forward and rolls left
-    def slump(look, br=0., up=0.):
-        return P_(pos=A(-.05, .15, -.73 + up + br), pel=A(-80 + up * 120, 0, 0), twist=-60, spn=A(-15 + br * 200, 0, 10), look=A(*look),
-                  legl=foot('l', (.12, -.45, .03), -60, 30, (1, .5, 0), -70), legr=foot('r', (.15, -.3, .15), -50, 30, (1, .7, .3), -70),
-                  al=flat('l', (.15, .95, .06), (.5, 1, 0), (-.3, -.5, -.8)), ar=flat('r', (.40, .85, .05), (.3, 1, 0), (.5, -.5, .7)),
-                  cul=np.full(5, .2), cur=np.full(5, .25))
+POD_T = 8.0
+# Where the sun sits from the pod exit about 40 s into a run (drop_pod_sun_angle_deg 110, day_start_fraction 0.6667).
+POD_SUN = (30, -90)     # pitch, yaw
+POD_AWAY = (22, 70)
+POD_SCREEN = (4.6, 6.7)  # seconds the wrist screen is lit; game code reads these markers
+
+
+def pod_fall(t, T=POD_T):
+    def recline(look, yaw, br=0.):
+        # propped on the elbows, facing `yaw`
+        M = E(0, yaw, 0); L = E(0, yaw * .5, 0); o = A(0, .1, 0)
+        w = lambda v: o + M @ A(*v); g = lambda v: o + L @ A(*v)
+        p = P_(pos=o + A(0, 0, -.78 + br), pel=A(68, yaw, 0), spn=A(-22 + br * 150, 0, 0), look=A(*look),
+               legl=(g((-.18, .78, .11)), E(55, yaw * .5 - 8), L @ A(-.1, .3, 1)), legr=(g((.2, .62, .11)), E(40, yaw * .5 + 10), L @ A(.2, .4, 1)),
+               al=flat('l', w((-.42, -.3, .06)), M @ A(-.4, 1, 0), M @ A(-.6, -1, .2)), ar=flat('r', w((.42, -.3, .06)), M @ A(.4, 1, 0), M @ A(.6, -1, .2)),
+               cul=np.full(5, .2), cur=np.full(5, .2))
+        return p
+    def prop(look, br=0.):
+        # sitting low, weight on the right hand
+        yaw = -15; M = E(0, yaw, 0); o = A(0, .1, 0); w = lambda v: o + M @ A(*v)
+        return P_(pos=o + M @ A(.04, 0, -.72 + br), pel=A(14, yaw, 16), spn=A(-26 + br * 150, 0, 12), look=A(*look),
+                  legl=(w((-.2, .62, .1)), E(30, yaw - 10), M @ A(-.2, .4, 1)), legr=(w((.2, .55, .1)), E(20, yaw + 10), M @ A(.3, .4, 1)),
+                  al=Arm(w((-.3, .3, .35)), M @ A(-1, -.3, -.5), M @ A(.2, 1, -.3), M @ A(-.5, 0, 1), 'w'),
+                  ar=flat('r', w((.42, .02, .06)), M @ A(.5, 1, -.1), M @ A(.6, -1, 0)), cul=np.full(5, .3), cur=np.full(5, .05))
+    sp, sy = POD_SUN; ap, ay = POD_AWAY; chk = (-38, -25, 0)
     K = [(0, base()),
-         (.18, P_(pos=A(0, .12, -.08), pel=A(-22, 0, 0), spn=A(-15, 0, 0), look=A(-30, 0, 0), legl=foot('l', (0, .25, .08), 5), legr=foot('r', (0, -.05, .05), -30),
+         (.18, P_(pos=A(0, .12, -.08), pel=A(-22, 0, 0), spn=A(-15, 0, 0), look=A(-30, 4, 6), legl=foot('l', (0, .25, .08), 5), legr=foot('r', (0, -.05, .05), -30),
                   al=hang('l', 0, .12, .3, .35), ar=hang('r', 0, .12, .3, .35), cul=np.full(5, .05), cur=np.full(5, .05))),
          (.45, kneel(.1, -.52, -92, (-70, 0, 0), .86, .05, .2)),
-         (.55, kneel(.12, -.55, -98, (-75, 0, -4), .84, .05, .21)),
-         (.95, slump((-25, 20, -50))),
-         (1.25, slump((-20, 22, -52), .008)),
-         (1.65, slump((8, 15, -35), 0., .04)),
-         (2.05, P_(pos=A(-.03, .12, -.45), pel=A(-30, 0, -8), spn=A(-15, 0, 5), look=A(-12, 5, -6),
-                   legl=foot('l', (0, -.2, .05), -55, knee=(0, .5, -1)), legr=foot('r', (0, .32, 0)), toel=40,
-                   al=flat('l', (-.3, .5, .06), (0, 1, -.2)), ar=Arm((.2, .45, .62), (.8, -.5, 0), (-.1, 1, -.6), (0, .5, 1), 'w'))),
-         (2.5, P_(pos=A(0, .06, -.16), pel=A(-10, 0, 0), spn=A(-10, 0, 0), look=A(-6, 0, 0), legl=foot('l', (0, -.02, .03)), legr=foot('r', (0, .15, 0)),
-                  al=hang('l', 0, .06, .05, .1), ar=hang('r', 0, .06, .05, .1))),
+         (.6, kneel(.12, -.56, -98, (-76, 6, 8), .84, .05, .21)),
+         (1.15, recline((-5, ay - 30, 40), ay - 45)),
+         (1.5, recline((6, ay - 18, 28), ay - 45, -.005)),
+         (2.3, recline((ap, ay, 8), ay - 40, .006)),
+         (2.9, recline((ap + 3, ay - 6, 5), ay - 40)),
+         (3.4, recline((ap + 12, (ay + sy) / 2, 0), (ay + sy) / 2)),
+         (3.95, recline((sp, sy, -3), sy + 50, .005)),
+         (4.45, recline((sp + 1, sy + 2, -2), sy + 50)),
+         (5.1, prop(chk)),
+         (5.8, prop((chk[0] - 1, chk[1] + 1, 1), .006)),
+         (6.45, prop(chk)),
+         (7.0, P_(pos=A(0, .1, -.45), pel=A(-28, -5, 0), spn=A(-15, 0, 0), look=A(-18, -8, 2),
+                  legl=foot('l', (0, .22, 0)), legr=foot('r', (0, -.25, .05), -55, knee=(0, .5, -1)), toer=40,
+                  al=Arm((-.25, .45, .55), (-.8, -.5, 0), (.1, 1, -.6), (0, .5, 1), 'w'), ar=hang('r', 0, .08, .1, .2))),
+         (7.55, P_(pos=A(0, .04, -.12), pel=A(-8, 0, 0), spn=A(-8, 0, 0), look=A(-4, 0, 0), legl=foot('l', (0, .1, .03)), legr=foot('r', (0, -.04, .02)),
+                   al=hang('l', 0, .05, .04, .08), ar=hang('r', 0, .05, .04, .08))),
          (T, base())]
-    return keys(K)(t)
+    return {'_wrist': (keys(K)(t), ramp(t, 4.55, 5.2) * (1 - ramp(t, 6.4, 6.95)), t)}
+
+
+_WR = []
+def carry_wrist(G, k, t):
+    """Lay the raised-wrist arm from wrist() over a pose, held in the same place in view."""
+    if k <= 0: return G
+    if not _WR:
+        W = run(wrist(0)); ch = []
+        for n in ORDER:
+            if n == 'clavicle_l' or PAR[n] in ch: ch.append(n)
+        _WR.extend([W, ch])
+    W, ch = _WR; Rc, pc = G['camera']; Rw, pw = W['camera']; M = Rc @ Rw.T
+    sway = Rc @ A(.01, .03, .035 + .004 * math.sin(t * 5))
+    fix = (G['clavicle_l'][1] - (pc + M @ (W['clavicle_l'][1] - pw))) * .5
+    H_ = dict(G)
+    for n in ch:
+        f = 1 if n == 'clavicle_l' else .6 if n.startswith('upperarm') else 0
+        H_[n] = (M @ W[n][0], pc + M @ (W[n][1] - pw) + fix * f + sway)
+    H_['ik_hand_l'] = H_['hand_l']
+    return blend(G, H_, k)
 
 
 # ------------------------------------------------------------------ transitions
@@ -437,7 +483,7 @@ clip('hold_tool', .2, hold_tool, True)
 clip('hold_item', .2, hold_item, True)
 clip('fall_damage_light', .8, light_fall)
 clip('fall_damage_heavy', 1.0 - 1 / FPS * 1, lambda t: heavy_fall(t, 29 / 30))
-clip('pod_fall', 3.0, pod_fall)
+clip('pod_fall', POD_T, pod_fall)
 clip('wrist_raise', .4, lambda t: wrist(t, sm(t / .4)))
 clip('wrist_hold', 3.0, lambda t: wrist(t, 1, math.sin(2 * math.pi * t / 3)), True)
 clip('wrist_lower', 11 / 30, lambda t: wrist(t, 1 - sm(t / (11 / 30))))
@@ -454,6 +500,7 @@ clip('visor_up', 1.2, lambda t: visor(t, False))
 
 def footsteps(name):
     """[(marker, phase)] where each foot lands in a locomotion loop. Must match the offsets in gait()."""
+    if name == 'pod_fall': return [('WristScreenOn', POD_SCREEN[0] / POD_T), ('WristScreenOff', POD_SCREEN[1] / POD_T)]
     if not CLIPS[name][2] or not name.startswith(('jog_', 'wrist_jog_', 'sprint_', 'wrist_sprint_')): return []
     return [('Footstep_L', 0.0), ('Footstep_R', .5)]
 

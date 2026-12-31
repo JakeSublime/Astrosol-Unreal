@@ -25,6 +25,8 @@ struct FAstrosolCraftRecipe
 	int32 OutputNum = 0;
 	EAstrosolItemId DisplayId = EAstrosolItemId::None;
 	FString Blurb;
+	FString Category;
+	FName Group;
 };
 
 namespace AstrosolCraft
@@ -39,6 +41,8 @@ namespace AstrosolCraft
 		OutRecipe.Tier = Asset.Tier;
 		OutRecipe.Seconds = Asset.Seconds;
 		OutRecipe.Blurb = Asset.Blurb;
+		OutRecipe.Category = Asset.Category;
+		OutRecipe.Group = Asset.Group;
 		OutRecipe.InputNum = Asset.Inputs.Num();
 		OutRecipe.Inputs.Reserve(OutRecipe.InputNum);
 		for (int32 Index = 0; Index < OutRecipe.InputNum; ++Index)
@@ -88,7 +92,7 @@ namespace AstrosolCraft
 		Content->GetRecipeAssets(Assets);
 		for (const UAstrosolRecipeDefinition* Asset : Assets)
 		{
-			if (!Asset)
+			if (!Asset || !Asset->bEnabled)
 			{
 				continue;
 			}
@@ -141,6 +145,30 @@ namespace AstrosolCraft
 				OutIds.Add(Recipe.Id);
 			}
 		}
+	}
+
+	/** Every way this crafter can make the same thing as Id, in display order. Just Id when it has no group. */
+	inline TArray<EAstrosolRecipeId> OptionsFor(EAstrosolRecipeId Id, EAstrosolCraftTier CrafterTier)
+	{
+		TArray<EAstrosolRecipeId> Options;
+		const FAstrosolCraftRecipe* Recipe = FindRecipe(Id);
+		if (!Recipe)
+		{
+			return Options;
+		}
+		if (Recipe->Group.IsNone())
+		{
+			Options.Add(Id);
+			return Options;
+		}
+		for (const FAstrosolCraftRecipe& Other : CachedRecipes())
+		{
+			if (Other.Group == Recipe->Group && CrafterCanUse(CrafterTier, Other.Tier))
+			{
+				Options.Add(Other.Id);
+			}
+		}
+		return Options;
 	}
 
 	inline FString IngredientLine(const FAstrosolCraftRecipe& Recipe)

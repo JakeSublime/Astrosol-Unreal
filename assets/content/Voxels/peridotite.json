@@ -1,6 +1,6 @@
 {
   "name": "Peridotite",
-  "description": "Host rock from 1500 to 1750 m down. Use it for structure, or grind it into sand.",
+  "description": "Host rock from 1500 to 1750 m down. Use it for structure.",
   "icon": "assets/art/voxels/peridotite/peridotite.png",
   "kind": "host",
   "mine_seconds": 8,

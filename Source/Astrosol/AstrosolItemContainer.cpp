@@ -55,22 +55,14 @@ FAstrosolInventorySettings FAstrosolInventorySettings::Load()
 	S.bClearHotbarOnStore = Flag(TEXT("inventory_clear_hotbar_on_store"), true);
 	S.bCloseOnInteract = Flag(TEXT("inventory_close_on_interact"), true);
 
-	S.CellSize = Num(TEXT("inventory_cell_px"), 80.0f, 40.0f, 160.0f);
-	S.CellGap = Num(TEXT("inventory_cell_gap_px"), 4.0f, 0.0f, 20.0f);
-	S.ContainerColumns = Int(TEXT("inventory_container_columns"), 6, 2, 12);
-	S.ContainerMaxRows = Int(TEXT("inventory_container_max_rows"), 6, 1, 12);
-	S.ButtonColumnWidth = Num(TEXT("inventory_button_column_px"), 150.0f, 80.0f, 400.0f);
-	S.InfoStripHeight = Num(TEXT("inventory_info_strip_px"), 110.0f, 60.0f, 300.0f);
-	S.BottomReserve = Num(TEXT("inventory_bottom_reserve_px"), 130.0f, 0.0f, 500.0f);
-	S.BackdropOpacity = Num(TEXT("inventory_backdrop_opacity"), 0.45f, 0.0f, 1.0f);
 	S.HeldIconScale = Num(TEXT("inventory_held_icon_scale"), 0.9f, 0.25f, 2.0f);
 	S.HeldOpacity = Num(TEXT("inventory_held_opacity"), 0.95f, 0.1f, 1.0f);
-	S.TakeAllLabel = GetString(TEXT("inventory_take_all_label"), S.TakeAllLabel);
-	S.StoreAllLabel = GetString(TEXT("inventory_store_all_label"), S.StoreAllLabel);
-	S.Accent = AstrosolGameConfig::GetColor(TEXT("inventory_accent_color"), S.Accent);
-
-	S.InteractKey = GetBind(TEXT("interact"), EKeys::E);
-	S.CloseKey = GetBind(TEXT("toggle_inventory"), EKeys::Tab);
+	S.InteractKey = GetBind(TEXT("inventory_interact_close"), EKeys::E);
+	S.CloseKey = GetBind(TEXT("inventory_close"), EKeys::Tab);
+	S.PauseKey = GetBind(TEXT("pause"), EKeys::Escape);
+	S.SearchKey = GetBind(TEXT("inventory_search"), EKeys::F);
+	S.ScrollUpKey = GetBind(TEXT("inventory_scroll_up"), EKeys::MouseScrollUp);
+	S.ScrollDownKey = GetBind(TEXT("inventory_scroll_down"), EKeys::MouseScrollDown);
 	S.PickKey = GetBind(TEXT("inventory_pick"), EKeys::LeftMouseButton);
 	S.SplitKey = GetBind(TEXT("inventory_split"), EKeys::RightMouseButton);
 	S.QuickKey = GetBind(TEXT("inventory_quick_move"), EKeys::LeftShift);
@@ -96,12 +88,13 @@ int32 FAstrosolInventorySettings::SplitCount(int32 Count) const
 
 FString FAstrosolInventorySettings::KeyLabel(const FKey& Key)
 {
-	if (Key == EKeys::LeftMouseButton) return TEXT("Left click");
-	if (Key == EKeys::RightMouseButton) return TEXT("Right click");
-	if (Key == EKeys::MiddleMouseButton) return TEXT("Middle click");
+	if (Key == EKeys::LeftMouseButton) return TEXT("LMB");
+	if (Key == EKeys::RightMouseButton) return TEXT("RMB");
+	if (Key == EKeys::MiddleMouseButton) return TEXT("MMB");
 	if (Key == EKeys::LeftShift || Key == EKeys::RightShift) return TEXT("Shift");
 	if (Key == EKeys::LeftControl || Key == EKeys::RightControl) return TEXT("Ctrl");
 	if (Key == EKeys::LeftAlt || Key == EKeys::RightAlt) return TEXT("Alt");
+	if (Key == EKeys::Escape) return TEXT("Esc");
 	return Key.GetDisplayName(false).ToString();
 }
 
@@ -212,8 +205,9 @@ UAstrosolContainerComponent::UAstrosolContainerComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
-void UAstrosolContainerComponent::Setup(const FString& InTitle, int32 SlotCount)
+void UAstrosolContainerComponent::Setup(const FString& InTitle, int32 SlotCount, FName InUiKey)
 {
+	UiKey = InUiKey;
 	Title = InTitle;
 	Slots.Reset();
 	Slots.SetNum(FMath::Max(SlotCount, 1));

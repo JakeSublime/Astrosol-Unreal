@@ -8,7 +8,6 @@
 class UAstrosolInventoryWidget;
 class UBorder;
 class UImage;
-class UOverlay;
 class UTextBlock;
 
 UENUM()
@@ -30,8 +29,9 @@ class ASTROSOL_API UAstrosolItemSlotWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	void SetupSlot(UAstrosolInventoryWidget* InOwner, EAstrosolSlotKind InKind, int32 InIndex, float InCellSize, float InIconSize);
-	void RefreshSlot(EAstrosolItemId Id, int32 Count, bool bSelected = false);
+	/** Ghost names the faint outline shown while the slot is empty. */
+	void SetupSlot(UAstrosolInventoryWidget* InOwner, EAstrosolSlotKind InKind, int32 InIndex, const FLinearColor& InAccent, const FString& Ghost = FString());
+	void RefreshSlot(EAstrosolItemId Id, int32 Count);
 	void SetHighlighted(bool bSelected);
 	EAstrosolSlotKind GetSlotKind() const { return SlotKind; }
 	int32 GetSlotIndex() const { return SlotIndex; }
@@ -46,22 +46,22 @@ protected:
 private:
 	UPROPERTY()
 	TObjectPtr<UAstrosolInventoryWidget> OwnerInventory;
-
 	UPROPERTY()
 	TObjectPtr<UBorder> SlotBorder;
-
+	UPROPERTY()
+	TObjectPtr<UBorder> Glow;
 	UPROPERTY()
 	TObjectPtr<UImage> Icon;
-
+	UPROPERTY()
+	TObjectPtr<UImage> GhostIcon;
 	UPROPERTY()
 	TObjectPtr<UTextBlock> CountText;
 
 	EAstrosolSlotKind SlotKind = EAstrosolSlotKind::Backpack;
 	int32 SlotIndex = INDEX_NONE;
 	EAstrosolItemId ItemId = EAstrosolItemId::None;
-	float CellSize = 88.0f;
-	float IconSize = 72.0f;
-	bool bBuilt = false;
-
-	void BuildSlot();
+	int32 ShownCount = -1;
+	float IconSize = 58.0f;
+	FLinearColor Accent = FLinearColor::White;
+	bool bHighlighted = false;
 };

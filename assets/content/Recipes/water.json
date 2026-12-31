@@ -1,6 +1,7 @@
 {
   "name": "Water",
   "description": "Melts ice into drinking water. Use the water to restore thirst.",
+  "category": "Survival",
   "tier": 0,
   "seconds": 3,
   "order": 0,

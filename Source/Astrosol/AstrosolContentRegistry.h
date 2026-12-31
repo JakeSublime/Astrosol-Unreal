@@ -51,7 +51,6 @@ public:
 	float MineSeconds(EAstrosolItemId Id) const;
 	float ConsumableRestore(EAstrosolItemId Id) const;
 	FName ConsumableUseKind(EAstrosolItemId Id) const;
-	float ConverterMultiplier() const;
 	float ConverterMultiplier(EAstrosolItemId ToolId) const;
 	FName YieldItemKey(EAstrosolItemId VoxelId) const;
 	EAstrosolItemId YieldItemId(EAstrosolItemId VoxelId) const;

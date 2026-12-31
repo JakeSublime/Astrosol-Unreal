@@ -1,6 +1,6 @@
 {
   "name": "Gabbro",
-  "description": "Host rock from 750 to 1000 m down. Use it for structure, or grind it into sand.",
+  "description": "Host rock from 750 to 1000 m down. Use it for structure.",
   "icon": "assets/art/voxels/gabbro/gabbro.png",
   "kind": "host",
   "mine_seconds": 6,

@@ -1,4 +1,5 @@
 #include "AstrosolContentRegistry.h"
+#include "AstrosolUi.h"
 
 #include "Astrosol.h"
 #include "AstrosolConsumableDefinition.h"
@@ -245,6 +246,15 @@ namespace AstrosolContentRegistryPrivate
 		return Value;
 	}
 
+	void ReadUi(FName Key, const TSharedPtr<FJsonObject>& Object)
+	{
+		const TSharedPtr<FJsonObject>* Ui = nullptr;
+		if (Object->TryGetObjectField(TEXT("ui"), Ui) && Ui)
+		{
+			AstrosolUi::AddObjectUi(Key, *Ui);
+		}
+	}
+
 	FName MakePieceKey(const FString& Id, const TSharedPtr<FJsonObject>& Object)
 	{
 		FString Key = JsonString(Object, TEXT("key"));
@@ -313,22 +323,25 @@ namespace AstrosolContentRegistryPrivate
 		return Slot == TEXT("suit") || Slot == TEXT("tool") || Slot == TEXT("upgrade");
 	}
 
-	int32 SiteSpanForRarity(const FString& Rarity, const FString& FileName)
+	// Share of ore sites, 0 to 1, that may hold an ore of this rarity. 10 is most common, 1 is rarest.
+	float SiteShareForRarity(float Rarity, float CommonShare, float RareShare)
 	{
-		const FString Word = Rarity.ToLower();
-		if (Word == TEXT("common")) return 4;
-		if (Word == TEXT("fairly common")) return 5;
-		if (Word == TEXT("somewhat common")) return 6;
-		if (Word == TEXT("uncommon")) return 8;
-		if (Word == TEXT("somewhat scarce")) return 10;
-		if (Word == TEXT("scarce")) return 14;
-		if (Word == TEXT("fairly rare")) return 20;
-		if (Word == TEXT("rare")) return 28;
-		AstrosolLogFailure(
-			TEXT("AstrosolContent ore rarity"),
-			TEXT("UAstrosolContentRegistry::LoadAll"),
-			FString::Printf(TEXT("%s: unknown rarity '%s'; using site span 7"), *FileName, *Rarity));
-		return 7;
+		const float T = FMath::Clamp((10.0f - Rarity) / 9.0f, 0.0f, 1.0f);
+		return CommonShare * FMath::Pow(RareShare / CommonShare, T);
+	}
+
+	float OreShareFromConfig(const TCHAR* Key, float FallbackPercent)
+	{
+		float Percent = AstrosolGameConfig::GetFloat(Key, FallbackPercent);
+		if (!FMath::IsFinite(Percent) || Percent <= 0.0f || Percent > 100.0f)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolContent ore rarity"),
+				TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+				FString::Printf(TEXT("%s %.3f is outside 0 to 100; using %.3f"), Key, Percent, FallbackPercent));
+			Percent = FallbackPercent;
+		}
+		return Percent / 100.0f;
 	}
 
 	int32 SaltFromId(const FString& Id)
@@ -344,8 +357,8 @@ namespace AstrosolContentRegistryPrivate
 		TArray<FAstrosolVoxelCurvePoint>& Points,
 		const FString& FileName)
 	{
-		const float EdgePercent = AstrosolGameConfig::GetFloat(TEXT("ore_curve_edge_percent"), 12.0f);
-		const float PeakPercent = AstrosolGameConfig::GetFloat(TEXT("ore_curve_peak_percent"), 40.0f);
+		const float EdgePercent = AstrosolGameConfig::GetFloat(TEXT("ore_curve_edge_percent"), 6.0f);
+		const float PeakPercent = AstrosolGameConfig::GetFloat(TEXT("ore_curve_peak_percent"), 20.0f);
 
 		if (Points.Num() == 0)
 		{
@@ -591,10 +604,20 @@ namespace AstrosolContentRegistryPrivate
 			Voxel->bHasSpawn = true;
 			Voxel->SpawnMinDepth = static_cast<float>(MinDepth);
 			Voxel->SpawnMaxDepth = static_cast<float>(MaxDepth);
-			Voxel->SpawnRarity = JsonString(*Spawn, TEXT("rarity"));
+			const TSharedPtr<FJsonValue> RarityValue = (*Spawn)->TryGetField(TEXT("rarity"));
+			const double Rarity = RarityValue.IsValid() && RarityValue->Type == EJson::Number ? RarityValue->AsNumber() : 0.0;
+			if (!FMath::IsFinite(Rarity) || Rarity < 1.0 || Rarity > 10.0)
+			{
+				LogSkip(File.FileName, TEXT("spawn.rarity must be a number from 1 (rarest) to 10 (most common)"));
+				return nullptr;
+			}
+			Voxel->SpawnRarity = static_cast<float>(Rarity);
 			if (JsonHas(*Spawn, TEXT("site_span")))
 			{
-				Voxel->SpawnSiteSpan = static_cast<int32>(JsonNumberOr(*Spawn, TEXT("site_span"), 7.0));
+				AstrosolLogFailure(
+					TEXT("AstrosolContent ore rarity"),
+					TEXT("UAstrosolContentRegistry::LoadAll"),
+					FString::Printf(TEXT("%s: spawn.site_span is no longer used; rarity alone sets how often an ore spawns"), *File.FileName));
 			}
 			if (JsonHas(*Spawn, TEXT("salt")))
 			{
@@ -683,6 +706,14 @@ namespace AstrosolContentRegistryPrivate
 			return nullptr;
 		}
 
+		double Multiplier = 1.0;
+		if (JsonHas(Object, TEXT("converter_multiplier"))
+			&& (!JsonNumber(Object, TEXT("converter_multiplier"), Multiplier) || !FMath::IsFinite(Multiplier) || Multiplier <= 0.0))
+		{
+			LogSkip(File.FileName, TEXT("converter_multiplier must be a number above 0"));
+			return nullptr;
+		}
+
 		UAstrosolEquipmentDefinition* Piece = NewObject<UAstrosolEquipmentDefinition>(Outer, NAME_None, RF_Transient);
 		if (!Piece)
 		{
@@ -694,7 +725,7 @@ namespace AstrosolContentRegistryPrivate
 		Piece->Blurb = JsonString(Object, TEXT("description"));
 		Piece->Picture = NormalizeIcon(JsonString(Object, TEXT("icon")));
 		Piece->Slot = FName(*Slot);
-		Piece->ConverterMultiplier = static_cast<float>(JsonNumberOr(Object, TEXT("converter_multiplier"), 1.0));
+		Piece->ConverterMultiplier = static_cast<float>(Multiplier);
 		Piece->SuitInsulation = static_cast<float>(JsonNumberOr(Object, TEXT("suit_thermal_insulation"), 0.0));
 		Piece->SuitRadiationResistance = static_cast<float>(JsonNumberOr(Object, TEXT("suit_radiation_resistance"), 0.0));
 		Piece->JetBurnSeconds = static_cast<float>(JsonNumberOr(Object, TEXT("jet_burn_seconds"), 0.0));
@@ -730,6 +761,9 @@ namespace AstrosolContentRegistryPrivate
 		Recipe->Title = Name;
 		Recipe->Blurb = JsonString(Object, TEXT("description"));
 		Recipe->Station = FName(TEXT("suit"));
+		Recipe->Category = JsonString(Object, TEXT("category")).TrimStartAndEnd();
+		Recipe->Group = FName(*JsonString(Object, TEXT("group")).TrimStartAndEnd());
+		Recipe->bEnabled = JsonBool(Object, TEXT("enabled"), true);
 		Recipe->Tier = static_cast<EAstrosolCraftTier>(static_cast<uint8>(Tier));
 		Recipe->Seconds = static_cast<float>(JsonNumberOr(Object, TEXT("seconds"), 0.0));
 		Recipe->Order = static_cast<int32>(JsonNumberOr(Object, TEXT("order"), 1000.0));
@@ -916,6 +950,26 @@ void UAstrosolContentRegistry::LoadAll()
 	};
 
 	TArray<FPendingFile> Files;
+	AstrosolUi::ResetScreens();
+	// Templates sit in UI. Files in UI/Objects give a screen to things with no content file.
+	CollectJsonFiles(Root / TEXT("UI"), Files);
+	for (const FPendingFile& File : Files)
+	{
+		TSharedPtr<FJsonObject> Json;
+		if (!ReadJsonObject(File.Path, Json))
+		{
+			LogSkip(File.FileName, TEXT("invalid JSON"));
+			continue;
+		}
+		if (FPaths::GetCleanFilename(FPaths::GetPath(File.Path)) == TEXT("Objects"))
+		{
+			ReadUi(MakePieceKey(File.Id, Json), Json);
+		}
+		else
+		{
+			AstrosolUi::AddTemplate(File.Id, Json);
+		}
+	}
 	CollectJsonFiles(Root / TEXT("Voxels"), Files);
 	for (const FPendingFile& File : Files)
 	{
@@ -931,6 +985,7 @@ void UAstrosolContentRegistry::LoadAll()
 			continue;
 		}
 		RegisterVoxel(Voxel);
+		ReadUi(Voxel->PieceKey, Json);
 	}
 
 	CollectJsonFiles(Root / TEXT("Items"), Files);
@@ -948,6 +1003,7 @@ void UAstrosolContentRegistry::LoadAll()
 			continue;
 		}
 		RegisterItem(Item);
+		ReadUi(Item->PieceKey, Json);
 	}
 
 	CollectJsonFiles(Root / TEXT("Consumables"), Files);
@@ -965,6 +1021,7 @@ void UAstrosolContentRegistry::LoadAll()
 			continue;
 		}
 		RegisterItem(Item);
+		ReadUi(Item->PieceKey, Json);
 	}
 
 	CollectJsonFiles(Root / TEXT("Equipment"), Files);
@@ -982,6 +1039,7 @@ void UAstrosolContentRegistry::LoadAll()
 			continue;
 		}
 		RegisterEquipment(Piece);
+		ReadUi(Piece->PieceKey, Json);
 	}
 
 	auto KeyExists = [this](FName Key) -> bool
@@ -1542,6 +1600,16 @@ void UAstrosolContentRegistry::BuildTerrainTable()
 		return A.Voxel->PieceKey.LexicalLess(B.Voxel->PieceKey);
 	});
 
+	const float CommonShare = OreShareFromConfig(TEXT("ore_rarity_10_percent"), 37.5f);
+	const float RareShare = OreShareFromConfig(TEXT("ore_rarity_1_percent"), 5.36f);
+	float SpawnMultiplier = AstrosolGameConfig::GetFloat(TEXT("ore_spawn_multiplier"), 4.0f);
+	if (!FMath::IsFinite(SpawnMultiplier) || SpawnMultiplier < 0.0f)
+	{
+		AstrosolLogFailure(TEXT("AstrosolContent ore multiplier"), TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
+			FString::Printf(TEXT("ore_spawn_multiplier %.3f is below 0 or not a number; using 4"), SpawnMultiplier));
+		SpawnMultiplier = 4.0f;
+	}
+
 	for (const FOreSort& Row : OreRows)
 	{
 		UAstrosolVoxelDefinition* Voxel = Row.Voxel;
@@ -1550,14 +1618,8 @@ void UAstrosolContentRegistry::BuildTerrainTable()
 		Ore.MaterialIndex = Voxel->MaterialSlot;
 		Ore.MinDepth = Voxel->SpawnMinDepth;
 		Ore.MaxDepth = Voxel->SpawnMaxDepth;
-		if (Voxel->SpawnSiteSpan != INDEX_NONE)
-		{
-			Ore.SiteSpan = FMath::Max(Voxel->SpawnSiteSpan, 1);
-		}
-		else
-		{
-			Ore.SiteSpan = SiteSpanForRarity(Voxel->SpawnRarity, ShortId(Voxel->PieceKey) + TEXT(".json"));
-		}
+		// May pass 1, so the multiplier can make up for a low curve. OreSiteHit caps the result.
+		Ore.SiteShare = SiteShareForRarity(Voxel->SpawnRarity, CommonShare, RareShare) * SpawnMultiplier;
 		Ore.Salt = Voxel->SpawnSalt != INDEX_NONE ? Voxel->SpawnSalt : SaltFromId(ShortId(Voxel->PieceKey));
 		for (const FAstrosolVoxelCurvePoint& Point : Voxel->SpawnCurve)
 		{
@@ -1732,11 +1794,6 @@ FName UAstrosolContentRegistry::ConsumableUseKind(EAstrosolItemId Id) const
 {
 	const int32 Index = static_cast<int32>(Id);
 	return UseKindById.IsValidIndex(Index) ? UseKindById[Index] : NAME_None;
-}
-
-float UAstrosolContentRegistry::ConverterMultiplier() const
-{
-	return ConverterMultiplier(ItemIdForKey(FName(TEXT("astrosol:survival_matter_converter"))));
 }
 
 float UAstrosolContentRegistry::ConverterMultiplier(EAstrosolItemId ToolId) const

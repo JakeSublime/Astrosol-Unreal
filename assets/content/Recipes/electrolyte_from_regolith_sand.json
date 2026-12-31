@@ -1,6 +1,8 @@
 {
-  "name": "Electrolyte from regolith sand",
-  "description": "Mixes water with regolith sand to make electrolyte. Electrolyte is used to craft the basic suit recharger.",
+  "name": "Electrolyte",
+  "description": "Mixes water with sand to make electrolyte. Electrolyte is used to craft the basic suit recharger.",
+  "category": "Materials",
+  "group": "electrolyte",
   "tier": 0,
   "seconds": 3,
   "order": 30,

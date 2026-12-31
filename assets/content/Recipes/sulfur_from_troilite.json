@@ -1,6 +1,7 @@
 {
   "name": "Sulfur from troilite",
   "description": "Refines troilite into sulfur and iron. Sulfur is used in later refining recipes.",
+  "category": "Materials",
   "tier": 1,
   "seconds": 10,
   "order": 30,

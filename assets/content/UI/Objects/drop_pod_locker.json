@@ -1,0 +1,9 @@
+{
+  "name": "Drop pod locker",
+  "ui": {
+    "use_shared": true,
+    "template": "storage",
+    "overrides": { "subtitle": "Drop pod" },
+    "add": []
+  }
+}

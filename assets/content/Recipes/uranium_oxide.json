@@ -1,6 +1,7 @@
 {
   "name": "Uranium oxide",
   "description": "Refines zircon with sulfur into uranium oxide. Kept for later power.",
+  "category": "Power",
   "tier": 3,
   "seconds": 30,
   "order": 14,

@@ -1,4 +1,4 @@
-// Click-to-carry stack controls and the side-by-side container screen of UAstrosolInventoryWidget.
+// Input and click-to-carry stack controls of UAstrosolInventoryWidget.
 
 #include "AstrosolInventoryWidget.h"
 
@@ -13,6 +13,7 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/EditableTextBox.h"
 #include "Components/Image.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
@@ -32,12 +33,7 @@
 
 namespace AstrosolTransferUi
 {
-	const FLinearColor Panel(0.03f, 0.035f, 0.04f, 0.96f);
-	const FLinearColor Text(0.86f, 0.88f, 0.86f, 1.0f);
-	const FLinearColor Muted(0.58f, 0.60f, 0.58f, 1.0f);
-	const FLinearColor Warn(0.95f, 0.42f, 0.30f, 1.0f);
 	constexpr int32 ConverterIndex = 1;
-	constexpr float IconShare = 0.82f;
 
 	bool IsUnder(const UWidget* Widget, const FVector2D& At)
 	{
@@ -96,6 +92,13 @@ namespace AstrosolTransferUi
 			return HandleMouseButtonDownEvent(SlateApp, MouseEvent);
 		}
 
+		virtual bool HandleMouseWheelOrGestureEvent(FSlateApplication& SlateApp, const FPointerEvent& InWheelEvent, const FPointerEvent* InGestureEvent) override
+		{
+			UAstrosolInventoryWidget* Target = Widget.Get();
+			if (!Target || InGestureEvent || InWheelEvent.GetWheelDelta() == 0.0f) return false;
+			return Target->HandleWheel(InWheelEvent.GetWheelDelta() > 0.0f ? EKeys::MouseScrollUp : EKeys::MouseScrollDown, InWheelEvent.GetScreenSpacePosition());
+		}
+
 		virtual bool HandleKeyDownEvent(FSlateApplication& SlateApp, const FKeyEvent& InKeyEvent) override
 		{
 			UAstrosolInventoryWidget* Target = Widget.Get();
@@ -124,8 +127,9 @@ UAstrosolInventoryComponent* UAstrosolInventoryWidget::GetInventory() const
 void UAstrosolInventoryWidget::StartListening()
 {
 	bQuickHeld = false;
-	HoveredBackpackIndex = INDEX_NONE;
-	ShowInventory();
+	BuildScreen();
+	SetRenderOpacity(0.0f);
+	AstrosolUi::Fade(this, 1.0f, AstrosolUi::Theme().FadeSeconds);
 	if (!Listener && FSlateApplication::IsInitialized())
 	{
 		Listener = MakeShared<AstrosolTransferUi::FListener>(this);
@@ -155,6 +159,13 @@ void UAstrosolInventoryWidget::StopListening()
 	// It ignores input while the screen is closed.
 	bQuickHeld = false;
 	HideActionMenu();
+	LeaveSearch();
+	if (CustomScreen)
+	{
+		CustomScreen->ScreenClosed();
+		CustomScreen->RemoveFromParent();
+		CustomScreen = nullptr;
+	}
 	if (UAstrosolInventoryComponent* Inventory = GetInventory())
 	{
 		Inventory->ReturnHeld();
@@ -196,24 +207,77 @@ bool UAstrosolInventoryWidget::HandleKeyDown(const FKey& Key, bool bRepeat, cons
 	{
 		return false;
 	}
+	const bool bBack = Key == EKeys::Escape || Key == Settings.PauseKey;
+	if (IsTyping())
+	{
+		// Typing owns every other key, so letters never reach play binds.
+		if (Key == EKeys::Escape || Key == EKeys::Tab || Key == Settings.CloseKey || Key == EKeys::Enter)
+		{
+			if (!bRepeat) LeaveSearch();
+			return true;
+		}
+		return false;
+	}
 	if (Key == Settings.QuickKey)
 	{
 		bQuickHeld = true;
 	}
-	// A focused button would otherwise swallow these keys.
-	if (Key == Settings.CloseKey || Key == EKeys::Escape || (bTransfer && Settings.bCloseOnInteract && Key == Settings.InteractKey))
+	if (Key == Settings.CloseKey || bBack || (bTransfer && Settings.bCloseOnInteract && Key == Settings.InteractKey))
 	{
 		if (!bRepeat)
 		{
-			HandleCloseInventory();
+			OwnerCharacter->CloseInventory();
 		}
+		return true;
+	}
+	if (Key == Settings.QuickKey)
+	{
+		return true;
+	}
+	if (CustomScreen)
+	{
+		return false;
+	}
+	if (Key == Settings.SearchKey && SearchField)
+	{
+		if (!bRepeat) SearchField->SetKeyboardFocus();
+		return true;
+	}
+	if (Key == Settings.ScrollUpKey || Key == Settings.ScrollDownKey)
+	{
+		HandleWheel(Key, FSlateApplication::Get().GetCursorPos());
 		return true;
 	}
 	if (Key == Settings.PickKey || Key == Settings.SplitKey || Key == Settings.MenuKey || Key == Settings.ClearHotbarKey)
 	{
-		return bRepeat || HandleStackKey(Key, FSlateApplication::Get().GetCursorPos(), IsQuickDown(Modifiers));
+		if (!bRepeat) HandleStackKey(Key, FSlateApplication::Get().GetCursorPos(), IsQuickDown(Modifiers));
+		return true;
 	}
 	return false;
+}
+
+bool UAstrosolInventoryWidget::HandleWheel(const FKey& Key, const FVector2D& ScreenPosition)
+{
+	if (!IsListening() || CustomScreen)
+	{
+		return false;
+	}
+	if (Key == EKeys::MouseScrollUp || Key == EKeys::MouseScrollDown)
+	{
+		// The default wheel goes straight to the list under the cursor.
+		if (Key == Settings.ScrollUpKey || Key == Settings.ScrollDownKey) return false;
+		return true;
+	}
+	for (UScrollBox* Scroll : Scrolls)
+	{
+		if (AstrosolTransferUi::IsUnder(Scroll, ScreenPosition))
+		{
+			const float Step = AstrosolUi::Theme().SlotSize * (Key == Settings.ScrollUpKey ? -1.0f : 1.0f);
+			Scroll->SetScrollOffset(FMath::Clamp(Scroll->GetScrollOffset() + Step, 0.0f, Scroll->GetScrollOffsetOfEnd()));
+			break;
+		}
+	}
+	return true;
 }
 
 bool UAstrosolInventoryWidget::HandleKeyUp(const FKey& Key)
@@ -231,9 +295,17 @@ bool UAstrosolInventoryWidget::HandlePointerDown(const FKey& Key, const FVector2
 	{
 		return false;
 	}
+	if (IsTyping() && !AstrosolTransferUi::IsUnder(SearchField, ScreenPosition))
+	{
+		LeaveSearch();
+	}
 	if (Key == Settings.QuickKey)
 	{
 		bQuickHeld = true;
+		return false;
+	}
+	if (CustomScreen)
+	{
 		return false;
 	}
 	return HandleStackKey(Key, ScreenPosition, IsQuickDown(Modifiers));
@@ -242,35 +314,21 @@ bool UAstrosolInventoryWidget::HandlePointerDown(const FKey& Key, const FVector2
 UAstrosolItemSlotWidget* UAstrosolInventoryWidget::FindSlotAt(const FVector2D& ScreenPosition) const
 {
 	using AstrosolTransferUi::IsUnder;
-	auto Search = [&ScreenPosition](const TArray<TObjectPtr<UAstrosolItemSlotWidget>>& Group) -> UAstrosolItemSlotWidget*
+	for (const FGrid& Grid : Grids)
 	{
-		for (UAstrosolItemSlotWidget* Cell : Group)
+		if (Grid.Clip && !IsUnder(Grid.Clip, ScreenPosition))
+		{
+			continue;
+		}
+		for (UAstrosolItemSlotWidget* Cell : Grid.Cells)
 		{
 			if (IsUnder(Cell, ScreenPosition))
 			{
 				return Cell;
 			}
 		}
-		return nullptr;
-	};
-	if (bShowingCrafting)
-	{
-		return nullptr;
 	}
-	if (!bTransfer)
-	{
-		UAstrosolItemSlotWidget* Found = Search(BackpackSlots);
-		return Found ? Found : Search(EquipSlots);
-	}
-	if (UAstrosolItemSlotWidget* Found = Search(TransferBackpackSlots))
-	{
-		return Found;
-	}
-	if (UAstrosolItemSlotWidget* Found = Search(TransferEquipSlots))
-	{
-		return Found;
-	}
-	return IsUnder(ContainerScroll, ScreenPosition) ? Search(ContainerSlots) : nullptr;
+	return nullptr;
 }
 
 bool UAstrosolInventoryWidget::HandleStackKey(const FKey& Key, const FVector2D& ScreenPosition, bool bQuick)
@@ -322,9 +380,7 @@ bool UAstrosolInventoryWidget::HandleStackKey(const FKey& Key, const FVector2D& 
 		return true;
 	}
 
-	const bool bInside = bTransfer
-		? IsUnder(TransferLeft, ScreenPosition) || IsUnder(TransferRight, ScreenPosition) || IsUnder(TransferMiddle, ScreenPosition)
-		: IsUnder(CardRoot, ScreenPosition);
+	const bool bInside = IsUnder(FrameRoot, ScreenPosition);
 	if (!bInside && Inventory->IsHolding() && (bPick || bSplit))
 	{
 		if (Settings.bReturnOnOutsideClick)
@@ -342,8 +398,12 @@ void UAstrosolInventoryWidget::HandleSlotKey(const FKey& Key, EAstrosolSlotKind 
 	using namespace AstrosolTransferUi;
 	UAstrosolInventoryComponent* Inventory = GetInventory();
 	EAstrosolStackSide Side = EAstrosolStackSide::Backpack;
+	const EAstrosolItemId Clicked = ItemIdForSlot(Kind, Index);
 	if (!SideOf(Kind, Index, Side))
 	{
+		PinnedItem = Clicked;
+		PinnedIndex = INDEX_NONE;
+		RefreshDetails();
 		return;
 	}
 	const bool bGrid = Side != EAstrosolStackSide::Converter;
@@ -361,6 +421,13 @@ void UAstrosolInventoryWidget::HandleSlotKey(const FKey& Key, EAstrosolSlotKind 
 		return;
 	}
 
+	if (!Inventory->IsHolding() && Clicked != EAstrosolItemId::None)
+	{
+		// The details panel keeps the last item clicked.
+		PinnedItem = Clicked;
+		PinnedSide = Side;
+		PinnedIndex = bGrid ? Index : INDEX_NONE;
+	}
 	if (Inventory->IsHolding())
 	{
 		if (Key == Settings.PickKey)
@@ -393,25 +460,33 @@ void UAstrosolInventoryWidget::HandleSlotKey(const FKey& Key, EAstrosolSlotKind 
 		else
 		{
 			Inventory->PickUp(Side, Index, Count);
+			if (Inventory->IsHolding()) PinnedIndex = INDEX_NONE;
 		}
 	}
 	else
 	{
 		Inventory->PickUp(Side, Index, Settings.SplitCount(Count));
+		if (Inventory->IsHolding()) PinnedIndex = INDEX_NONE;
+	}
+	if (Result == EAstrosolStackResult::Done && bGrid && Target == Side)
+	{
+		PinnedItem = Inventory->GetStack(Side, Index).Id;
+		PinnedSide = Side;
+		PinnedIndex = PinnedItem != EAstrosolItemId::None ? Index : INDEX_NONE;
 	}
 	AfterStackChange(Result, Target);
 }
 
 void UAstrosolInventoryWidget::AfterStackChange(EAstrosolStackResult Result, EAstrosolStackSide Target)
 {
-	if (TransferStatus)
+	if (StatusText)
 	{
 		FString Status;
 		if (Result == EAstrosolStackResult::Full)
 		{
 			Status = Target == EAstrosolStackSide::Container ? TEXT("No room in storage") : TEXT("Backpack is full");
 		}
-		TransferStatus->SetText(FText::FromString(Status));
+		StatusText->SetText(FText::FromString(Status));
 	}
 	RefreshInventory();
 	RefreshHeld();
@@ -433,9 +508,8 @@ void UAstrosolInventoryWidget::RefreshHeld()
 	float Size = 0.0f;
 	if (Inventory->IsHolding())
 	{
-		const TArray<TObjectPtr<UAstrosolItemSlotWidget>>& Group = bTransfer ? TransferBackpackSlots : BackpackSlots;
-		const UAstrosolItemSlotWidget* Sample = Group.Num() > 0 ? Group[0].Get() : nullptr;
-		Size = (Sample ? Sample->GetIconSize() : 72.0f) * Settings.HeldIconScale;
+		const UAstrosolItemSlotWidget* Sample = Grids.Num() > 0 && Grids[0].Cells.Num() > 0 ? Grids[0].Cells[0] : nullptr;
+		Size = AstrosolUi::Theme().IconSize() * Settings.HeldIconScale;
 		if (Sample)
 		{
 			// The container screen shrinks to fit small windows, and the HUD does not.
@@ -456,45 +530,28 @@ void UAstrosolInventoryWidget::RefreshHeld()
 
 void UAstrosolInventoryWidget::HandleSlotHover(EAstrosolSlotKind Kind, int32 Index)
 {
-	SelectedSlotKind = Kind;
-	SelectedSlotIndex = Index;
-	HoveredBackpackIndex = Kind == EAstrosolSlotKind::Backpack ? Index : INDEX_NONE;
-	RefreshInfoWindows();
-	ApplySelectionHighlights();
+	HoverKind = Kind;
+	HoverIndex = Index;
+	RefreshDetails();
 }
 
 void UAstrosolInventoryWidget::HandleSlotUnhover(EAstrosolSlotKind Kind, int32 Index)
 {
-	if (Kind == EAstrosolSlotKind::Backpack && HoveredBackpackIndex == Index)
+	if (HoverKind == Kind && HoverIndex == Index)
 	{
-		HoveredBackpackIndex = INDEX_NONE;
-	}
-	if (SelectedSlotKind == Kind && SelectedSlotIndex == Index)
-	{
-		SelectedSlotIndex = INDEX_NONE;
-		RefreshInfoWindows();
-		ApplySelectionHighlights();
+		HoverIndex = INDEX_NONE;
+		RefreshDetails();
 	}
 }
 
-EAstrosolItemId UAstrosolInventoryWidget::InfoItemId() const
+int32 UAstrosolInventoryWidget::GetHoveredBackpackIndex() const
 {
-	const UAstrosolInventoryComponent* Inventory = GetInventory();
-	if (Inventory && Inventory->IsHolding())
+	if (!FSlateApplication::IsInitialized() || IsTyping())
 	{
-		return Inventory->GetHeld().Id;
+		return INDEX_NONE;
 	}
-	return SelectedSlotIndex != INDEX_NONE ? ItemIdForSlot(SelectedSlotKind, SelectedSlotIndex) : EAstrosolItemId::None;
-}
-
-void UAstrosolInventoryWidget::HandleTakeAll()
-{
-	MoveAll(EAstrosolStackSide::Container);
-}
-
-void UAstrosolInventoryWidget::HandleStoreAll()
-{
-	MoveAll(EAstrosolStackSide::Backpack);
+	const UAstrosolItemSlotWidget* Under = FindSlotAt(FSlateApplication::Get().GetCursorPos());
+	return Under && Under->GetSlotKind() == EAstrosolSlotKind::Backpack ? Under->GetSlotIndex() : INDEX_NONE;
 }
 
 void UAstrosolInventoryWidget::MoveAll(EAstrosolStackSide From)
@@ -507,370 +564,18 @@ void UAstrosolInventoryWidget::MoveAll(EAstrosolStackSide From)
 	}
 }
 
-FString UAstrosolInventoryWidget::HintText(bool bForTransfer) const
+FString UAstrosolInventoryWidget::HintText() const
 {
 	using S = FAstrosolInventorySettings;
 	const FString Pick = S::KeyLabel(Settings.PickKey);
-	const FString Split = S::KeyLabel(Settings.SplitKey);
-	const FString Step = FString::FromInt(Settings.PlaceStep);
-	const FString Menu = S::KeyLabel(Settings.MenuKey);
-	if (bForTransfer)
-	{
-		return FString::Printf(
-			TEXT("%s: pick up or place     %s: split, or place %s while holding     %s + %s: move across     %s: menu"),
-			*Pick, *Split, *Step, *S::KeyLabel(Settings.QuickKey), *Pick, *Menu);
-	}
-	return FString::Printf(
-		TEXT("%s: pick up or place.  %s: split, or place %s while holding.\n%s: menu.  Click a hotbar slot while holding, or press 1-9, to assign.\n%s clears a hotbar slot."),
-		*Pick, *Split, *Step, *Menu, *S::KeyLabel(Settings.ClearHotbarKey));
-}
-
-UTextBlock* UAstrosolInventoryWidget::MakeLabel(const FString& Text, const FLinearColor& Color, int32 Size)
-{
-	UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
-	Label->SetText(FText::FromString(Text));
-	Label->SetColorAndOpacity(FSlateColor(Color));
-	FSlateFontInfo Font = Label->GetFont();
-	Font.Size = Size;
-	Label->SetFont(Font);
-	return Label;
-}
-
-UBorder* UAstrosolInventoryWidget::MakeTransferPanel(UVerticalBox* Content)
-{
-	UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Panel->SetBrushColor(AstrosolTransferUi::Panel);
-	Panel->SetPadding(FMargin(16.0f, 12.0f));
-	Panel->SetContent(Content);
-	return Panel;
-}
-
-UTexture2D* UAstrosolInventoryWidget::MakeArrowTexture(bool bLeft)
-{
-	constexpr int32 W = 128;
-	constexpr int32 H = 80;
-	UTexture2D* Texture = UTexture2D::CreateTransient(W, H, PF_B8G8R8A8);
-	if (!Texture || !Texture->GetPlatformData() || Texture->GetPlatformData()->Mips.Num() == 0)
-	{
-		AstrosolLogFailure(TEXT("AstrosolInventory arrow"), TEXT("UAstrosolInventoryWidget::MakeArrowTexture"), TEXT("Could not create the arrow texture"));
-		return nullptr;
-	}
-	Texture->SRGB = true;
-	Texture->LODGroup = TEXTUREGROUP_UI;
-	FTexture2DMipMap& Mip = Texture->GetPlatformData()->Mips[0];
-	FColor* Pixels = static_cast<FColor*>(Mip.BulkData.Lock(LOCK_READ_WRITE));
-	if (!Pixels)
-	{
-		AstrosolLogFailure(TEXT("AstrosolInventory arrow"), TEXT("UAstrosolInventoryWidget::MakeArrowTexture"), TEXT("Could not lock the arrow pixels"));
-		return nullptr;
-	}
-	auto Inside = [](float X, float Y)
-	{
-		const float Off = FMath::Abs(Y - H * 0.5f);
-		const bool bShaft = X >= 6.0f && X <= 70.0f && Off <= 13.0f;
-		const bool bHead = X >= 68.0f && X <= 124.0f && Off <= 38.0f * (124.0f - X) / 56.0f;
-		return bShaft || bHead;
-	};
-	for (int32 Y = 0; Y < H; ++Y)
-	{
-		for (int32 X = 0; X < W; ++X)
-		{
-			int32 Hits = 0;
-			for (int32 Sub = 0; Sub < 4; ++Sub)
-			{
-				Hits += Inside(X + 0.25f + 0.5f * (Sub & 1), Y + 0.25f + 0.5f * (Sub >> 1)) ? 1 : 0;
-			}
-			Pixels[Y * W + (bLeft ? W - 1 - X : X)] = FColor(255, 255, 255, static_cast<uint8>(Hits * 255 / 4));
-		}
-	}
-	Mip.BulkData.Unlock();
-	Texture->UpdateResource();
-	return Texture;
-}
-
-UWidget* UAstrosolInventoryWidget::MakeTransferButton(bool bTake)
-{
-	const FLinearColor Accent = Settings.Accent;
-	UButton* Button = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-	FButtonStyle Style = Button->GetStyle();
-	Style.SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.07f, 0.075f, 0.08f, 1.0f), 8.0f, Accent, 2.0f));
-	Style.SetHovered(FSlateRoundedBoxBrush(FLinearColor(Accent.R * 0.3f, Accent.G * 0.3f, Accent.B * 0.3f, 1.0f), 8.0f, Accent, 3.0f));
-	Style.SetPressed(FSlateRoundedBoxBrush(FLinearColor(Accent.R * 0.5f, Accent.G * 0.5f, Accent.B * 0.5f, 1.0f), 8.0f, Accent, 3.0f));
-	Style.SetNormalPadding(FMargin(8.0f, 10.0f));
-	Style.SetPressedPadding(FMargin(8.0f, 11.0f, 8.0f, 9.0f));
-	Button->SetStyle(Style);
-	Button->SetToolTipText(FText::FromString(bTake
-		? TEXT("Move everything into your backpack")
-		: TEXT("Move everything in your backpack into storage")));
-
-	UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	UImage* Arrow = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
-	if (UTexture2D* Texture = bTake ? ArrowLeft.Get() : ArrowRight.Get())
-	{
-		Arrow->SetBrushFromTexture(Texture, false);
-	}
-	Arrow->SetColorAndOpacity(Accent);
-	USizeBox* ArrowSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	const float ArrowWidth = FMath::Min(80.0f, Settings.ButtonColumnWidth - 56.0f);
-	ArrowSize->SetWidthOverride(ArrowWidth);
-	ArrowSize->SetHeightOverride(ArrowWidth * 0.625f);
-	ArrowSize->SetContent(Arrow);
-	Content->AddChildToVerticalBox(ArrowSize)->SetHorizontalAlignment(HAlign_Center);
-
-	UTextBlock* Label = MakeLabel(bTake ? Settings.TakeAllLabel : Settings.StoreAllLabel, AstrosolTransferUi::Text, 14);
-	Label->SetJustification(ETextJustify::Center);
-	UVerticalBoxSlot* LabelSlot = Content->AddChildToVerticalBox(Label);
-	LabelSlot->SetHorizontalAlignment(HAlign_Center);
-	LabelSlot->SetPadding(FMargin(0.0f, 6.0f, 0.0f, 0.0f));
-	Button->SetContent(Content);
-	if (bTake)
-	{
-		Button->OnClicked.AddDynamic(this, &UAstrosolInventoryWidget::HandleTakeAll);
-	}
-	else
-	{
-		Button->OnClicked.AddDynamic(this, &UAstrosolInventoryWidget::HandleStoreAll);
-	}
-	return Button;
-}
-
-void UAstrosolInventoryWidget::BuildTransfer()
-{
-	using namespace AstrosolTransferUi;
-	const float Cell = Settings.CellSize;
-	const float Gap = Settings.CellGap;
-	const float Icon = Cell * IconShare;
-	ArrowLeft = MakeArrowTexture(true);
-	ArrowRight = MakeArrowTexture(false);
-
-	UBorder* Backdrop = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("TransferBackdrop"));
-	Backdrop->SetBrushColor(FLinearColor(0.0f, 0.0f, 0.0f, Settings.BackdropOpacity));
-	Backdrop->SetVisibility(ESlateVisibility::Collapsed);
-	UCanvasPanelSlot* BackdropSlot = RootCanvas->AddChildToCanvas(Backdrop);
-	BackdropSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
-	BackdropSlot->SetOffsets(FMargin(0.0f));
-	TransferBackdrop = Backdrop;
-
-	auto MakeCell = [&](EAstrosolSlotKind Kind, int32 Index, TArray<TObjectPtr<UAstrosolItemSlotWidget>>& Group)
-	{
-		UAstrosolItemSlotWidget* Made = CreateWidget<UAstrosolItemSlotWidget>(this, UAstrosolItemSlotWidget::StaticClass());
-		Made->SetupSlot(this, Kind, Index, Cell, Icon);
-		Group.Add(Made);
-		return Made;
-	};
-	auto MakeGrid = [&]()
-	{
-		UUniformGridPanel* Grid = WidgetTree->ConstructWidget<UUniformGridPanel>(UUniformGridPanel::StaticClass());
-		Grid->SetSlotPadding(FMargin(Gap));
-		return Grid;
-	};
-	auto MakeHeader = [&](UVerticalBox* Page, UTextBlock* Title) -> UOverlay*
-	{
-		UOverlay* Header = WidgetTree->ConstructWidget<UOverlay>(UOverlay::StaticClass());
-		Title->SetJustification(ETextJustify::Center);
-		UOverlaySlot* TitleSlot = Header->AddChildToOverlay(Title);
-		TitleSlot->SetHorizontalAlignment(HAlign_Center);
-		TitleSlot->SetVerticalAlignment(VAlign_Center);
-		TitleSlot->SetPadding(FMargin(36.0f, 0.0f));
-		Page->AddChildToVerticalBox(Header)->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 10.0f));
-		return Header;
-	};
-
-	// Left: the player.
-	UVerticalBox* Left = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	MakeHeader(Left, MakeLabel(TEXT("INVENTORY"), Text, 20));
-	UHorizontalBox* EquipRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	const TCHAR* EquipLabels[] = { TEXT("Suit"), TEXT("Converter"), TEXT("Upgrade"), TEXT("Upgrade"), TEXT("Upgrade") };
-	for (int32 Index = 0; Index < 5; ++Index)
-	{
-		UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-		Column->AddChildToVerticalBox(MakeCell(EAstrosolSlotKind::Equipment, Index, TransferEquipSlots))->SetHorizontalAlignment(HAlign_Center);
-		Column->AddChildToVerticalBox(MakeLabel(EquipLabels[Index], Muted, 10))->SetHorizontalAlignment(HAlign_Center);
-		EquipRow->AddChildToHorizontalBox(Column)->SetPadding(FMargin(Gap, 0.0f));
-	}
-	UVerticalBoxSlot* EquipSlot = Left->AddChildToVerticalBox(EquipRow);
-	EquipSlot->SetHorizontalAlignment(HAlign_Center);
-	EquipSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 8.0f));
-	UUniformGridPanel* LeftGrid = MakeGrid();
-	for (int32 Index = 0; Index < AstrosolItems::BackpackSlots; ++Index)
-	{
-		LeftGrid->AddChildToUniformGrid(
-			MakeCell(EAstrosolSlotKind::Backpack, Index, TransferBackpackSlots),
-			Index / AstrosolItems::BackpackColumns,
-			Index % AstrosolItems::BackpackColumns);
-	}
-	Left->AddChildToVerticalBox(LeftGrid)->SetHorizontalAlignment(HAlign_Center);
-	TransferLeft = MakeTransferPanel(Left);
-
-	// Right: the container.
-	UVerticalBox* Right = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	TransferTitle = MakeLabel(TEXT(""), Text, 20);
-	UOverlay* RightHeader = MakeHeader(Right, TransferTitle);
-	if (UButton* Close = MakeTextButton(TEXT("CloseTransfer"), TEXT("X")))
-	{
-		Close->OnClicked.AddDynamic(this, &UAstrosolInventoryWidget::HandleCloseInventory);
-		USizeBox* CloseSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-		CloseSize->SetWidthOverride(28.0f);
-		CloseSize->SetHeightOverride(28.0f);
-		CloseSize->SetContent(Close);
-		UOverlaySlot* CloseSlot = RightHeader->AddChildToOverlay(CloseSize);
-		CloseSlot->SetHorizontalAlignment(HAlign_Right);
-		CloseSlot->SetVerticalAlignment(VAlign_Center);
-	}
-	ContainerGrid = MakeGrid();
-	ContainerScroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
-	ContainerScroll->AddChild(ContainerGrid);
-	ContainerGridSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	ContainerGridSize->SetContent(ContainerScroll);
-	Right->AddChildToVerticalBox(ContainerGridSize)->SetHorizontalAlignment(HAlign_Center);
-	TransferRight = MakeTransferPanel(Right);
-
-	// Middle: whole-inventory buttons.
-	UVerticalBox* Middle = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	Middle->AddChildToVerticalBox(MakeTransferButton(true));
-	Middle->AddChildToVerticalBox(MakeTransferButton(false))->SetPadding(FMargin(0.0f, 20.0f, 0.0f, 0.0f));
-	TransferStatus = MakeLabel(TEXT(""), Warn, 12);
-	TransferStatus->SetJustification(ETextJustify::Center);
-	TransferStatus->SetAutoWrapText(true);
-	USizeBox* StatusSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	StatusSize->SetHeightOverride(40.0f);
-	StatusSize->SetContent(TransferStatus);
-	Middle->AddChildToVerticalBox(StatusSize)->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 0.0f));
-	USizeBox* MiddleSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	MiddleSize->SetWidthOverride(Settings.ButtonColumnWidth);
-	MiddleSize->SetContent(Middle);
-	TransferMiddle = MiddleSize;
-
-	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	Row->AddChildToHorizontalBox(TransferLeft);
-	UHorizontalBoxSlot* MiddleSlot = Row->AddChildToHorizontalBox(TransferMiddle);
-	MiddleSlot->SetVerticalAlignment(VAlign_Center);
-	MiddleSlot->SetPadding(FMargin(16.0f, 0.0f));
-	Row->AddChildToHorizontalBox(TransferRight);
-
-	// Below: item info and controls.
-	UVerticalBox* Info = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	TransferInfoName = MakeLabel(TEXT(""), Settings.Accent, 15);
-	TransferInfoBlurb = MakeLabel(TEXT(""), Text, 12);
-	TransferInfoBlurb->SetAutoWrapText(true);
-	Info->AddChildToVerticalBox(TransferInfoName);
-	UVerticalBoxSlot* BlurbSlot = Info->AddChildToVerticalBox(TransferInfoBlurb);
-	BlurbSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-	BlurbSlot->SetPadding(FMargin(0.0f, 2.0f, 0.0f, 0.0f));
-	UTextBlock* Hint = MakeLabel(HintText(true), Muted, 11);
-	Hint->SetJustification(ETextJustify::Center);
-	Hint->SetAutoWrapText(true);
-	Info->AddChildToVerticalBox(Hint);
-	USizeBox* InfoSize = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	InfoSize->SetHeightOverride(Settings.InfoStripHeight);
-	InfoSize->SetClipping(EWidgetClipping::ClipToBounds);
-	UBorder* InfoPanel = MakeTransferPanel(Info);
-	InfoPanel->SetPadding(FMargin(16.0f, 8.0f));
-	InfoSize->SetContent(InfoPanel);
-
-	UVerticalBox* Whole = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	Whole->AddChildToVerticalBox(Row)->SetHorizontalAlignment(HAlign_Center);
-	Whole->AddChildToVerticalBox(InfoSize)->SetPadding(FMargin(0.0f, 12.0f, 0.0f, 0.0f));
-
-	// Shrinks to fit small windows and stays clear of the hotbar.
-	UScaleBox* Fit = WidgetTree->ConstructWidget<UScaleBox>(UScaleBox::StaticClass(), TEXT("TransferFit"));
-	Fit->SetStretch(EStretch::ScaleToFit);
-	Fit->SetStretchDirection(EStretchDirection::DownOnly);
-	Fit->SetContent(Whole);
-	Fit->SetVisibility(ESlateVisibility::Collapsed);
-	UCanvasPanelSlot* FitSlot = RootCanvas->AddChildToCanvas(Fit);
-	FitSlot->SetAnchors(FAnchors(0.0f, 0.0f, 1.0f, 1.0f));
-	FitSlot->SetOffsets(FMargin(24.0f, 24.0f, 24.0f, Settings.BottomReserve));
-	TransferRoot = Fit;
-}
-
-void UAstrosolInventoryWidget::BuildContainerSlots(int32 Count)
-{
-	if (ContainerSlots.Num() == Count)
-	{
-		return;
-	}
-	ContainerGrid->ClearChildren();
-	ContainerSlots.Reset();
-	const int32 Columns = Settings.ContainerColumns;
-	for (int32 Index = 0; Index < Count; ++Index)
-	{
-		UAstrosolItemSlotWidget* Made = CreateWidget<UAstrosolItemSlotWidget>(this, UAstrosolItemSlotWidget::StaticClass());
-		if (!Made)
-		{
-			AstrosolLogFailure(TEXT("AstrosolInventory container slot"), TEXT("UAstrosolInventoryWidget::BuildContainerSlots"), TEXT("Failed to create a container slot"));
-			continue;
-		}
-		Made->SetupSlot(this, EAstrosolSlotKind::Container, Index, Settings.CellSize, Settings.CellSize * AstrosolTransferUi::IconShare);
-		ContainerGrid->AddChildToUniformGrid(Made, Index / Columns, Index % Columns);
-		ContainerSlots.Add(Made);
-	}
-	const float Pitch = Settings.CellSize + Settings.CellGap * 2.0f;
-	const int32 Rows = FMath::DivideAndRoundUp(Count, Columns);
-	const bool bScrolls = Rows > Settings.ContainerMaxRows;
-	ContainerScroll->SetScrollBarVisibility(bScrolls ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	ContainerGridSize->SetWidthOverride(FMath::Max(FMath::Min(Count, Columns) * Pitch, 280.0f) + (bScrolls ? 16.0f : 0.0f));
-	ContainerGridSize->SetHeightOverride(FMath::Min(Rows, Settings.ContainerMaxRows) * Pitch);
-}
-
-void UAstrosolInventoryWidget::SetTransferShown(bool bShown)
-{
-	bTransfer = bShown && TransferRoot;
-	const ESlateVisibility Card = bTransfer ? ESlateVisibility::Collapsed : ESlateVisibility::Visible;
-	if (CardRoot)
-	{
-		CardRoot->SetVisibility(Card);
-	}
-	if (CardClose)
-	{
-		CardClose->SetVisibility(Card);
-	}
-	if (!TransferRoot)
-	{
-		return;
-	}
-	TransferRoot->SetVisibility(bTransfer ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-	TransferBackdrop->SetVisibility(bTransfer ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	TransferStatus->SetText(FText::GetEmpty());
-	const UAstrosolInventoryComponent* Inventory = GetInventory();
-	if (const UAstrosolContainerComponent* Container = bTransfer && Inventory ? Inventory->GetOpenContainer() : nullptr)
-	{
-		TransferTitle->SetText(FText::FromString(Container->GetTitle().ToUpper()));
-		BuildContainerSlots(Container->GetSlots().Num());
-		ContainerScroll->ScrollToStart();
-	}
-}
-
-void UAstrosolInventoryWidget::RefreshTransfer()
-{
-	const UAstrosolInventoryComponent* Inventory = GetInventory();
-	if (!Inventory)
-	{
-		return;
-	}
-	auto Fill = [](const TArray<TObjectPtr<UAstrosolItemSlotWidget>>& Group, const TArray<FAstrosolItemStack>& Stacks)
-	{
-		for (UAstrosolItemSlotWidget* Cell : Group)
-		{
-			const int32 Index = Cell->GetSlotIndex();
-			if (Stacks.IsValidIndex(Index) && !Stacks[Index].IsEmpty())
-			{
-				Cell->RefreshSlot(Stacks[Index].Id, Stacks[Index].Count);
-			}
-			else
-			{
-				Cell->RefreshSlot(EAstrosolItemId::None, 0);
-			}
-		}
-	};
-	Fill(TransferBackpackSlots, Inventory->GetBackpack());
-	if (const UAstrosolContainerComponent* Container = Inventory->GetOpenContainer())
-	{
-		Fill(ContainerSlots, Container->GetSlots());
-	}
-	for (UAstrosolItemSlotWidget* Cell : TransferEquipSlots)
-	{
-		const EAstrosolItemId Id = ItemIdForSlot(EAstrosolSlotKind::Equipment, Cell->GetSlotIndex());
-		Cell->RefreshSlot(Id, Id == EAstrosolItemId::None ? 0 : 1);
-	}
+	TArray<FString> Hints;
+	Hints.Add(Pick + TEXT("  Pick up / place"));
+	Hints.Add(FString::Printf(TEXT("%s  Split / place %d"), *S::KeyLabel(Settings.SplitKey), Settings.PlaceStep));
+	if (bTransfer) Hints.Add(FString::Printf(TEXT("%s+%s  Move across"), *S::KeyLabel(Settings.QuickKey), *Pick));
+	Hints.Add(S::KeyLabel(Settings.MenuKey) + TEXT("  Use menu"));
+	if (!bTransfer) Hints.Add(FString::Printf(TEXT("1-9  Assign hotbar      %s  Clear hotbar"), *S::KeyLabel(Settings.ClearHotbarKey)));
+	if (SearchField) Hints.Add(S::KeyLabel(Settings.SearchKey) + TEXT("  Search"));
+	if (QueueBar) Hints.Add(TEXT("Click queued craft  Cancel"));
+	Hints.Add(S::KeyLabel(Settings.CloseKey) + TEXT("  Close"));
+	return FString::Join(Hints, TEXT("      "));
 }

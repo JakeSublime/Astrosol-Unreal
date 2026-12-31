@@ -8,6 +8,8 @@
 #include "AstrosolMoonInvoker.h"
 #include "AstrosolRockField.h"
 #include "AstrosolSoundBoard.h"
+#include "AstrosolSurvivalComponent.h"
+#include "AstrosolWristDisplay.h"
 #include "AstrosolSuitComponent.h"
 #include "AstrosolWorldLayout.h"
 #include "Camera/CameraComponent.h"
@@ -37,6 +39,28 @@ namespace AstrosolDropPod
 	const TCHAR* HatchPath = TEXT("/Game/Astrosol/Vehicles/DropPod/Meshes/SM_DropPod_Hatch.SM_DropPod_Hatch");
 	const TCHAR* SmokePath = TEXT("/Game/Astrosol/Vehicles/DropPod/Meshes/SM_DropPod_ThrusterSmoke.SM_DropPod_ThrusterSmoke");
 	const TCHAR* StreakPath = TEXT("/Game/Astrosol/Vehicles/DropPod/Materials/M_DropPod_DustStreaks.M_DropPod_DustStreaks");
+
+	const TCHAR* ScreenPath = TEXT("/Game/Astrosol/Equipment/SuitV2/Materials/MI_SuitV2_WristScreen.MI_SuitV2_WristScreen");
+
+	// The flat faces of the painted screens on SM_DropPod_Body, in pod space.
+	struct FScreenFace
+	{
+		EAstrosolScreenKind Kind;
+		FVector Center;
+		FVector Normal;
+		FVector Right;
+		FVector Up;
+		double Width;
+		double Height;
+	};
+	const FScreenFace ScreenFaces[] = {
+		{ EAstrosolScreenKind::PodLife, FVector(53.2375, 56.7314, 149.0693), FVector(-0.6830, -0.6830, 0.2588), FVector(-0.7071, 0.7071, 0.0), FVector(0.1830, 0.1830, 0.9659), 26.2, 21.2 },
+		{ EAstrosolScreenKind::PodNav, FVector(32.7314, 77.2375, 149.0693), FVector(-0.6830, -0.6830, 0.2588), FVector(-0.7071, 0.7071, 0.0), FVector(0.1830, 0.1830, 0.9659), 26.2, 21.2 },
+		{ EAstrosolScreenKind::PodOutside, FVector(24.8429, 68.6419, 134.8864), FVector(-0.2418, -0.2418, 0.9397), FVector(-0.7071, 0.7071, 0.0), FVector(0.6645, 0.6645, 0.3420), 21.0, 17.0 },
+		{ EAstrosolScreenKind::PodOutside, FVector(-14.0605, 100.0457, 180.0), FVector(0.1392, -0.9903, 0.0), FVector(-0.9903, -0.1392, 0.0), FVector(0.0, 0.0, 1.0), 30.0, 22.0 },
+	};
+	constexpr double ScreenLiftCm = 0.15;
+	constexpr float ScreenRefreshStep = 0.2f;
 
 	// Measured on SM_DropPod_Hatch, in pod space.
 	const FVector EjectButton(94.4, 0.0, 118.0);
@@ -115,7 +139,7 @@ namespace AstrosolDropPod
 	constexpr float HatchStillAfterSeconds = 1.5f;
 	constexpr float HatchLostBelowCm = 1500.0f;
 	constexpr float HatchClearCm = 130.0f;
-	constexpr float MaxGetUpSeconds = 6.0f;
+	constexpr float MaxGetUpSeconds = 12.0f; // Safety cap; the pod_fall clip runs about 8 s.
 	constexpr float MaxStepSeconds = 0.1f;
 	constexpr float EarthGravityMs2 = 9.8f;
 	constexpr float DefaultGravityMs2 = 5.0f;
@@ -253,6 +277,12 @@ AAstrosolDropPod::AAstrosolDropPod()
 	Streaks->SetCastShadow(false);
 	Streaks->bUseAsOccluder = false;
 	Streaks->SetVisibility(false);
+
+	ScreenMesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Screens"));
+	ScreenMesh->SetupAttachment(Body);
+	ScreenMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ScreenMesh->SetCastShadow(false);
+	ScreenMesh->bUseAsOccluder = false;
 
 	CabinLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("CabinLight"));
 	CabinLight->SetMobility(EComponentMobility::Movable);
@@ -455,6 +485,7 @@ bool AAstrosolDropPod::Assemble(AVoxelWorld* InWorld, const FTransform& InLandin
 	SetupLight(AlarmLight, AlarmMount, Settings.AlarmColor, 0.0f);
 	SetupLocker();
 	BuildStreaks();
+	BuildScreens();
 	if (UAstrosolSoundBoard* Board = UAstrosolSoundBoard::Get(this))
 	{
 		Board->LoadPodSounds();
@@ -466,12 +497,12 @@ bool AAstrosolDropPod::Assemble(AVoxelWorld* InWorld, const FTransform& InLandin
 void AAstrosolDropPod::SetupLocker()
 {
 	const FAstrosolInventorySettings Cfg = FAstrosolInventorySettings::Load();
-	Locker->Setup(Cfg.LockerName, Cfg.LockerSlots);
+	Locker->Setup(Cfg.LockerName, Cfg.LockerSlots, TEXT("drop_pod_locker"));
 	LockerReachCm = Cfg.ReachCm;
 	LockerAimMarginCm = Cfg.AimMarginCm;
 	LockerCheckSeconds = Cfg.CheckSeconds;
 	bLockerFromSeat = Cfg.bLockerFromSeat;
-	LockerPromptText = Cfg.LockerPrompt.Replace(TEXT("{key}"), *FAstrosolInventorySettings::KeyLabel(Cfg.InteractKey));
+	LockerPromptText = Cfg.LockerPrompt.Replace(TEXT("{key}"), *FAstrosolInventorySettings::KeyLabel(AstrosolGameConfig::GetBind(TEXT("interact"), EKeys::E)));
 	const FVector Front = SocketOr(TEXT("SupplyLocker"), FVector(-13.7, -64.6, 134.0));
 	// The locker door faces the middle of the cabin.
 	LockerFrame = FTransform((-Front).GetSafeNormal2D().Rotation(), Front);
@@ -619,6 +650,137 @@ void AAstrosolDropPod::BuildStreaks()
 		Settings.DustOpacity));
 }
 
+void AAstrosolDropPod::BuildScreens()
+{
+	using namespace AstrosolDropPod;
+	UMaterialInterface* Base = LoadPart<UMaterialInterface>(ScreenPath);
+	if (!Base)
+	{
+		return;
+	}
+	const float Brightness = Cfg(TEXT("drop_pod_screen_brightness"), 1.5f, 0.0f, 20.0f);
+	const TArray<FVector2D> UVs = { FVector2D(0, 0), FVector2D(1, 0), FVector2D(1, 1), FVector2D(0, 1) };
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(ScreenFaces); ++Index)
+	{
+		const FScreenFace& Face = ScreenFaces[Index];
+		const FVector Center = Face.Center + Face.Normal * ScreenLiftCm;
+		TArray<FVector> Vertices;
+		for (const FVector2D& UV : UVs)
+		{
+			Vertices.Add(Center + Face.Right * ((UV.X - 0.5) * Face.Width) + Face.Up * ((0.5 - UV.Y) * Face.Height));
+		}
+		// Unreal draws the side where the corners run clockwise.
+		const bool bFlip = FVector::DotProduct(FVector::CrossProduct(Vertices[1] - Vertices[0], Vertices[2] - Vertices[0]), Face.Normal) > 0.0;
+		const TArray<int32> Triangles = bFlip ? TArray<int32>{ 0, 2, 1, 0, 3, 2 } : TArray<int32>{ 0, 1, 2, 0, 2, 3 };
+		const TArray<FVector> Normals = { Face.Normal, Face.Normal, Face.Normal, Face.Normal };
+		ScreenMesh->CreateMeshSection(Index, Vertices, Triangles, Normals, UVs, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+		ScreenMesh->SetMaterial(Index, Base);
+
+		UAstrosolWristDisplay* Screen = NewObject<UAstrosolWristDisplay>(this);
+		if (Screen->AttachPod(Face.Kind, Base, static_cast<float>(Face.Width / Face.Height), Brightness))
+		{
+			ScreenMesh->SetMaterial(Index, Screen->GetMaterial());
+			Screens.Add(Screen);
+		}
+	}
+}
+
+void AAstrosolDropPod::RefreshScreens()
+{
+	const AAstrosolCharacter* Player = Rider.Get();
+	const UAstrosolSurvivalComponent* Survival = Player ? Player->GetSurvival() : nullptr;
+	if (!Survival || Screens.Num() == 0)
+	{
+		return;
+	}
+	float Speed = 0.0f;
+	switch (Phase)
+	{
+	case EPhase::Falling:
+	{
+		const float U = FMath::Clamp(PhaseSeconds / Descent.RampSeconds, 0.0f, 1.0f);
+		Speed = Descent.FallSpeed * (3.0f * U * U - 2.0f * U * U * U);
+		break;
+	}
+	case EPhase::Braking:
+		Speed = FMath::Lerp(Descent.FallSpeed, Descent.SettleSpeed, FMath::Clamp(PhaseSeconds / Descent.BrakeSeconds, 0.0f, 1.0f));
+		break;
+	case EPhase::Settling:
+		Speed = FMath::Lerp(Descent.SettleSpeed, 0.0f, FMath::Clamp(PhaseSeconds / Descent.SettleSeconds, 0.0f, 1.0f));
+		break;
+	default:
+		break;
+	}
+	FAstrosolPodReadings Readings;
+	Readings.AltitudeM = FMath::Max(static_cast<float>(GetActorLocation().Z - Landing.GetLocation().Z) / 100.0f, 0.0f);
+	Readings.DescentMs = Speed / 100.0f;
+	Readings.GroundCm = Landing.GetLocation() + FVector(0.0, 0.0, Settings.SinkCm);
+	Readings.HeadingDeg = static_cast<float>(Landing.Rotator().Yaw);
+	Survival->GetOutsideConditions(Readings.OutsideC, Readings.Rads);
+	for (UAstrosolWristDisplay* Screen : Screens)
+	{
+		Screen->SetPodReadings(Readings);
+		Screen->SetShown(true, Survival);
+		Screen->Refresh(Survival);
+	}
+}
+
+void AAstrosolDropPod::UpdateScreens(float DeltaSeconds)
+{
+	if (Screens.Num() == 0)
+	{
+		return;
+	}
+	ScreenRefreshSeconds -= DeltaSeconds;
+	if (ScreenRefreshSeconds <= 0.0f)
+	{
+		ScreenRefreshSeconds = AstrosolDropPod::ScreenRefreshStep;
+		RefreshScreens();
+	}
+	// Only the heart wave redraws every frame. The other screens redraw when their readings or map change.
+	for (UAstrosolWristDisplay* Screen : Screens)
+	{
+		Screen->Advance(DeltaSeconds);
+	}
+}
+
+void AAstrosolDropPod::TurnOffScreens()
+{
+	for (UAstrosolWristDisplay* Screen : Screens)
+	{
+		if (Screen)
+		{
+			// The dark faces stay, so the painted screens underneath stay hidden.
+			Screen->GetMaterial()->SetScalarParameterValue(TEXT("Brightness"), 0.0f);
+			Screen->Shutdown();
+		}
+	}
+	Screens.Reset();
+}
+
+void AAstrosolDropPod::CaptureSkipTo(bool bBlowHatch)
+{
+	if (bBlowHatch)
+	{
+		Settings.ExitDelaySeconds = 30.0f;
+		BlowHatch();
+		return;
+	}
+	Settings.LookArcDeg = 360.0f;
+	if (APlayerController* PC = Rider.IsValid() ? Cast<APlayerController>(Rider->GetController()) : nullptr)
+	{
+		PC->PlayerCameraManager->ViewYawMin = 0.0f;
+		PC->PlayerCameraManager->ViewYawMax = 359.999f;
+	}
+	EnterPhase(EPhase::Falling);
+	PhaseSeconds = FMath::Min(Descent.RampSeconds, Descent.FallSeconds * 0.5f);
+}
+
+FVector AAstrosolDropPod::CaptureScreenPoint(int32 Index) const
+{
+	return GetActorTransform().TransformPosition(AstrosolDropPod::ScreenFaces[FMath::Clamp(Index, 0, 3)].Center);
+}
+
 void AAstrosolDropPod::HoldGroundCollision()
 {
 	// The rider's own collision box follows them up, so the landing spot keeps its own.
@@ -659,6 +821,7 @@ void AAstrosolDropPod::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	GetWorldTimerManager().ClearTimer(SmokeTimer);
 	GetWorldTimerManager().ClearTimer(HatchTimer);
 	GetWorldTimerManager().ClearTimer(LockerTimer);
+	TurnOffScreens();
 	if (UAstrosolSoundBoard* Board = UAstrosolSoundBoard::Get(this))
 	{
 		Board->StopAllPodSounds();
@@ -730,6 +893,7 @@ void AAstrosolDropPod::BeginRide(AAstrosolCharacter* InRider)
 	AlarmLight->SetVisibility(Settings.AlarmCd > 0.0f);
 	UpdateDust(0.0f, 1.0f);
 	EnterPhase(EPhase::Holding);
+	RefreshScreens();
 	PlayCue(EAstrosolDropPodCue::AlarmStart);
 	PlayCue(EAstrosolDropPodCue::RattleStart);
 	SetActorTickEnabled(true);
@@ -857,6 +1021,7 @@ void AAstrosolDropPod::Tick(float DeltaSeconds)
 		SetActorTickEnabled(false);
 		break;
 	}
+	UpdateScreens(Step);
 }
 
 void AAstrosolDropPod::UpdateDust(float DeltaSeconds, float Amount)
@@ -975,6 +1140,7 @@ void AAstrosolDropPod::TryEject()
 
 void AAstrosolDropPod::BlowHatch()
 {
+	TurnOffScreens();
 	ShowPrompt(false);
 	EnterPhase(EPhase::HatchOpen);
 	PlayCue(EAstrosolDropPodCue::HatchBlast);
@@ -1076,6 +1242,8 @@ void AAstrosolDropPod::BeginExit()
 		return;
 	}
 	EnterPhase(EPhase::Exiting);
+	// The clip covers the whole exit. Its main hit sits 1.2 s in, where the default carry lands.
+	PlayCue(EAstrosolDropPodCue::Fall);
 	Player->SetDropPodLookLocked(true);
 	if (UAstrosolSuitComponent* Suit = Player->GetSuit())
 	{
@@ -1163,6 +1331,7 @@ void AAstrosolDropPod::FinishExit()
 
 void AAstrosolDropPod::FinishRide()
 {
+	TurnOffScreens();
 	ShowPrompt(false);
 	EnterPhase(EPhase::Done);
 	// Covers an opening that ended early. Loops already fading keep their fade.
@@ -1231,5 +1400,6 @@ void AAstrosolDropPod::PlayCue(EAstrosolDropPodCue Cue)
 	case EAstrosolDropPodCue::ThrustersStop:  Board->StopPodSound(EAstrosolPodSound::Thrusters, ThrusterSoundFade); break;
 	case EAstrosolDropPodCue::Touchdown:      Board->StartPodSound(EAstrosolPodSound::Touchdown); break;
 	case EAstrosolDropPodCue::HatchBlast:     Board->StartPodSound(EAstrosolPodSound::HatchBlast); break;
+	case EAstrosolDropPodCue::Fall:           Board->StartPodSound(EAstrosolPodSound::Fall); break;
 	}
 }

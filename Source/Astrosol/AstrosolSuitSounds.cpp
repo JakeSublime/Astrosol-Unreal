@@ -17,7 +17,7 @@ static_assert(static_cast<int32>(EAstrosolAlarmStat::Count) == 9, "Alarm stat tr
 namespace AstrosolSuitSounds
 {
 	constexpr float DefaultBreathVolume = 0.20f;
-	constexpr float DefaultHumVolume = 0.12f;
+	constexpr float DefaultHumVolume = 0.25f;
 	constexpr float DefaultSunshadeVolume = 0.45f;
 	constexpr float DefaultFabricVolume = 0.35f;
 	constexpr float DefaultClickVolume = 0.40f;
@@ -37,8 +37,8 @@ namespace AstrosolSuitSounds
 	constexpr float DefaultJumpJetFadeOut = 0.15f;
 	constexpr float DefaultSunshadeDownDelay = 0.30f;
 	constexpr float DefaultSunshadeUpDelay = 0.35f;
-	constexpr float DefaultFabricSpeed = 300.0f;
-	constexpr float DefaultFabricSmooth = 0.05f;
+	constexpr float DefaultFabricSpeed = 600.0f;
+	constexpr float DefaultFabricSmooth = 0.1f;
 	constexpr float DefaultFabricCooldown = 0.8f;
 	constexpr float DefaultLaboredLinger = 3.0f;
 	constexpr float DefaultRadiationNoneBelow = 0.5f;
@@ -239,7 +239,9 @@ void UAstrosolSoundBoard::LoadSuitSounds()
 	SuitHumWave = LoadOgg(TEXT("suit-hum.ogg"), true);
 	SunshadeDownWave = LoadOgg(TEXT("sunshade-down.ogg"), false);
 	SunshadeUpWave = LoadOgg(TEXT("sunshade-up.ogg"), false);
-	FabricWave = LoadOgg(TEXT("suit-fabric.ogg"), false);
+	LoadOggFolder(TEXT("suit-fabric"), false, FabricWaves);
+	InventoryOpenWave = LoadOgg(TEXT("inventory-open.ogg"), false);
+	InventoryCloseWave = LoadOgg(TEXT("inventory-close.ogg"), false);
 	ClickWave = LoadOgg(TEXT("suit-click.ogg"), false);
 	RadiationWaves.Reset();
 	RadiationWaves.Add(LoadOgg(TEXT("radiation-low.ogg"), true));
@@ -308,7 +310,8 @@ void UAstrosolSoundBoard::LoadSuitSounds()
 
 	SuitHumPlayer = SuitHumWave ? MakePlayer(SuitHumWave, FMath::Max(SuitVolume(TEXT("suit_hum_volume"), SuitHumVolume), 0.001f), false) : nullptr;
 	MakeVoices(SunshadeDownWave ? SunshadeDownWave.Get() : SunshadeUpWave.Get(), SuitCueVoiceCount, SunshadeVoices, TEXT("sunshade"));
-	MakeVoices(FabricWave, SuitCueVoiceCount, FabricVoices, TEXT("fabric"));
+	MakeVoices(FabricWaves.Num() > 0 ? FabricWaves[0].Get() : nullptr, SuitCueVoiceCount, FabricVoices, TEXT("fabric"));
+	MakeVoices(InventoryOpenWave ? InventoryOpenWave.Get() : InventoryCloseWave.Get(), 2, InventoryVoices, TEXT("inventory"));
 	MakeVoices(ClickWave, SuitCueVoiceCount, ClickVoices, TEXT("click"));
 	MakeVoices(HungerWave, SuitCueVoiceCount, HungerVoices, TEXT("hunger"));
 	MakeVoices(DryMouthWave, SuitCueVoiceCount, DryMouthVoices, TEXT("dry mouth"));
@@ -355,6 +358,7 @@ void UAstrosolSoundBoard::StopSuitSounds()
 	StopPlayer(SuitHumPlayer);
 	StopVoices(SunshadeVoices);
 	StopVoices(FabricVoices);
+	StopVoices(InventoryVoices);
 	StopVoices(ClickVoices);
 	StopVoices(RadiationPlayers);
 	StopPlayer(JumpJetPlayer);
@@ -369,6 +373,7 @@ void UAstrosolSoundBoard::StopSuitSounds()
 	CurrentBreath = INDEX_NONE;
 	CurrentRadiation = INDEX_NONE;
 	bJumpJetPlaying = false;
+	bHumCut = false;
 	JumpJetShare = 0.0f;
 	bHeadTracking = false;
 }
@@ -400,7 +405,27 @@ void UAstrosolSoundBoard::StartSuitHum()
 void UAstrosolSoundBoard::UpdateSuitSounds(const AAstrosolCharacter& Character)
 {
 	EnsureLoaded();
-	if (SuitHumPlayer && !SuitHumPlayer->IsPlaying())
+	// The hum runs on suit power.
+	const UAstrosolSurvivalComponent* Power = Character.GetSurvival();
+	const bool bPowered = !Power || Power->GetSuitEnergy() > 0.0f;
+	if (SuitHumPlayer && !bPowered && !bHumCut)
+	{
+		bHumCut = true;
+		SuitHumPlayer->FadeOut(0.6f, 0.0f);
+	}
+	else if (SuitHumPlayer && bPowered && bHumCut)
+	{
+		bHumCut = false;
+		const float HumVolume = SuitVolume(TEXT("suit_hum_volume"), SuitHumVolume);
+		if (SuitHumWave && HumVolume > 0.0f)
+		{
+			SuitHumPlayer->Stop();
+			SuitHumPlayer->SetVolumeMultiplier(HumVolume);
+			SuitHumWave->RestartPlayback();
+			SuitHumPlayer->FadeIn(0.6f);
+		}
+	}
+	else if (SuitHumPlayer && bPowered && !SuitHumPlayer->IsPlaying())
 	{
 		StartSuitHum();
 	}
@@ -676,10 +701,11 @@ void UAstrosolSoundBoard::TrackHeadTurn(const FRotator& Look, float DeltaSeconds
 	const float Cooldown = FMath::Max(AstrosolSuitSounds::Cfg(TEXT("fabric_cooldown"), AstrosolSuitSounds::DefaultFabricCooldown), 0.0f);
 	UWorld* World = GetWorld();
 	const double Now = World ? World->GetTimeSeconds() : 0.0;
-	if (HeadSpeed >= Threshold && Now - LastFabricTime >= Cooldown)
+	if (HeadSpeed >= Threshold && Now - LastFabricTime >= Cooldown && FabricWaves.Num() > 0)
 	{
+		LastFabricIndex = AstrosolSuitSounds::PickNoRepeat(FabricWaves.Num(), LastFabricIndex);
 		PlaySuitWave(
-			FabricWave,
+			FabricWaves[LastFabricIndex],
 			SuitVolume(TEXT("fabric_volume"), AstrosolSuitSounds::DefaultFabricVolume),
 			FabricVoices,
 			NextFabricVoice,
@@ -722,6 +748,18 @@ void UAstrosolSoundBoard::PlaySunshadeNow()
 		SunshadeVoices,
 		NextSunshadeVoice,
 		bSunshadeDown ? TEXT("sunshade down") : TEXT("sunshade up"));
+}
+
+void UAstrosolSoundBoard::PlayUiClick()
+{
+	EnsureLoaded();
+	PlaySuitWave(ClickWave, SuitVolume(TEXT("ui_click_volume"), 0.25f), ClickVoices, NextClickVoice, TEXT("ui click"));
+}
+
+void UAstrosolSoundBoard::PlayInventory(bool bOpen)
+{
+	EnsureLoaded();
+	PlaySuitWave(bOpen ? InventoryOpenWave.Get() : InventoryCloseWave.Get(), SuitVolume(TEXT("inventory_volume"), 0.45f), InventoryVoices, NextInventoryVoice, bOpen ? TEXT("inventory open") : TEXT("inventory close"));
 }
 
 void UAstrosolSoundBoard::PlaySuitClick()

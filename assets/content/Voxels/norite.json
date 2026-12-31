@@ -1,6 +1,6 @@
 {
   "name": "Norite",
-  "description": "Host rock from 1000 to 1250 m down. Use it for structure, or grind it into sand.",
+  "description": "Host rock from 1000 to 1250 m down. Use it for structure.",
   "icon": "assets/art/voxels/norite/norite.png",
   "kind": "host",
   "mine_seconds": 6,
