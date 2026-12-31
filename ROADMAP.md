@@ -4,11 +4,178 @@ Features that are not in the game yet. `Astrosol_Design.md` is the full picture 
 
 ## Needs to happen now or next
 
-Nothing is queued here right now.
+These are decided. They are not in the game yet. Current play stays in `GAME_RULES.md` until each one ships. Where this list disagrees with an older note, this list wins.
+
+#### Mine times
+Ice stays 1.5 s. Energy on break stays mine seconds times 0.1.
+
+| Rock | Seconds |
+|---|---|
+| Regolith | 2 |
+| Breccia | 4 |
+| Basalt | 6 |
+| Dark basalt | 8 |
+| Gabbro | 10 |
+| Norite | 12 |
+| Pyroxenite | 14 |
+| Peridotite | 16 |
+| Hot peridotite | 18 |
+
+| Ore | Seconds |
+|---|---|
+| Cristobalite | 3 |
+| Native iron | 4 |
+| Native copper | 5 |
+| Troilite | 4.5 |
+| Galena | 4.5 |
+| Sphalerite | 6 |
+| Anorthite | 6 |
+| Chromite | 7.5 |
+| Ilmenite | 10 |
+| Taenite | 10 |
+| Olivine | 10.5 |
+| Thorite | 12.5 |
+| Diamond | 14 |
+| Merrillite | 15 |
+| Cobaltite | 15 |
+| Zircon | 17.5 |
+| Wolframite | 20 |
+| Graphite | 2 |
+| Native gold | 3 |
+
+#### Names and materials
+Graphite is not used raw. It is refined into carbon first.
+
+Silicone is the sealant. Silicon wafer is a separate item.
+
+Pale ration is the new basic food. The current emergency ration stays, with no recipe yet.
+
+Sodium stays a later surface process. Deep materials that are not needed yet can wait.
+
+Cobalt is for later batteries and hardened tools.
+
+Layer 8 stays open. Casings come later.
+
+Crafted bricks and later crafted blocks are square building pieces. They are separate from world terrain.
+
+#### Sands and bricks
+Basalt sand is back on.
+
+- 2 basalt make 1 basalt sand. Level 0.
+- 2 dark basalt make 1 basalt sand. Level 0.
+- 2 regolith make 1 regolith sand.
+- 2 breccia, or the matching rock, make 1 breccia sand.
+
+Regolith sand, breccia sand, and basalt sand can substitute only when a recipe allows those sands. A recipe that names one sand uses only that sand. Nitrogen uses only regolith sand.
+
+Each of those three sands makes its own brick in the retort: 2 sand make 1 brick in 10 seconds. That gives regolith brick, breccia brick, and basalt brick.
+
+Surface rocks and boulders drop their own material. A basalt rock gives basalt. A breccia rock gives breccia. The smallest surface rocks can be picked up. They do not have to be mined.
+
+#### Retort
+The survival retort starts on the suit. It handles heated Survival recipes. It uses 0.25 suit energy per second.
+
+- 2 graphite make 1 carbon in 15 seconds. Level 0.
+- 2 ice make 1 water in 10 seconds. This leaves the suit crafter.
+- 1 water makes 1 oxygen and 1 hydrogen in 20 seconds. This leaves the suit crafter.
+- 2 regolith sand make 1 nitrogen in 30 seconds.
+- 2 matching sand make 1 matching brick in 10 seconds.
+
+Electrolyte stays in the suit crafter: 1 water plus 1 regolith sand, breccia sand, or basalt sand.
+
+The suit crafter still turns 1 electrolyte into 1 oxygen and 1 hydrogen.
+
+#### Suit crafter
+- Pale ration: 1 carbon, 1 nitrogen, 1 hydrogen, and 1 oxygen make 2 pale rations. Each restores 15 food.
+- Cable: 1 copper ingot and 1 silicone make 3 cable.
+- The basic suit recharger takes 1 copper ingot, 1 iron ingot, and 1 electrolyte.
+
+#### Other recipe changes
+Sodium no longer comes from regolith sand.
+
+The tier 1 recipe that makes 4 electrolyte from sodium, sulfur, and water is removed.
+
+5 merrillite and 1 sulfur make 3 rare earth concentrate.
+
+2 rare earth concentrate make 1 neodymium oxide.
+
+5 zircon and 2 sulfur make 2 uranium oxide.
+
+Aluminum, troilite into sulfur and iron, titanium sponge, nickel powder, ferrochrome, thorium oxide, magnesium powder, and tungsten powder stay.
+
+Sands deeper than basalt stay switched off.
+
+#### New ores
+Galena sits in layer 2, basalt, from 250 to 500 m. Rarity 5.0. Mine time 4.5 s. Default depth curve. 5 galena make 2 lead ingots.
+
+Cobaltite sits in layer 5, norite, from 1000 to 1250 m. Rarity 3.6. Mine time 15 s. Default depth curve. 5 cobaltite make 2 cobalt ingots.
+
+Sphalerite sits in layer 2. Rarity 4.2. Mine time 6 s. 5 sphalerite make 2 zinc ingots. About 15% of broken boulders also drop 1 sphalerite. Small rocks do not.
+
+#### Diamond
+Mining diamond ore always gives the diamond ore, plus a 5% chance of a gemstone. The gemstone can be crushed into diamond grit, and it can have other uses later.
+
+#### Meteors
+Meteors are rock meshes, like boulders. Meteor size is 20% of the crater's radius. The biggest basins have a radius of up to 113 m, so the largest meteor is about 23 m. One third of medium-or-larger craters hold a meteor. Micro and small craters do not. A meteor can be partly buried.
+
+A meteor is basalt, breccia, or graphite.
+
+- About 10% of graphite meteors hold gold.
+- About 2% of graphite meteors hold diamond. Diamond also stays in layer 6.
+- Basalt and breccia meteors can also hold a mixed-in metal: 45% graphite, 35% iron, 20% copper.
+
+Breaking:
+
+- A meteor 5 m or smaller breaks in about 1 m pieces. Each broken 1 m piece drops 2 to 6 small pickup pieces. A larger meteor under 5 m has more 1 m pieces to break.
+- A meteor larger than 5 m drops about 2 m chunks. A 2 m chunk breaks into 1 m pieces. Each 1 m piece then drops the small pickups.
+- The 1 m pieces are not pickups. The small pieces are, like small surface rocks.
+- A pickup gives that meteor's own material. Gold, diamond, iron, copper, or graphite can come as the extra drop.
+
+Graphite exists only in meteors.
 
 ## Critical additions
 
-Nothing is queued here right now.
+These are decided. They wait on the basic crafter, the basic furnace, or carbon from meteors.
+
+#### Level 1 furnace
+Glass, silicone, silicon wafers, and the basic suit repair kit are level 1. They are made in the basic furnace, not the retort.
+
+- Glass: 2 silica sand, 1 carbon, and 1 regolith sand or 1 breccia sand or 1 basalt sand make 3 glass.
+- Silicone: 2 silica sand and 1 carbon make 2 silicone.
+- Silicon wafer: 2 silica sand make 1 silicon wafer.
+- Basic suit repair kit: 1 iron ingot, 1 silicone, and 1 glass.
+- Med kit: 1 glass, 1 silicone, and 1 iron ingot. This can stay as the current med kit for now.
+
+The suit starts at 50% integrity, and the locker holds 3 repair kits. More kits wait on the basic crafter and on carbon from meteors.
+
+#### Level 1 materials
+2 carbon and 1 hydrogen make 2 plastic.
+
+Plutonium comes from refined uranium and is never mined.
+
+Sulfuric acid: 1 sulfur and 1 water.
+
+Steel and hardened steel can wait.
+
+#### Machines, power, and lights
+The basic crafter starts with a suit plug and can run from suit energy. When it draws from the suit, it uses a multiplier of 2 on the normal craft cost. The current craft cost is 0.1 energy per second, so the suit draw is 0.2. If the base cost changes, the suit draw stays twice that cost. The crafter lights up when it is on or powered.
+
+Basic crafter recipe, for now: 10 iron ingots, 3 copper ingots, 1 glass, and 1 electrolytic battery. This recipe will change later.
+
+Level 0 power is the thermal generator. It burns 1 carbon and 1 oxygen for 60 seconds. Recipe: 4 iron ingots, 12 basalt bricks, 1 copper ingot, and 1 glass. Its exact power can be tuned later. It should be able to run one basic crafter and a few lights.
+
+Solar panels are level 1: 2 glass, 2 silicon wafers, 1 copper ingot, and 1 iron ingot.
+
+Lights: 1 silicon wafer, 1 silicone, 1 glass, and 1 copper ingot make 5 lights. Lights need power.
+
+#### Batteries
+From worst to best:
+
+1. Electrolytic battery: 1 electrolyte, 1 copper ingot, and 1 iron ingot. Made in the basic crafter.
+2. Sulfur battery: 1 sulfuric acid, 1 lead ingot, and 1 plastic.
+3. Sodium battery.
+4. Lithium-ion battery.
+5. Lithium graphite battery.
 
 ## General additions
 
@@ -46,7 +213,7 @@ Rare finds on an otherwise empty surface. They are not buildings.
 ### Deep moon layers
 
 #### Meteorites
-From the chosen crater size upward, half the impact sites hold a meteor. The meteor is a sphere about 25% of the crater width, half buried. 97% are graphite. 3% are native gold. Graphite exists only in meteors.
+The decided meteor rule is under Needs to happen now or next.
 
 #### Radioactive deposits
 Thorite and zircon give off radiation that can be detected nearby while mining.
@@ -125,22 +292,25 @@ The backpack uses mass. There is no limit on how many of one material or item yo
 
 ### Crafting
 
-Refining recipes for every ore are in the game, from tier 0 to tier 4, along with regolith, breccia, and silica sand and the suit repair kit. Sands from the deeper rock layers are switched off. The crafting work below is still ahead.
+Refining recipes for every ore are in the game, from tier 0 to tier 4, along with regolith, breccia, and silica sand and the suit repair kit. The decided sand, retort, and furnace changes are under Needs to happen now or next and Critical additions. The crafting work below is still ahead.
 
 #### Food production
-Food grows past emergency rations, from simple production up to crops.
+Pale ration is the decided basic food, under Needs to happen now or next. The emergency ration stays, with no recipe yet. Food grows past that, from simple production up to crops.
 
 #### Fabrication chains
 Recipes extend from refined materials through components and finished parts to higher tiers.
 
+#### Water splitting
+Later, a machine can split water into oxygen and hydrogen.
+
 #### Sodium
-Sodium goes into the sodium battery, the third step on the battery ladder. Lithium comes later, from the deep brine, for the two best batteries.
+Sodium stays a later surface process, for the sodium battery. Lithium comes later, from the deep brine, for the two best batteries.
 
 #### Rare earths
 Rare earth concentrate gets uses of its own. Neodymium oxide becomes the laser metal.
 
 #### Steel
-Steel is iron and carbon. Chromium hardens gear. Nickel toughens it. Hardened steel is steel, chromium, and nickel.
+Steel and hardened steel can wait. Steel is iron and carbon. Hardened steel is steel, nickel, and ferrochrome. Chromium hardens gear. Nickel toughens it. Cobalt is for later hardened tools.
 
 #### Plutonium
 Plutonium is refined from uranium. It is never mined.
@@ -149,10 +319,13 @@ Plutonium is refined from uranium. It is never mined.
 Lithium carbonate, graphite powder, and gold ingots get sources and uses. Art for these already exists in `Content/Astrosol/Items`.
 
 #### Material uses
-Every refined material gets a use, such as glass and optics from silica sand. The switched-off rock sands can come back once they have uses.
+Every refined material gets a use, such as glass and optics from silica sand. Basalt sand is back on. Sands deeper than basalt can come back once they have uses. Zinc uses can wait.
+
+#### Still later
+Steel, hardened steel, plastic amounts beyond the existing level 1 recipes, sodium's later process, zinc's uses, gemstone uses beyond grit, light placement, casings, and crafted square building pieces can wait.
 
 #### Kits
-Med kits get a recipe.
+The decided med kit and basic suit repair kit recipes are under Critical additions.
 
 ### Tiers
 
@@ -176,18 +349,12 @@ Level 4.
 Cables connect machines. Tiers set capacity and range. Several grids can run at once, each with its own charge from empty to full.
 
 #### Generators
-Solar works in daylight only. Thorium is the milder first nuclear step. Uranium is the stronger later step. Plutonium is refined from uranium and is never mined. Each gets an RTG and can feed a reactor. Later generators follow.
+The thermal generator and solar panels are under Critical additions. Solar works in daylight only. Thorium is the milder first nuclear step. Uranium is the stronger later step. Plutonium is refined from uranium and is never mined. Each gets an RTG and can feed a reactor. Later generators follow.
 
 #### Power storage
 Batteries, then capacitors and supercapacitors, hold charge on the same empty-to-full scale.
 
-Batteries, from worst to best:
-
-1. Basic electrolytic battery
-2. Sulfuric acid battery
-3. Sodium battery
-4. Lithium-ion battery
-5. Lithium graphite battery
+The decided battery ladder and the first two recipes are under Critical additions. Capacitors and supercapacitors still follow the batteries.
 
 #### Grid readout
 Selecting a grid shows generation, load, storage, and cable status.
@@ -304,9 +471,6 @@ An internal tick runs on game time. It is not tied to the frame rate. Electricit
 
 #### Layer 8
 Layer 8 contents are still open. No ore is assigned yet.
-
-#### Meteor cutoff
-The meteor cutoff is still open: small, or medium.
 
 #### Backpack entries
 The most entries the backpack can hold is still open.

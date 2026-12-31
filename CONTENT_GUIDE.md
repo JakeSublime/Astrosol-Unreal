@@ -390,7 +390,7 @@ Existing ores for comparison: cristobalite 10, native iron 9, native copper 5.8,
 
 #### Depth curves
 
-The percent scales the chance from 0 to 100. Values between points blend in a straight line. Existing curves peak at 20 or less, which leaves room to raise one a long way. Native iron falls from 20 to 6 through layer 1, native copper rises from 6 to 20, and cristobalite stays at 13.
+The percent scales the chance from 0 to 100. Values between points blend in a straight line. Existing curves peak at 42 or less, which leaves room to raise one further. Native iron falls from 34 to 12 through layer 1, native copper rises from 12 to 34, and cristobalite stays at 42.
 
 | Points given | Result |
 | --- | --- |
@@ -431,13 +431,13 @@ File: `assets/content/Voxels/example_graphite.json`
 | --- | --- | --- |
 | `ore_rarity_10_percent` (37.5) | `ores.cfg` | Percent of sites open to a rarity 10 ore, before the curve |
 | `ore_rarity_1_percent` (5.36) | `ores.cfg` | The same for a rarity 1 ore |
-| `ore_curve_edge_percent` (6) | `ores.cfg` | Edge chance of the automatic curve |
-| `ore_curve_peak_percent` (20) | `ores.cfg` | Peak chance of automatic and two-point curves |
-| `ore_spawn_multiplier` (4) | `ores.cfg` | Multiplies every ore's chance. 0 or more, with no upper limit. |
-| `ore_visibility` (0.75) | `ores.cfg` | 0.1–1. How much ore shows in its host rock. 1 is pure ore. |
-| `ore_site_size` (10) | `world_generation.cfg` | Side of one ore site in meters |
+| `ore_curve_edge_percent` (12) | `ores.cfg` | Edge chance of the automatic curve |
+| `ore_curve_peak_percent` (36) | `ores.cfg` | Peak chance of automatic and two-point curves |
+| `ore_spawn_multiplier` (6) | `ores.cfg` | Multiplies every ore's chance. 0 or more, with no upper limit. |
+| `ore_visibility` (0.80) | `ores.cfg` | 0.1–1. How much ore shows in its host rock. 1 is pure ore. |
+| `ore_site_size` (8) | `world_generation.cfg` | Side of one ore site in meters |
 | `ore_pocket_period` (3) | `world_generation.cfg` | Scale of the pocket noise. Higher gives larger pockets. |
-| `ore_pocket_threshold` (0.82) | `world_generation.cfg` | 0–1. Lower fills more of each site with ore. |
+| `ore_pocket_threshold` (0.74) | `world_generation.cfg` | 0–1. Lower fills more of each site with ore. |
 | `world_seed` | `game.cfg` | A fixed seed keeps ore in the same places between runs. |
 
 These settings affect every ore at once. For far more ore, raise `ore_spawn_multiplier` until every site holds ore, then lower `ore_pocket_threshold` to fill those sites.

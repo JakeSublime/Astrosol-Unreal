@@ -357,8 +357,8 @@ namespace AstrosolContentRegistryPrivate
 		TArray<FAstrosolVoxelCurvePoint>& Points,
 		const FString& FileName)
 	{
-		const float EdgePercent = AstrosolGameConfig::GetFloat(TEXT("ore_curve_edge_percent"), 6.0f);
-		const float PeakPercent = AstrosolGameConfig::GetFloat(TEXT("ore_curve_peak_percent"), 20.0f);
+		const float EdgePercent = AstrosolGameConfig::GetFloat(TEXT("ore_curve_edge_percent"), 12.0f);
+		const float PeakPercent = AstrosolGameConfig::GetFloat(TEXT("ore_curve_peak_percent"), 36.0f);
 
 		if (Points.Num() == 0)
 		{
@@ -1602,12 +1602,12 @@ void UAstrosolContentRegistry::BuildTerrainTable()
 
 	const float CommonShare = OreShareFromConfig(TEXT("ore_rarity_10_percent"), 37.5f);
 	const float RareShare = OreShareFromConfig(TEXT("ore_rarity_1_percent"), 5.36f);
-	float SpawnMultiplier = AstrosolGameConfig::GetFloat(TEXT("ore_spawn_multiplier"), 4.0f);
+	float SpawnMultiplier = AstrosolGameConfig::GetFloat(TEXT("ore_spawn_multiplier"), 6.0f);
 	if (!FMath::IsFinite(SpawnMultiplier) || SpawnMultiplier < 0.0f)
 	{
 		AstrosolLogFailure(TEXT("AstrosolContent ore multiplier"), TEXT("UAstrosolContentRegistry::BuildTerrainTable"),
-			FString::Printf(TEXT("ore_spawn_multiplier %.3f is below 0 or not a number; using 4"), SpawnMultiplier));
-		SpawnMultiplier = 4.0f;
+			FString::Printf(TEXT("ore_spawn_multiplier %.3f is below 0 or not a number; using 6"), SpawnMultiplier));
+		SpawnMultiplier = 6.0f;
 	}
 
 	for (const FOreSort& Row : OreRows)

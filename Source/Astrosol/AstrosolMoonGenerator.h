@@ -262,8 +262,8 @@ private:
 	mutable TMap<FColumnCacheKey, FColumnSample> ColumnCache;
 	int32 OreSiteSize = 10;
 	int32 OrePocketPeriod = 3;
-	float OrePocketThreshold = 0.82f;
-	float OreVisibility = 0.75f;
+	float OrePocketThreshold = 0.74f;
+	float OreVisibility = 0.80f;
 	TArray<FAstrosolHostLayer> HostLayers;
 	TArray<FAstrosolOreSpawn> Ores;
 	TArray<FAstrosolTerrainTable::EKind> MaterialKinds;

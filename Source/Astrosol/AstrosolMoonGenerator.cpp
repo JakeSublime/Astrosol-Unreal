@@ -84,11 +84,11 @@ FAstrosolMoonGeneratorInstance::FAstrosolMoonGeneratorInstance(UAstrosolMoonGene
 	}
 	MaxCraterDepth = Large + Nested;
 
-	OreSiteSize = FMath::Max(AstrosolGameConfig::GetInt(TEXT("ore_site_size"), 10), 1);
+	OreSiteSize = FMath::Max(AstrosolGameConfig::GetInt(TEXT("ore_site_size"), 8), 1);
 	OrePocketPeriod = FMath::Max(AstrosolGameConfig::GetInt(TEXT("ore_pocket_period"), 3), 1);
-	OrePocketThreshold = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("ore_pocket_threshold"), 0.82f), 0.0f, 1.0f);
+	OrePocketThreshold = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("ore_pocket_threshold"), 0.74f), 0.0f, 1.0f);
 	// Stays above the 0.05 that mining needs to see ore.
-	OreVisibility = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("ore_visibility"), 0.75f), 0.1f, 1.0f);
+	OreVisibility = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("ore_visibility"), 0.80f), 0.1f, 1.0f);
 	CopyTerrainTable();
 }
 

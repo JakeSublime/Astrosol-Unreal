@@ -2,6 +2,14 @@
 
 *Newest section at the top. A shipped change adds one new section. Older sections stay as they were written.*
 
+## More ore in the ground
+
+Ore curves are higher, the spawn multiplier is 6, and pocket noise fills more of each site. Rarity numbers were lowered a little, cristobalite stays more common than iron, and ore now shows 80 percent ore with 20 percent host rock.
+
+## More ore sites, iron up, copper down
+
+Ore sites are 8 m on a side instead of 10 m, so each chunk holds more sites. Native iron rarity rose from 9 to 9.4, and native copper rarity fell from 5.8 to 5.4.
+
 ## Roadmap and design picture moved to Markdown
 
 NEAR_ROADMAP.md is gone. ROADMAP.md now holds the work still ahead in three sections: Needs to happen now or next, Critical additions, and General additions. The long roadmap sits under General additions. The first two sections are empty because the near roadmap had only the finished minimap.

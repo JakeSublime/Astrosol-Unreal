@@ -155,8 +155,14 @@ Lower band of the design. These features are not in the game yet.
 
 ### Meteorites
 
-- From a chosen crater size upward, half the impact sites hold a meteor.
-- 97% are graphite and 3% are native gold. Graphite exists only in meteors.
+- Meteors are rock meshes, like boulders. Meteor size is 20% of the crater's radius. The biggest basins have a radius of up to 113 m, so the largest meteor is about 23 m. One third of medium-or-larger craters hold a meteor. Micro and small craters do not. A meteor can be partly buried.
+- A meteor is basalt, breccia, or graphite.
+- About 10% of graphite meteors hold gold. About 2% of graphite meteors hold diamond. Diamond also stays in layer 6.
+- Basalt and breccia meteors can also hold a mixed-in metal: 45% graphite, 35% iron, 20% copper.
+- A meteor 5 m or smaller breaks in about 1 m pieces. Each broken 1 m piece drops 2 to 6 small pickup pieces.
+- A meteor larger than 5 m drops about 2 m chunks. A 2 m chunk breaks into 1 m pieces, and each 1 m piece drops the small pickups.
+- The 1 m pieces are not pickups. A pickup gives that meteor's own material, and gold, diamond, iron, copper, or graphite can come as the extra drop.
+- Graphite exists only in meteors. Graphite is refined into carbon before it is used.
 
 ### Creatures
 
@@ -208,8 +214,22 @@ Lower band of the design. These features are not in the game yet.
 - Food grows from simple production up to crops.
 - Recipes run from refined materials through parts to higher tiers.
 - Lithium carbonate, graphite powder, and gold ingots get sources.
-- Every refined material gets a use, such as glass and optics from silica sand. Other rock sands return with uses.
-- Med kits get a recipe.
+- Every refined material gets a use, such as glass and optics from silica sand. Basalt sand is back on. Sands deeper than basalt return with uses.
+- Pale ration is the new basic food: 1 carbon, 1 nitrogen, 1 hydrogen, and 1 oxygen make 2. Each restores 15 food. The emergency ration stays, with no recipe yet.
+- The survival retort starts on the suit, uses 0.25 suit energy per second, and handles heated Survival recipes: carbon from graphite, water from ice, oxygen and hydrogen from water, nitrogen from regolith sand, and bricks from sand.
+- Electrolyte stays in the suit crafter: 1 water plus regolith sand, breccia sand, or basalt sand. The suit crafter still turns 1 electrolyte into oxygen and hydrogen.
+- Cable: 1 copper ingot and 1 silicone make 3 cable.
+- The basic suit recharger takes 1 copper ingot, 1 iron ingot, and 1 electrolyte.
+- Level 1 furnace: glass, silicone, silicon wafers, the basic suit repair kit, and the med kit. Silicone is the sealant. Silicon wafer is a separate item.
+- Sodium stays a later surface process. The tier 1 electrolyte recipe from sodium, sulfur, and water is removed.
+- 5 merrillite and 1 sulfur make 3 rare earth concentrate. 2 concentrate make 1 neodymium oxide. 5 zircon and 2 sulfur make 2 uranium oxide.
+- 2 carbon and 1 hydrogen make 2 plastic. Sulfuric acid is 1 sulfur and 1 water. Steel and hardened steel can wait.
+- Galena makes lead. Sphalerite makes zinc. Cobaltite makes cobalt, for later batteries and hardened tools.
+- Mining diamond ore always gives the ore, plus a 5% chance of a gemstone that can be crushed into diamond grit.
+- Surface rocks drop their own material. The smallest can be picked up.
+- Crafted bricks are square building pieces, separate from world terrain.
+- Later, a machine can split water into oxygen and hydrogen.
+- Decided mine times are in `ROADMAP.md`. Energy on break stays mine seconds times 0.1.
 
 ### Tiers
 
@@ -221,8 +241,9 @@ Lower band of the design. These features are not in the game yet.
 ### Power
 
 - Tiered cables. Several grids. Charge runs from empty to full.
-- Solar works by day. Thorium, then uranium, then plutonium from uranium. Each gets an RTG and can feed a reactor. Plutonium is never mined.
-- Storage: batteries, then capacitors and supercapacitors.
+- Level 0 power is the thermal generator. It burns 1 carbon and 1 oxygen for 60 seconds and should run one basic crafter and a few lights. Solar panels are level 1. Thorium, then uranium, then plutonium from uranium. Each gets an RTG and can feed a reactor. Plutonium is never mined.
+- The basic crafter can run from suit energy at twice the normal craft cost, and it lights up when it is on or powered. Lights need power.
+- Storage: batteries, then capacitors and supercapacitors. Batteries, worst to best: electrolytic (1 electrolyte, 1 copper ingot, and 1 iron ingot), sulfur (1 sulfuric acid, 1 lead ingot, and 1 plastic), sodium, lithium-ion, and lithium graphite. The electrolytic battery is made in the basic crafter, not in the suit.
 - A grid shows generation, load, storage, and cables.
 - Research, automation, and base machines need power.
 
@@ -303,31 +324,31 @@ Read top to bottom. Each band is one layer. The note beside it is what that laye
 
 ### Surface · Regolith — 0–5 m · -20 to -19.5°C
 
-Host rock: regolith. Ice on crater floors supplies water, oxygen, and hydrogen. Meteors sit in impact sites. Sodium from regolith sand. No cave life.
+Host rock: regolith. Ice on crater floors supplies water. Meteors sit in impact sites. No cave life.
 
 ### Layer 1 · Breccia — 5–250 m · -19.5 to 5°C
 
-Host rock: breccia, impact-welded broken rock. Building stone. Cristobalite (silicon), rarity 10, even. Native iron, rarity 9, most common high. Native copper, rarity 5.8, most common low. No cave life.
+Host rock: breccia, impact-welded broken rock. Building stone. Cristobalite (silicon), rarity 9, even. Native iron, rarity 7.8, most common high. Native copper, rarity 4.6, most common low. No cave life.
 
 ### Layer 2 · Basalt — 250–500 m · 5 to 30°C
 
-Host rock: basalt. Building stone. Anorthite (aluminum), rarity 8.1. Troilite (sulfur), rarity 5.8. Basalt sand is switched off. No cave life.
+Host rock: basalt. Building stone. Anorthite (aluminum), rarity 7. Troilite (sulfur), rarity 5. Galena (lead), rarity 5.0. Sphalerite (zinc), rarity 4.2. Basalt sand is on. No cave life.
 
 ### Layer 3 · Dark basalt — 500–750 m · 30 to 52.5°C
 
-Host rock: dark basalt. Building stone. Ilmenite (titanium), rarity 5.8. Some fungus, moss, or algae in pockets and caves.
+Host rock: dark basalt. Building stone. Ilmenite (titanium), rarity 5. Some fungus, moss, or algae in pockets and caves.
 
 ### Layer 4 · Gabbro — 750–1000 m · 52.5 to 75°C
 
-Host rock: gabbro. Building stone. Taenite (nickel), rarity 6.8. Chromite (chromium), rarity 6.8. Thorite (thorium), rarity 4.2. Denser growth, almost every open pocket. Very low chance of small insects. Lithium brine starts here.
+Host rock: gabbro. Building stone. Taenite (nickel), rarity 5.8. Chromite (chromium), rarity 5.8. Thorite (thorium), rarity 3.6. Denser growth, almost every open pocket. Very low chance of small insects. Lithium brine starts here.
 
 ### Layer 5 · Norite — 1000–1250 m · 75 to 112.5°C
 
-Host rock: norite. Building stone. Merrillite (rare earths), rarity 4.2. Growth always present. Higher chance of small insects. Low chance of small biters. Lithium brine continues.
+Host rock: norite. Building stone. Merrillite (rare earths), rarity 3.6. Cobaltite (cobalt), rarity 3.6. Growth always present. Higher chance of small insects. Low chance of small biters. Lithium brine continues.
 
 ### Layer 6 · Pyroxenite — 1250–1500 m · 112.5 to 150°C
 
-Host rock: pyroxenite. Building stone. Olivine (magnesium), rarity 6.8. Diamond, rarity 2.6. Zircon (uranium), rarity 2.6. Lots of earlier life. Very low chance of large biters. Lithium brine continues.
+Host rock: pyroxenite. Building stone. Olivine (magnesium), rarity 5.8. Diamond, rarity 2.2. Zircon (uranium), rarity 2.2. Lots of earlier life. Very low chance of large biters. Lithium brine continues.
 
 ### Layer 7 · Peridotite — 1500–1750 m · 150 to 187.5°C
 
@@ -343,8 +364,8 @@ Host rock: bedrock. The floor of the column. Unmineable.
 
 ### Surface finds
 
-- Ice stays on crater floors and supplies water, oxygen, and hydrogen.
-- Meteors sit in impact sites. Crater sizes, smallest to largest: micro, small, medium, large, huge, wide, basin. From the meteor cutoff upward, half the sites hold a meteor. The meteor is a sphere about 25% of the crater width, half buried and half above ground. 97% are graphite. 3% are native gold. Graphite exists only in meteors.
+- Ice stays on crater floors and supplies water.
+- Meteors sit in impact sites. Crater sizes, smallest to largest: micro, small, medium, large, huge, wide, basin. Meteors are rock meshes, like boulders. Meteor size is 20% of the crater's radius. The biggest basins have a radius of up to 113 m, so the largest meteor is about 23 m. One third of medium-or-larger craters hold a meteor. Micro and small craters do not. A meteor can be partly buried. A meteor is basalt, breccia, or graphite. About 10% of graphite meteors hold gold. About 2% of graphite meteors hold diamond. Diamond also stays in layer 6. Basalt and breccia meteors can also hold a mixed-in metal: 45% graphite, 35% iron, 20% copper. Graphite exists only in meteors.
 
 ### Life, brine, and depth
 
@@ -359,11 +380,13 @@ Host rock: bedrock. The floor of the column. Unmineable.
 
 ### Refined materials
 
-- Sodium from regolith sand. First battery metal. Lithium comes later, from the deep brine.
-- Water, oxygen, and hydrogen from ice.
+- Sodium is a later surface process, for the sodium battery. Lithium comes later, from the deep brine.
+- Water from ice, in the retort. Oxygen and hydrogen from water in the retort, and from electrolyte in the suit crafter.
+- Lead from galena. Zinc from sphalerite. Cobalt from cobaltite.
+- Carbon from graphite. Silicone and glass from silica sand and carbon. Silicon wafer from silica sand. Plastic from carbon and hydrogen. Sulfuric acid from sulfur and water. Nitrogen from regolith sand.
 - Rare earths from merrillite. Rare earths are one resource, the family that includes neodymium. Neodymium is the laser metal refined from that resource.
 - Steel is iron and carbon.
-- Chromium hardens gear. Nickel toughens it. Hardened steel is steel, chromium, and nickel.
+- Chromium hardens gear. Nickel toughens it. Hardened steel is steel, nickel, and ferrochrome.
 - Plutonium from uranium. Never mined.
 
 ### Power
@@ -375,22 +398,26 @@ Thorium is the milder first nuclear step. Uranium is the stronger later step. Pl
 | Resource | Material | Depth | Rarity |
 |---|---|---|---|
 | Ice | Ice | Surface crater floors | Existing crater ice |
-| Carbon | Graphite | Surface meteors | 97% of meteors |
-| Gold | Native gold | Surface meteors | 3% of meteors |
-| Silicon | Cristobalite | Layer 1 | Rarity 10 |
-| Iron | Native iron | Layer 1 | Rarity 9 |
-| Copper | Native copper | Layer 1 | Rarity 5.8 |
-| Aluminum | Anorthite | Layer 2 | Rarity 8.1 |
-| Sulfur | Troilite | Layer 2 | Rarity 5.8 |
-| Titanium | Ilmenite | Layer 3 | Rarity 5.8 |
+| Carbon | Graphite | Surface meteors | Graphite meteors |
+| Gold | Native gold | Graphite meteors | About 10% of graphite meteors |
+| Diamond | Diamond | Graphite meteors | About 2% of graphite meteors |
+| Silicon | Cristobalite | Layer 1 | Rarity 9 |
+| Iron | Native iron | Layer 1 | Rarity 7.8 |
+| Copper | Native copper | Layer 1 | Rarity 4.6 |
+| Aluminum | Anorthite | Layer 2 | Rarity 7 |
+| Sulfur | Troilite | Layer 2 | Rarity 5 |
+| Lead | Galena | Layer 2 | Rarity 5.0 |
+| Zinc | Sphalerite | Layer 2, and about 15% of broken boulders | Rarity 4.2 |
+| Titanium | Ilmenite | Layer 3 | Rarity 5 |
 | Lithium | Lithium brine | Layer 4 and down | Scales with greenery |
-| Nickel | Taenite | Layer 4 | Rarity 6.8 |
-| Chromium | Chromite | Layer 4 | Rarity 6.8 |
-| Thorium | Thorite | Layer 4 | Rarity 4.2 |
-| Rare earths | Merrillite | Layer 5 | Rarity 4.2 |
-| Magnesium | Olivine | Layer 6 | Rarity 6.8 |
-| Diamond | Diamond | Layer 6 | Rarity 2.6 |
-| Uranium | Zircon | Layer 6 | Rarity 2.6 |
+| Nickel | Taenite | Layer 4 | Rarity 5.8 |
+| Chromium | Chromite | Layer 4 | Rarity 5.8 |
+| Thorium | Thorite | Layer 4 | Rarity 3.6 |
+| Rare earths | Merrillite | Layer 5 | Rarity 3.6 |
+| Cobalt | Cobaltite | Layer 5 | Rarity 3.6 |
+| Magnesium | Olivine | Layer 6 | Rarity 5.8 |
+| Diamond | Diamond | Layer 6, and graphite meteors | Rarity 2.2 in layer 6 |
+| Uranium | Zircon | Layer 6 | Rarity 2.2 |
 | Tungsten | Wolframite | Layer 7 | Rarity 1 |
 
 ### Caves
