@@ -1,0 +1,15 @@
+{
+  "name": "Oxygen and hydrogen from electrolyte",
+  "description": "Splits electrolyte into breathing oxygen and hydrogen. Oxygen restores the suit tank and hydrogen fuels the jump jet.",
+  "category": "Survival",
+  "tier": 0,
+  "seconds": 3,
+  "order": 2,
+  "inputs": {
+    "electrolyte": 1
+  },
+  "outputs": {
+    "oxygen": 1,
+    "hydrogen": 1
+  }
+}

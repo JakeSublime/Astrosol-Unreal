@@ -1,0 +1,15 @@
+{
+  "title": "Thermal control unit",
+  "left": [
+    { "type": "equipment" },
+    { "type": "grid", "bind": "backpack", "label": "Backpack", "columns": 6 }
+  ],
+  "middle": [
+    { "type": "readout", "label": "Temperature", "bind": "room.temp", "unit": " C" },
+    { "type": "readout", "label": "Powered", "bind": "machine.powered" },
+    { "type": "switch", "label": "Power from suit", "bind": "machine.suit_power" },
+    { "type": "gauge", "label": "Suit energy", "bind": "suit.energy", "unit": "%" },
+    { "type": "button", "label": "Close", "action": "close" }
+  ],
+  "right": [ { "type": "details" } ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Ladder",
+  "description": "Builds a 2 m ladder from iron.",
+  "category": "Deployables",
+  "tier": 0,
+  "seconds": 8,
+  "order": 75,
+  "inputs": {
+    "iron_ingot": 4
+  },
+  "outputs": {
+    "ladder": 1
+  }
+}

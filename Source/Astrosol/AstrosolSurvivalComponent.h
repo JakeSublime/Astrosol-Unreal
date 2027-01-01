@@ -66,6 +66,17 @@ public:
 	void RestoreSuitEnergy(float Amount);
 	void RestoreSuitIntegrity(float Amount);
 	void RestoreHydrogen(float Amount);
+	/** Sets the saved vitals. Values are clamped the same way the cheat menu clamps them. */
+	void RestoreSave(
+		float InHealth,
+		float InHunger,
+		float InThirst,
+		float InOxygen,
+		float InSuitEnergy,
+		float InSuitIntegrity,
+		float InHydrogen,
+		float InCoreTempC,
+		float InRadiation);
 
 	float GetDevStat(EAstrosolDevStat Stat) const;
 	void DevSetStat(EAstrosolDevStat Stat, float Value);

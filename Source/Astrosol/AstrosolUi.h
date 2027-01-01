@@ -137,10 +137,13 @@ public:
 namespace AstrosolUiData
 {
 	void RegisterValue(const FString& Name, TFunction<float(AAstrosolCharacter&)> Read);
+	void RegisterText(const FString& Name, TFunction<FString(AAstrosolCharacter&)> Read);
 	void RegisterAction(const FString& Name, TFunction<void(AAstrosolCharacter&)> Run);
 	bool Read(const FString& Name, AAstrosolCharacter* Player, float& Out);
+	bool ReadText(const FString& Name, AAstrosolCharacter* Player, FString& Out);
 	bool Run(const FString& Name, AAstrosolCharacter* Player);
 	bool HasValue(const FString& Name);
+	bool HasText(const FString& Name);
 	bool HasAction(const FString& Name);
 }
 

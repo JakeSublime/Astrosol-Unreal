@@ -3,7 +3,7 @@
   "description": "A radioactive thorium ore in gabbro. Keep exposure short. Kept for later power.",
   "icon": "assets/art/voxels/thorite/thorite.png",
   "kind": "ore",
-  "mine_seconds": 3,
+  "mine_seconds": 12.5,
   "placeable": true,
   "yields": "thorite",
   "radioactive": true,
@@ -16,5 +16,7 @@
     "rarity": 3.6,
     "salt": 9973,
     "order": 8
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

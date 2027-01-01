@@ -1,0 +1,15 @@
+{
+  "name": "Nitrogen",
+  "description": "Draws nitrogen from regolith sand in the suit retort.",
+  "category": "Survival",
+  "station": "retort",
+  "tier": 0,
+  "seconds": 30,
+  "order": 4,
+  "inputs": {
+    "regolith_sand": 2
+  },
+  "outputs": {
+    "nitrogen": 1
+  }
+}

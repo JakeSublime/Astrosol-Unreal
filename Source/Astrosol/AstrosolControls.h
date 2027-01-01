@@ -18,4 +18,7 @@ namespace AstrosolControls
 	void SetWristGroupActive(bool bActive);
 	/** True when launched with -AstrosolUiShots. */
 	bool UiCaptureWanted();
+	/** True when launched with -AstrosolMeteorShots, which mines two meteors, saves captures, and quits. */
+	bool MeteorCheckWanted();
+	void StartMeteorCheck(class AAstrosolCharacter* Player);
 }

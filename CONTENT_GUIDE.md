@@ -114,6 +114,9 @@ beam_color=Color(0.04, 0.32, 1.0, 1)
 | `drop_pod.cfg` | The opening descent |
 | `audio.cfg` | Sound volumes and timing |
 | `debug.cfg` | Cheat menu limits |
+| `machines.cfg` | Machine placing, grid range, suit plug, solar, and lights |
+| `rooms.cfg` | Sealed-room size, oxygen fill, heat leak, and cube mining |
+| `save.cfg` | Autosave interval and the save folder under `temp` |
 
 #### Adding your first piece
 
@@ -144,6 +147,7 @@ Every voxel, item, consumable, and piece of equipment has a `name`, a `descripti
 | `name` | Name shown to the player. | Any non-empty text | None | Yes |
 | `group` | Recipes with the same group share one icon and are offered as alternatives. | Any text | None | No |
 | `enabled` | `false` hides the recipe from crafting and keeps the file. | `true` or `false` | `true` | No |
+| `station` | Which station offers the recipe. | `suit`, `retort`, `crafter`, or `furnace` | `suit` | No |
 | `description` | Text in the details panel. | Any text | Empty | No |
 | `icon` | Picture in slots, the hotbar, and recipes. | A PNG path or an Unreal texture path | Empty, slot shows no picture | No, but expected |
 | `ui` | The screen this piece opens. See [UI screens](#ui-screens). | Object | None | No |
@@ -228,6 +232,8 @@ All [common fields](#common-fields-and-icons) apply.
 | `spawn` | Where an ore appears. See [Ore spawning](#ore-spawning). | Object, ore only | None | No |
 | `radioactive` | Stored flag with no effect yet. | `true`, `false` | `false` | No |
 | `volatile` | Stored flag with no effect yet. | `true`, `false` | `false` | No |
+| `airtight` | Whether this ground can seal a room. | `true`, `false` | `true`, except air and regolith | No |
+| `heat_leak` | How quickly a wall of this material lets a room return to its resting temperature. Higher is faster. | Number 0 or more | `1` for solids, `0` for air | No |
 
 | Kind | Behavior |
 | --- | --- |
@@ -539,7 +545,32 @@ The backpack has 30 slots. Each item takes one slot and stacks without limit. Th
 | `held.size_cm` | Length of the model's longest side in the hand. | Number above 0 | None | Yes, inside `held` |
 | `held.offset` | Shift of the model's center from the palm, in cm. | `[forward, right, up]` | `[0, 0, 0]` | No |
 
-Leave `placeable` off items. The loader accepts it, but only voxels have terrain to place.
+Leave `placeable` off ordinary items. A `machine` block makes the item placeable as a machine. A `build` block makes the item placeable as a 1 m cube, a door, a ladder, or a gas line.
+
+| Field | Meaning | Allowed values | Default | Required |
+| --- | --- | --- | --- | --- |
+| `machine.kind` | Machine behavior. | `crafter`, `furnace`, `generator`, `solar`, `battery`, `light`, `cable`, `tank`, `oxygenator`, `thermal`, `storage` | None | Yes, inside `machine` |
+| `machine.station` | Recipe station this machine offers. | `crafter` or `furnace` | The kind | No |
+| `machine.tier` | Highest recipe tier this machine can use. | 0–4 | `0` | No |
+| `machine.suit_plug` | `true` lets the machine screen offer Power from suit when the grid cannot power it. Suit power stays on only while that screen is open. | `true` or `false` | `false` | No |
+| `machine.power_draw` | Grid load while the machine is working. | Number 0 or more | `0` | No |
+| `machine.power_make` | Grid generation. | Number 0 or more | `0` | No |
+| `machine.battery_capacity` | Charge a battery can hold. | Number 0 or more | `0` | No |
+| `machine.fuel_slots` | Fuel slots on a generator. | Whole number | `0` | No |
+| `machine.fuel_a`, `machine.fuel_b` | The two fuel ids a generator burns together. | Item ids | None | No |
+| `machine.fuel_seconds` | Seconds one fuel pair burns. | Number above 0 | `60` | No |
+| `machine.size_cm` | Fallback box size when `mesh` is missing. | `[x, y, z]` | `[80, 80, 80]` | No |
+| `machine.color` | Fallback box color when `mesh` is missing. | `#RRGGBB` | Gray | No |
+| `machine.mesh` | Static mesh shown when the machine is placed. | `/Game/.../SM_Name` | None | No |
+
+| Field | Meaning | Allowed values | Default | Required |
+| --- | --- | --- | --- | --- |
+| `build.kind` | Building piece. | `cube`, `door`, `ladder`, or `pipe` | None | Yes, inside `build` |
+| `build.airtight` | Whether the placed piece can seal a room. A door seals only while closed. | `true`, `false` | `true` | No |
+| `build.heat_leak` | How quickly this piece lets a room return to its resting temperature. | Number 0 or more | `1` | No |
+| `build.size_cm` | Placed size. Cubes are 1 m. | `[x, y, z]` | `[100, 100, 100]` | No |
+| `build.color` | Fallback box color when `mesh` is missing. | `#RRGGBB` | Gray | No |
+| `build.mesh` | Static mesh shown when the piece is placed. | `/Game/.../SM_Name` | None | No |
 
 #### Example
 
@@ -630,7 +661,7 @@ All [item fields](#items-and-held-models), including `held`, apply.
 | `suit_integrity` | Suit integrity | SUIT |
 | `hydrogen` | Jump jet fuel, as a percent of the tank | H2 |
 
-Every existing consumable restores 40. A `use_amount` of 0 or less loads, but using it destroys the item with no effect.
+Most existing consumables restore 40. The pale ration restores 15 food. A `use_amount` of 0 or less loads, but using it destroys the item with no effect.
 
 #### Example
 
@@ -706,7 +737,7 @@ Any `tool` works as a matter converter and enables mining and placing. The playe
 
 #### Suits
 
-- For now a suit can only be equipped through `suit=` in `Config/new_game.cfg`. The plan is that players can take off and swap suits only inside a room pressurized with oxygen. Those rooms do not exist yet, so the suit stays on.
+- For now a suit can only be equipped through `suit=` in `Config/new_game.cfg`. Players will take off and swap suits only inside a room pressurized with oxygen. Those rooms can hold oxygen now, and the suit still stays on.
 - Net lift is `jet_thrust − gravity`. The survival suit has 9 − 5 = 4 m/s². Set all four jet fields together.
 - The suit's `ui` block decides what Tab opens. Without one, the `crafter` template is used.
 - Every suit uses the same `SuitV2` body model.
@@ -929,7 +960,7 @@ Every block has a `type`. Most show `label`. `width` (0–1200 pixels) widens th
 | `button` | Push button | `action` required. `label`. |
 | `tabs` | Tabbed pages | `tabs`: list of `{ "label": "...", "blocks": [...] }` |
 | `heading` | Section heading | `label` |
-| `text` | Wrapped paragraph | `label` |
+| `text` | Wrapped paragraph | `label`. Optional `bind` reads a live string. |
 
 Layout rules:
 
@@ -952,12 +983,23 @@ Layout rules:
 | `world.altitude` | Elevation in meters |
 | `craft.progress` | Current craft, 0–100 |
 | `craft.queued` | Jobs queued, 0–8 |
+| `power.generation`, `power.load` | Open machine grid generation and load |
+| `power.storage` | Open machine grid battery fill, 0–100 |
+| `power.cables` | Cables on the open machine grid |
+| `machine.powered` | 1 when the open machine has grid power or suit power |
+| `room.cells` | Air cells in the open oxygenator's room |
+| `room.volume` | Room volume in m³ |
+| `room.oxygen` | Oxygen now in the room, in m³ |
+| `room.temp` | Room temperature, °C |
+| `room.status` | Text: Searching, Enclosed space, or Open space |
+| `room.reason` | Text: why the space is still searching, enclosed, or open |
 
 | Switch `bind` | Toggles |
 | --- | --- |
 | `suit.climate` | Climate control |
 | `suit.flashlight` | Flashlight switch, even without power |
 | `suit.jump_jet` | Jump jet |
+| `machine.suit_power` | Power the open crafter or furnace from the suit |
 
 | `action` | Does |
 | --- | --- |
@@ -1173,7 +1215,7 @@ Rebind keys in `Config/controls.cfg` by changing the key name, for example `flas
 | `jump`, `sprint` | SpaceBar, LeftShift | Jump or fire jet, sprint |
 | `toggle_jump_jet`, `flashlight`, `toggle_sunshade` | C, N, H | Suit toggles |
 | `mine`, `place` | Left and right mouse | Mine or use consumable, place |
-| `toggle_inventory`, `pause` | Tab, Escape | Menus |
+| `toggle_inventory`, `pause` | Tab, P | Menus |
 | `slot_1`–`slot_9` | One–Nine | Select hotbar slot |
 | `hotbar_next`, `hotbar_previous` | Scroll down, up | Cycle hotbar |
 | `wrist_display` | Q | Raise wrist |
@@ -1192,8 +1234,8 @@ Rebind keys in `Config/controls.cfg` by changing the key name, for example `flas
 | `inventory_search` | F | Search recipes |
 | `inventory_scroll_up`, `inventory_scroll_down` | Scroll up, down | Scroll lists |
 
-- Keep each action in its own group. Escape always opens the pause menu or closes screens.
-- In the editor, Escape stops play. Bind `pause` to another key to test there.
+- Keep each action in its own group. P opens the pause menu or closes screens. Escape does the same outside the editor.
+- In the editor, Escape stops play. The default `pause` key is P.
 - The `slot_1`–`slot_9` keys also assign the hovered stack inside the inventory.
 - `mouse_sensitivity` under `[controls]` is the default look scale. A value set with the pause menu slider (0.1–3) is saved in `GameUserSettings.ini` and wins over it.
 
@@ -1425,7 +1467,7 @@ Close the editor first. Before editing, read "Protected fixes" and "The frame" i
 
 ### Drop pod and containers
 
-`AstrosolDropPod` runs the descent and owns the only container. Tune it in `drop_pod.cfg` and `inventory.cfg`. Its sounds are in `assets/audio/pod-sounds`. Its live screens are `UAstrosolWristDisplay` objects drawn by `PaintPod` in `AstrosolWristDisplay.cpp`, placed on the faces listed in `ScreenFaces` in `AstrosolDropPod.cpp`. Moving the screens in the pod model means updating that list. The exit plays the 8 s `A_SuitV2_pod_fall` clip, whose `WristScreenOn` and `WristScreenOff` sync markers light the wrist display. The clip aims at the sun for `drop_pod_sun_angle_deg=110` and the default start time, and `pod-fall.ogg` matches `drop_pod_exit_s=1.2`, so changing those values puts them out of step. To add another container, create a `UAstrosolContainerComponent` on an actor, call `Setup(Title, SlotCount, UiKey)`, call `AAstrosolCharacter::OpenContainer` from `InteractPressed`, and add `assets/content/UI/Objects/<UiKey>.json`.
+The game opens on a main menu in `AstrosolMainMenuWidget`. `AstrosolSave` writes one rolling autosave to `temp/saves`. Tune the interval in `save.cfg`. `AstrosolDropPod` runs the descent and owns the only container. Tune it in `drop_pod.cfg` and `inventory.cfg`. Its sounds are in `assets/audio/pod-sounds`. Its live screens are `UAstrosolWristDisplay` objects drawn by `PaintPod` in `AstrosolWristDisplay.cpp`, placed on the faces listed in `ScreenFaces` in `AstrosolDropPod.cpp`. Moving the screens in the pod model means updating that list. The exit plays the 8 s `A_SuitV2_pod_fall` clip, whose `WristScreenOn` and `WristScreenOff` sync markers light the wrist display. The clip aims at the sun for `drop_pod_sun_angle_deg=110` and the default start time, and `pod-fall.ogg` matches `drop_pod_exit_s=1.2`, so changing those values puts them out of step. To add another container, create a `UAstrosolContainerComponent` on an actor, call `Setup(Title, SlotCount, UiKey)`, call `AAstrosolCharacter::OpenContainer` from `InteractPressed`, and add `assets/content/UI/Objects/<UiKey>.json`.
 
 ### World
 
@@ -1433,7 +1475,7 @@ Close the editor first. Before editing, read "Protected fixes" and "The frame" i
 | --- | --- | --- |
 | Terrain, craters, ice | `AstrosolMoonGenerator`, `AstrosolMoonInvoker` | `world_generation.cfg` |
 | Caves | `AstrosolCaves` | `caves.cfg` |
-| Surface rocks | `AstrosolRockField`, `AstrosolRockScatter` | `rocks.cfg` (`rocks_drop_item` picks the drop) |
+| Surface rocks | `AstrosolRockField`, `AstrosolRockScatter` | `rocks.cfg`. A rock drops basalt or breccia, matching its mesh. |
 | Sky and shadows | `AstrosolSkyRig`, `AstrosolTerrainShadow` | `sky.cfg`, `terrain_shadow.cfg` |
 | Dust | `AstrosolDustComponent` | `dust.cfg` |
 | Footprints | `AstrosolFootprints` | `footprints.cfg` |
@@ -1442,23 +1484,22 @@ New kinds of world features implement `IAstrosolWorldFeatureLayer` from `Astroso
 
 ### HUD, menus, and cheats
 
-`AstrosolHudWidget`, `AstrosolPauseWidget`, and `AstrosolCheatWidget` are built in code and share the theme in `ui.cfg`. Saves, death, and a main menu do not exist yet.
+`AstrosolHudWidget`, `AstrosolPauseWidget`, `AstrosolMainMenuWidget`, and `AstrosolCheatWidget` are built in code and share the theme in `ui.cfg`. The rolling autosave is in `AstrosolSave`. Death does not exist yet.
 
 ---
 
 ## What still needs C++
 
 - New consumable effects, or more than one effect per consumable
-- More than one item per mined voxel, or random drops
+- More than one item per mined voxel, except the diamond gemstone chance and boulder sphalerite chance
 - Effects for `radioactive`, `volatile`, suit insulation, and radiation resistance
-- Working upgrades, pressurized rooms where suits can be taken off and swapped, and per-item suit or converter models
+- Working upgrades, taking suits off and swapping them, and per-item suit or converter models
 - Rotation on held models
 - Ores tied to a specific host rock, biome, or cave, and a second kind of ice
-- Placeable machines, separate crafters, and machine recipes
-- Opening a `ui` screen from anything besides the suit and coded containers
+- Opening a `ui` screen from anything besides the suit, coded containers, placed machines, and building cubes that are not doors
 - New UI block types, values, and actions
 - Per-item sounds and new sound events
-- New key actions and new cfg files
+- New key actions
 - Larger backpack, hotbar, or craft queue
 - New wrist pages, creatures, weather, or world features
 

@@ -59,7 +59,7 @@ FAstrosolInventorySettings FAstrosolInventorySettings::Load()
 	S.HeldOpacity = Num(TEXT("inventory_held_opacity"), 0.95f, 0.1f, 1.0f);
 	S.InteractKey = GetBind(TEXT("inventory_interact_close"), EKeys::E);
 	S.CloseKey = GetBind(TEXT("inventory_close"), EKeys::Tab);
-	S.PauseKey = GetBind(TEXT("pause"), EKeys::Escape);
+	S.PauseKey = GetBind(TEXT("pause"), EKeys::P);
 	S.SearchKey = GetBind(TEXT("inventory_search"), EKeys::F);
 	S.ScrollUpKey = GetBind(TEXT("inventory_scroll_up"), EKeys::MouseScrollUp);
 	S.ScrollDownKey = GetBind(TEXT("inventory_scroll_down"), EKeys::MouseScrollDown);
@@ -211,4 +211,14 @@ void UAstrosolContainerComponent::Setup(const FString& InTitle, int32 SlotCount,
 	Title = InTitle;
 	Slots.Reset();
 	Slots.SetNum(FMath::Max(SlotCount, 1));
+}
+
+bool UAstrosolContainerComponent::CanAccept(EAstrosolItemId Id) const
+{
+	return !AcceptCheck || AcceptCheck(Id);
+}
+
+void UAstrosolContainerComponent::SetAcceptCheck(TFunction<bool(EAstrosolItemId)> InCheck)
+{
+	AcceptCheck = MoveTemp(InCheck);
 }

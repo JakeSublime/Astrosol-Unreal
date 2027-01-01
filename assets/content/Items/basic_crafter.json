@@ -1,0 +1,24 @@
+{
+  "name": "Basic crafter",
+  "description": "A placed Basic crafter. It runs from grid power or a suit plug.",
+  "icon": "/Game/Astrosol/Items/Machines/BasicCrafter/Icons/T_Icon_BasicCrafter",
+  "placeable": true,
+  "machine": {
+    "kind": "crafter",
+    "station": "crafter",
+    "tier": 1,
+    "suit_plug": true,
+    "power_draw": 1,
+    "size_cm": [
+      90,
+      90,
+      80
+    ],
+    "color": "#4A78AA",
+    "mesh": "/Game/Astrosol/Items/Machines/BasicCrafter/Meshes/SM_BasicCrafter"
+  },
+  "ui": {
+    "use_shared": true,
+    "template": "machine_crafter"
+  }
+}

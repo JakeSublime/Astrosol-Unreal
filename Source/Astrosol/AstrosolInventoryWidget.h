@@ -36,6 +36,7 @@ public:
 	bool HandleWheel(const FKey& Key, const FVector2D& ScreenPosition);
 	bool IsTyping() const;
 	void SelectRecipe(EAstrosolRecipeId Id);
+	void SelectCraftStation(FName Station);
 
 protected:
 	virtual void NativeConstruct() override;
@@ -90,11 +91,14 @@ private:
 	UTextBlock* StatusText = nullptr;
 	UTextBlock* TierText = nullptr;
 	TArray<FGrid> Grids;
-	TArray<UScrollBox*> Scrolls;
+	UPROPERTY()
+	TArray<TObjectPtr<UScrollBox>> Scrolls;
 	TArray<TFunction<void()>> Live;
 
 	UEditableTextBox* SearchField = nullptr;
 	UAstrosolUiButton* CraftableToggle = nullptr;
+	UAstrosolUiButton* CrafterStationButton = nullptr;
+	UAstrosolUiButton* RetortStationButton = nullptr;
 	UHorizontalBox* TabRow = nullptr;
 	UWrapBox* RecipeWrap = nullptr;
 	UScrollBox* RecipeScroll = nullptr;
@@ -122,6 +126,7 @@ private:
 	bool bCraftableOnly = false;
 	bool bTierSubtitle = false;
 	EAstrosolCraftTier BuiltTier = EAstrosolCraftTier::Survival;
+	FName BuiltStation;
 	FString Search;
 	FString Category;
 	EAstrosolRecipeId SelectedRecipe = EAstrosolRecipeId::None;

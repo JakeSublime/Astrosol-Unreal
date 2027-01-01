@@ -1,0 +1,22 @@
+{
+  "name": "Light",
+  "description": "A placed lamp. It needs power.",
+  "icon": "/Game/Astrosol/Items/Power/Light/Icons/T_Icon_Light",
+  "placeable": true,
+  "machine": {
+    "kind": "light",
+    "tier": 1,
+    "power_draw": 0.2,
+    "size_cm": [
+      30,
+      30,
+      40
+    ],
+    "color": "#E6D278",
+    "mesh": "/Game/Astrosol/Items/Power/Light/Meshes/SM_Light"
+  },
+  "ui": {
+    "use_shared": true,
+    "template": "machine_status"
+  }
+}

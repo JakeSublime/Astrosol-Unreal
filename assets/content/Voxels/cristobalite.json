@@ -14,8 +14,23 @@
     "min_depth": 5,
     "max_depth": 250,
     "rarity": 9.0,
-    "curve": [[5, 42], [127, 42], [250, 42]],
+    "curve": [
+      [
+        5,
+        42
+      ],
+      [
+        127,
+        42
+      ],
+      [
+        250,
+        42
+      ]
+    ],
     "salt": 1103,
     "order": 0
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

@@ -1,0 +1,16 @@
+{
+  "name": "Plastic",
+  "description": "Makes plastic from carbon and hydrogen.",
+  "category": "Materials",
+  "station": "crafter",
+  "tier": 1,
+  "seconds": 10,
+  "order": 30,
+  "inputs": {
+    "carbon": 2,
+    "hydrogen": 1
+  },
+  "outputs": {
+    "plastic": 2
+  }
+}

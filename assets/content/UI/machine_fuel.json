@@ -1,0 +1,15 @@
+{
+  "title": "Generator",
+  "left": [
+    { "type": "equipment" },
+    { "type": "grid", "bind": "backpack", "label": "Backpack", "columns": 6 }
+  ],
+  "middle": [
+    { "type": "grid", "bind": "container", "label": "Fuel", "columns": 2, "max_rows": 2 },
+    { "type": "transfer" },
+    { "type": "readout", "label": "Generation", "bind": "power.generation" },
+    { "type": "readout", "label": "Load", "bind": "power.load" },
+    { "type": "gauge", "label": "Storage", "bind": "power.storage", "unit": "%" }
+  ],
+  "right": [ { "type": "details" } ]
+}

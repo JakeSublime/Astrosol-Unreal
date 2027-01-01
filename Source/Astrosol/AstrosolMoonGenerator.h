@@ -42,6 +42,18 @@ public:
 	virtual TVoxelSharedRef<FVoxelGeneratorInstance> GetInstance() override;
 };
 
+/** One accepted crater, for world features that sit in impact sites. */
+struct FAstrosolCraterSite
+{
+	int32 TierIndex = 0;
+	int32 CellX = 0;
+	int32 CellY = 0;
+	int32 Hash = 0;
+	float Cx = 0.0f;
+	float Cy = 0.0f;
+	float Radius = 0.0f;
+};
+
 class FAstrosolMoonGeneratorInstance : public TVoxelGeneratorInstanceHelper<FAstrosolMoonGeneratorInstance, UAstrosolMoonGenerator>
 {
 public:
@@ -88,6 +100,9 @@ public:
 	/** Lowest and highest base terrain height anywhere. */
 	void GetHeightLimits(float& OutMin, float& OutMax) const;
 	int32 GetSeed() const { return Seed; }
+
+	/** Accepted craters that touch one area. Thread-safe. */
+	void GatherAcceptedCraterSites(v_flt MinX, v_flt MinY, v_flt MaxX, v_flt MaxY, TArray<FAstrosolCraterSite>& Out) const;
 
 	/** Shared world layout. Null until Init has run for a game world. */
 	TSharedPtr<FAstrosolWorldLayout, ESPMode::ThreadSafe> GetWorldLayout() const { return WorldLayout; }

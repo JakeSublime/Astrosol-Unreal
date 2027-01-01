@@ -1,0 +1,7 @@
+{
+  "name": "Pale ration",
+  "description": "Basic food made from carbon, nitrogen, hydrogen, and oxygen. Use it to restore hunger.",
+  "icon": "/Game/Astrosol/Items/Supplies/PaleRation/Icons/T_Icon_PaleRation",
+  "use": "hunger",
+  "use_amount": 15
+}

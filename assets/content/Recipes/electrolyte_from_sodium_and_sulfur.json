@@ -13,5 +13,6 @@
   },
   "outputs": {
     "electrolyte": 4
-  }
+  },
+  "enabled": false
 }

@@ -1,0 +1,17 @@
+{
+  "name": "Basalt brick",
+  "description": "A square building piece fired from basalt sand.",
+  "icon": "/Game/Astrosol/Items/Bricks/BasaltBrick/Icons/T_Icon_BasaltBrick",
+  "held": {
+    "meshes": "/Game/Astrosol/Items/Bricks/BasaltBrick/Meshes",
+    "size_cm": 14
+  },
+  "placeable": true,
+  "build": {
+    "kind": "cube",
+    "airtight": true,
+    "heat_leak": 0.6,
+    "size_cm": [100, 100, 100],
+    "mesh": "/Game/Astrosol/Items/Bricks/BasaltBrick/Meshes/SM_BasaltBrick"
+  }
+}

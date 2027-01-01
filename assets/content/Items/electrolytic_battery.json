@@ -1,0 +1,22 @@
+{
+  "name": "Electrolytic battery",
+  "description": "A first battery from electrolyte, copper, and iron. Stores grid charge.",
+  "icon": "/Game/Astrosol/Items/Power/ElectrolyticBattery/Icons/T_Icon_ElectrolyticBattery",
+  "placeable": true,
+  "machine": {
+    "kind": "battery",
+    "tier": 0,
+    "battery_capacity": 80,
+    "size_cm": [
+      50,
+      40,
+      40
+    ],
+    "color": "#46825A",
+    "mesh": "/Game/Astrosol/Items/Power/ElectrolyticBattery/Meshes/SM_ElectrolyticBattery"
+  },
+  "ui": {
+    "use_shared": true,
+    "template": "machine_status"
+  }
+}

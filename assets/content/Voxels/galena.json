@@ -1,0 +1,22 @@
+{
+  "name": "Galena",
+  "description": "A lead ore in basalt. Smelt it into lead ingots.",
+  "icon": "assets/art/voxels/galena/galena.png",
+  "kind": "ore",
+  "mine_seconds": 4.5,
+  "placeable": true,
+  "yields": "galena",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/Galena/Materials/MI_galena",
+  "material_slot": 25,
+  "spawn": {
+    "min_depth": 250,
+    "max_depth": 500,
+    "rarity": 5.0,
+    "salt": 7711,
+    "order": 14
+  },
+  "airtight": true,
+  "heat_leak": 1
+}

@@ -12,7 +12,7 @@ struct FAstrosolShelterSample
 	float GiantVisibility = 1.0f;
 	float Shelter = 0.0f;
 	float DepthM = 0.0f;
-	float UndergroundC = -20.0f;
+	float UndergroundC = -50.0f;
 	bool bReady = false;
 };
 

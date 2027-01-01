@@ -1,0 +1,15 @@
+{
+  "name": "Basalt sand",
+  "description": "Grinds basalt rocks into sand. The sand can be mixed with water to make electrolyte.",
+  "category": "Materials",
+  "group": "basalt_sand",
+  "tier": 0,
+  "seconds": 5,
+  "order": 14,
+  "inputs": {
+    "basalt_rock": 2
+  },
+  "outputs": {
+    "basalt_sand": 1
+  }
+}

@@ -36,7 +36,7 @@ namespace AstrosolShelter
 	struct FCurvePoint
 	{
 		float DepthM = 0.0f;
-		float TempC = -20.0f;
+		float TempC = -50.0f;
 	};
 
 	struct FSettings
@@ -60,7 +60,7 @@ namespace AstrosolShelter
 		float RefreshSeconds = 1.0f;
 		float LightDirDeg = 0.5f;
 		float HeightBiasCm = 75.0f;
-		float UndergroundFallbackC = -20.0f;
+		float UndergroundFallbackC = -50.0f;
 		TArray<FCurvePoint> Curve;
 	};
 
@@ -92,10 +92,10 @@ namespace AstrosolShelter
 		S.RefreshSeconds = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("shade_refresh_seconds"), 1.0f), 0.25f);
 		S.LightDirDeg = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("shade_light_dir_deg"), 0.5f), 0.05f);
 		S.HeightBiasCm = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("shade_height_bias_cm"), 75.0f), 0.0f);
-		S.UndergroundFallbackC = AstrosolGameConfig::GetFloat(TEXT("underground_c"), -20.0f);
+		S.UndergroundFallbackC = AstrosolGameConfig::GetFloat(TEXT("underground_c"), -50.0f);
 
 		const float DefaultDepth[4] = { 0.0f, 500.0f, 1000.0f, 2000.0f };
-		const float DefaultTemp[4] = { -20.0f, 30.0f, 75.0f, 225.0f };
+		const float DefaultTemp[4] = { -50.0f, 30.0f, 75.0f, 225.0f };
 		S.Curve.Reset();
 		for (int32 Index = 0; Index < 8; ++Index)
 		{

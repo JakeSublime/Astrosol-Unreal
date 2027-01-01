@@ -1,0 +1,15 @@
+{
+  "name": "Breccia brick",
+  "description": "Fires breccia sand into a square building brick.",
+  "category": "Materials",
+  "station": "retort",
+  "tier": 0,
+  "seconds": 10,
+  "order": 6,
+  "inputs": {
+    "breccia_sand": 2
+  },
+  "outputs": {
+    "breccia_brick": 1
+  }
+}

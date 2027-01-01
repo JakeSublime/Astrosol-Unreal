@@ -1,0 +1,18 @@
+{
+  "name": "Ladder",
+  "description": "A metal ladder section two meters tall. Place it and walk into it to climb.",
+  "icon": "/Game/Astrosol/Items/Building/Ladder/Icons/T_Icon_Ladder",
+  "placeable": true,
+  "held": {
+    "meshes": "/Game/Astrosol/Items/Building/Ladder/Meshes",
+    "size_cm": 18
+  },
+  "build": {
+    "kind": "ladder",
+    "airtight": false,
+    "heat_leak": 1.0,
+    "size_cm": [40, 20, 200],
+    "color": "#8A8A90",
+    "mesh": "/Game/Astrosol/Items/Building/Ladder/Meshes/SM_Ladder"
+  }
+}

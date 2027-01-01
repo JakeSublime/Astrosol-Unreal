@@ -3,7 +3,7 @@
   "description": "A nickel-iron metal in gabbro. Refine it into nickel powder and iron. Nickel toughens gear.",
   "icon": "assets/art/voxels/taenite/taenite.png",
   "kind": "ore",
-  "mine_seconds": 6,
+  "mine_seconds": 10,
   "placeable": true,
   "yields": "taenite",
   "radioactive": false,
@@ -16,5 +16,7 @@
     "rarity": 5.8,
     "salt": 7757,
     "order": 6
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

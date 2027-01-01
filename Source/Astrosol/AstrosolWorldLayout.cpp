@@ -5,6 +5,7 @@
 #include "AstrosolCaves.h"
 #include "AstrosolDropPodLayout.h"
 #include "AstrosolMoonGenerator.h"
+#include "AstrosolMeteorLayout.h"
 #include "AstrosolRockScatter.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -428,6 +429,11 @@ TSharedPtr<FAstrosolWorldLayout, ESPMode::ThreadSafe> FAstrosolWorldLayout::Find
 	return Moon.GetWorldLayout();
 }
 
+int32 FAstrosolWorldLayout::GetLayerCount() const
+{
+	return State ? State->Layers.Num() : 0;
+}
+
 int32 FAstrosolWorldLayout::FindLayer(FName Name) const
 {
 	for (int32 Index = 0; Index < State->Layers.Num(); ++Index)
@@ -664,6 +670,18 @@ bool FAstrosolWorldLayout::IsRemoved(int32 Layer, uint64 Key) const
 	return State->Removed[Layer].Contains(Key);
 }
 
+void FAstrosolWorldLayout::CopyRemoved(int32 Layer, TArray<uint64>& OutKeys) const
+{
+	OutKeys.Reset();
+	if (!State->IsValidLayer(Layer))
+	{
+		State->LogInvalidLayer(Layer, TEXT("FAstrosolWorldLayout::CopyRemoved"));
+		return;
+	}
+	FScopeLock RemovedGuard(&State->RemovedLock);
+	OutKeys = State->Removed[Layer].Array();
+}
+
 const IAstrosolCaveOpenings* FAstrosolWorldLayout::GetCaveOpenings() const
 {
 	return State->CaveOpenings;
@@ -807,6 +825,7 @@ void AstrosolWorldLayout::RegisterLayers(
 	TArray<TSharedRef<IAstrosolWorldFeatureLayer, ESPMode::ThreadSafe>>& Out)
 {
 	AstrosolRockScatter::RegisterLayers(Rocks, Out);
+	AstrosolMeteorLayout::RegisterLayers(Out);
 	AstrosolDropPodLayout::RegisterLayers(DropPod, Out);
 	AstrosolCaves::RegisterLayers(FAstrosolCaveSettings::Load(), Rocks, Out);
 }

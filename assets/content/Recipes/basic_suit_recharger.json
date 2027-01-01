@@ -6,7 +6,7 @@
   "seconds": 8,
   "order": 40,
   "inputs": {
-    "copper_ingot": 2,
+    "copper_ingot": 1,
     "iron_ingot": 1,
     "electrolyte": 1
   },

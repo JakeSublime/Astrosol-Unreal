@@ -148,6 +148,7 @@ public:
 	static TSharedPtr<FAstrosolWorldLayout, ESPMode::ThreadSafe> Find(const AVoxelWorld* VoxelWorld);
 
 	int32 FindLayer(FName Name) const;
+	int32 GetLayerCount() const;
 	const IAstrosolWorldFeatureLayer* GetLayer(int32 Layer) const;
 	const FAstrosolRockSettings& GetRockSettings() const;
 
@@ -171,6 +172,8 @@ public:
 	/** Session record of removed features. */
 	void MarkRemoved(int32 Layer, uint64 Key) const;
 	bool IsRemoved(int32 Layer, uint64 Key) const;
+	/** Copies the removed keys of one layer. Game thread. */
+	void CopyRemoved(int32 Layer, TArray<uint64>& OutKeys) const;
 
 	/** Surface openings of the cave layer. Null when caves are off. Thread-safe. */
 	const IAstrosolCaveOpenings* GetCaveOpenings() const;

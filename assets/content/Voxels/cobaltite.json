@@ -1,0 +1,22 @@
+{
+  "name": "Cobaltite",
+  "description": "A cobalt ore in norite. Smelt it into cobalt ingots.",
+  "icon": "assets/art/voxels/cobaltite/cobaltite.png",
+  "kind": "ore",
+  "mine_seconds": 15,
+  "placeable": true,
+  "yields": "cobaltite",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/Cobaltite/Materials/MI_cobaltite",
+  "material_slot": 27,
+  "spawn": {
+    "min_depth": 1000,
+    "max_depth": 1250,
+    "rarity": 3.6,
+    "salt": 9931,
+    "order": 16
+  },
+  "airtight": true,
+  "heat_leak": 1
+}

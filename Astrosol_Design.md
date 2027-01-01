@@ -73,8 +73,8 @@ Top band of the design. These features play now.
 
 - Basalt and breccia rocks and boulders cover the surface.
 - Boulders sit partly buried. Dig around one until 80% is uncovered to mine it.
-- A broken boulder drops small rocks.
-- Small rocks give a Rock item for breccia sand.
+- A broken boulder drops small rocks. About 10% of broken boulders also leave 1 sphalerite pickup on the ground. There are no sphalerite boulders. Sphalerite terrain and those pickups have their own art.
+- Small rocks stay basalt rocks or breccia rocks in the backpack, matching the rock. The smallest can be picked up. Two of those rocks make the matching sand. Looking at a small rock shows E beside the crosshair.
 
 ### Sky
 
@@ -87,7 +87,7 @@ Top band of the design. These features play now.
 
 - The sun and gas giant bring light, warmth, and radiation. No background radiation. Dose rises from 0.5 rads/s and falls below 0.1.
 - Terrain, boulders, and the pod give shade. Shelter pulls toward the underground temperature.
-- Underground heat rises with depth, from -20°C to 225°C.
+- Underground heat rises with depth, from -50°C to 225°C.
 - Radiation lifts dust. The giant alone lifts about a third as much. Shade and night are clear.
 
 ### Converter
@@ -101,9 +101,12 @@ Top band of the design. These features play now.
 
 - Backpack 30. Hotbar is 9 shortcuts.
 - Click to pick up and place stacks.
-- Shared UI from JSON templates. Backpack, crafter or container, and details sit side by side. Esc pauses and holds mouse sensitivity.
+- Shared UI from JSON templates. Backpack, crafter or container, and details sit side by side. P pauses and holds mouse sensitivity. The pause menu can force a save.
 - Consumables restore their pools.
-- Suit crafter, tier 0 Survival: water, oxygen and hydrogen, regolith, breccia, and silica sand, iron and copper, electrolyte, recharger, repair kit. Alternate recipes share one icon.
+- Suit crafter, tier 0 Survival: sands, ingots, electrolyte, oxygen and hydrogen from electrolyte, pale ration, cable, recharger, repair kit, electrolytic battery, basic furnace, thermal generator, basic crafter, gas tank, oxygenator, thermal control unit, door, storage container, and ladder. Alternate recipes share one icon.
+- Suit retort, on the Crafter and Retort tabs: water from ice, oxygen and hydrogen from water, carbon from graphite, nitrogen from regolith sand, and bricks from sand.
+- Placed basic crafter, tier 1: Basic recipes, plastic, sulfur battery, solar panels, and lights.
+- Placed arc furnace, tier 1: glass, silicone, silicon wafers, sulfuric acid, Basic repair kit, and med kit.
 - Refining recipes exist up to tier 4.
 
 ### Sound
@@ -116,11 +119,11 @@ Top band of the design. These features play now.
 
 ### Session
 
-- The game opens straight into the world.
-- No player save. Quit ends the run.
+- The game opens on a main menu with New Game, Load Game, dimmed Settings, and Exit.
+- One rolling autosave writes every 5 minutes to `temp/saves/autosave.sav`. Load Game reads it. Quit does not write a save of its own. An on-foot load returns the player to the saved spot on the ground. A load made in the drop pod returns them to the seat.
 - Reaching 0 health does not end the run.
 - Grox shows fixed text on a see-through panel.
-- Cheat menu on F1: stats, fly, noclip, items, crafter tier, time, teleport, and debug views.
+- Cheat menu on F1: stats, fly, noclip, items, crafter tier, time, teleport, and debug views. Debug can skip the drop-pod descent and land the seated player at once.
 
 ### Technical
 
@@ -155,14 +158,15 @@ Lower band of the design. These features are not in the game yet.
 
 ### Meteorites
 
-- Meteors are rock meshes, like boulders. Meteor size is 20% of the crater's radius. The biggest basins have a radius of up to 113 m, so the largest meteor is about 23 m. One third of medium-or-larger craters hold a meteor. Micro and small craters do not. A meteor can be partly buried.
+- Meteors are rock meshes, like boulders. Meteor width is 20% of the crater's radius, and never more than 23 m. The biggest basins have a radius of up to 113 m, so the largest meteor is about 23 m across. One third of medium-or-larger craters hold a meteor. Micro and small craters do not. A meteor can be partly buried.
 - A meteor is basalt, breccia, or graphite.
 - About 10% of graphite meteors hold gold. About 2% of graphite meteors hold diamond. Diamond also stays in layer 6.
 - Basalt and breccia meteors can also hold a mixed-in metal: 45% graphite, 35% iron, 20% copper.
-- A meteor 5 m or smaller breaks in about 1 m pieces. Each broken 1 m piece drops 2 to 6 small pickup pieces.
-- A meteor larger than 5 m drops about 2 m chunks. A 2 m chunk breaks into 1 m pieces, and each 1 m piece drops the small pickups.
-- The 1 m pieces are not pickups. A pickup gives that meteor's own material, and gold, diamond, iron, copper, or graphite can come as the extra drop.
+- A meteor is a solid 3D puzzle of uneven, angular pieces, about 1 m each at 5 m or smaller and about 2 m each above that. It is one mesh until the first mine. Mining removes exactly the aimed piece and shows the pieces behind it, so a hole can go right through. At 5 m or smaller the piece disappears and drops 2 to 6 small pickups on the ground.
+- Above 5 m the mined 2 m piece falls to the ground as a chunk. Mining the chunk breaks the aimed half into small pickups, and the other half waits to be mined. Pieces cut off from the ground fall too.
+- The 1 m pieces are not pickups. A basalt pickup is a basalt rock. A breccia pickup is a breccia rock. Graphite stays graphite. Gold, diamond, iron, copper, or graphite can come as the extra drop. Pickups spawn on the outer surface of the mined piece and fall.
 - Graphite exists only in meteors. Graphite is refined into carbon before it is used.
+- Meteors are in the game. There are 24 whole meshes: basalt, breccia, and graphite, each with small, medium, large, and extra large, two shapes each. Code scales a nearby mesh so its width is 20% of the crater radius, capped at 23 m, and cuts it into the same pieces every time for that meteor. Saves store only which pieces are gone and where the chunks lie. Pickup art exists for basalt, breccia, graphite, gold, diamond, iron, copper, and sphalerite.
 
 ### Creatures
 
@@ -216,20 +220,20 @@ Lower band of the design. These features are not in the game yet.
 - Lithium carbonate, graphite powder, and gold ingots get sources.
 - Every refined material gets a use, such as glass and optics from silica sand. Basalt sand is back on. Sands deeper than basalt return with uses.
 - Pale ration is the new basic food: 1 carbon, 1 nitrogen, 1 hydrogen, and 1 oxygen make 2. Each restores 15 food. The emergency ration stays, with no recipe yet.
-- The survival retort starts on the suit, uses 0.25 suit energy per second, and handles heated Survival recipes: carbon from graphite, water from ice, oxygen and hydrogen from water, nitrogen from regolith sand, and bricks from sand.
+- The survival retort is on the suit, on the inventory Crafter and Retort tabs. It uses 0.25 suit energy per second and handles heated recipes: carbon from graphite, water from ice, oxygen and hydrogen from water, nitrogen from regolith sand, and bricks from sand.
 - Electrolyte stays in the suit crafter: 1 water plus regolith sand, breccia sand, or basalt sand. The suit crafter still turns 1 electrolyte into oxygen and hydrogen.
-- Cable: 1 copper ingot and 1 silicone make 3 cable.
+- Cable: 1 copper ingot and 1 silicone make 3 cable. The art is an insulated copper power cable about 14 mm across. One unit is one meter. The first place click sets a tack and shows it, and the second click hangs spans to that point. Switching the hotbar item cancels a pending tack. Cable is held as a roll.
 - The basic suit recharger takes 1 copper ingot, 1 iron ingot, and 1 electrolyte.
-- Level 1 furnace: glass, silicone, silicon wafers, the basic suit repair kit, and the med kit. Silicone is the sealant. Silicon wafer is a separate item.
+- Level 1 furnace: a placed arc furnace that runs on electricity. It makes glass, silicone, silicon wafers, sulfuric acid, the basic suit repair kit, and the med kit. The Survival suit repair kit stays. Silicone is the sealant. Silicon wafer is a separate item. The furnace recipe is 4 iron ingots, 12 basalt bricks, and 1 copper ingot.
 - Sodium stays a later surface process. The tier 1 electrolyte recipe from sodium, sulfur, and water is removed.
 - 5 merrillite and 1 sulfur make 3 rare earth concentrate. 2 concentrate make 1 neodymium oxide. 5 zircon and 2 sulfur make 2 uranium oxide.
 - 2 carbon and 1 hydrogen make 2 plastic. Sulfuric acid is 1 sulfur and 1 water. Steel and hardened steel can wait.
 - Galena makes lead. Sphalerite makes zinc. Cobaltite makes cobalt, for later batteries and hardened tools.
 - Mining diamond ore always gives the ore, plus a 5% chance of a gemstone that can be crushed into diamond grit.
-- Surface rocks drop their own material. The smallest can be picked up.
-- Crafted bricks are square building pieces, separate from world terrain.
+- Surface rocks stay as that rock in the backpack. The smallest can be picked up, and those rocks grind into sand.
+- Crafted bricks are 1 m cubes with brick faces, separate from world terrain. Basalt, breccia, and regolith each have their own cube. Those cubes place on a 1 m grid. Each voxel and building cube says whether it is airtight and how quickly it leaks heat.
 - Later, a machine can split water into oxygen and hydrogen.
-- Decided mine times are in `ROADMAP.md`. Energy on break stays mine seconds times 0.1.
+- Mine times follow the table that shipped from `ROADMAP.md`. Energy on break stays mine seconds times 0.1.
 
 ### Tiers
 
@@ -242,8 +246,8 @@ Lower band of the design. These features are not in the game yet.
 
 - Tiered cables. Several grids. Charge runs from empty to full.
 - Level 0 power is the thermal generator. It burns 1 carbon and 1 oxygen for 60 seconds and should run one basic crafter and a few lights. Solar panels are level 1. Thorium, then uranium, then plutonium from uranium. Each gets an RTG and can feed a reactor. Plutonium is never mined.
-- The basic crafter can run from suit energy at twice the normal craft cost, and it lights up when it is on or powered. Lights need power.
-- Storage: batteries, then capacitors and supercapacitors. Batteries, worst to best: electrolytic (1 electrolyte, 1 copper ingot, and 1 iron ingot), sulfur (1 sulfuric acid, 1 lead ingot, and 1 plastic), sodium, lithium-ion, and lithium graphite. The electrolytic battery is made in the basic crafter, not in the suit.
+- The basic crafter and the arc furnace can run from suit energy at twice the normal craft cost. Their screen shows whether they are powered, a Power from suit switch, and remaining suit energy. Suit power stays on only while that screen is open. Closing it, turning the switch off, or losing power pauses the job and keeps the remaining time. They light up when they are on or powered. Lights need power.
+- Storage: batteries, then capacitors and supercapacitors. Batteries, worst to best: electrolytic (1 electrolyte, 1 copper ingot, and 1 iron ingot), sulfur (1 sulfuric acid, 1 lead ingot, and 1 plastic), sodium, lithium-ion, and lithium graphite. The electrolytic battery is made in the suit crafter at Survival, so the first basic crafter can be built.
 - A grid shows generation, load, storage, and cables.
 - Research, automation, and base machines need power.
 
@@ -257,6 +261,9 @@ Lower band of the design. These features are not in the game yet.
 ### Building and automation
 
 - Shelters, storage, and machines. Sealed rooms can hold air, where the suit can come off.
+- A dug room seals only in airtight rock. Regolith does not seal. A built room seals with airtight cubes and a closed door.
+- An oxygenator checks whether its space is enclosed, fills it from oxygen, and reports Searching, Enclosed space, or Open space with the reason. Room size, wall leak, and oxygen amount decide how fast the room fills and how fast heat returns to the resting temperature. A thermal control unit heats or cools a powered room. The suit still stays on.
+- Gas tanks, oxygenators, thermal control units, doors, gas lines, storage containers, and ladders place with their device meshes. Tanks, oxygenators, doors, and ladders sit on the floor of a 1 m cell. Gas lines sit at the cell center and rebuild when a neighbor changes. A gas tank holds one gas at a time. Gas lines join tanks to an oxygenator. A door opens away from the player. Walking into a ladder climbs it. Look up or walk toward the ladder to climb up. Look down or walk away to climb down.
 - Conveyors carry raw material through parts to a finished item.
 - Elevators are how you travel vertically.
 - Automation shares compute with research. One research focus stays the default.
@@ -267,15 +274,15 @@ Lower band of the design. These features are not in the game yet.
 
 ### Saves and settings
 
-- Autosave about every 5 to 10 minutes, plus as many manual saves as you want.
-- A save keeps the player, inventory, suit, research, explored space, and edits.
+- Autosave every 5 minutes is in the game. The pause menu Save button writes that same file and restarts the five-minute timer. Separate manual save slots are still ahead.
+- A save keeps the player, inventory, suit, and edits. Research and explored space are still ahead.
 - Reaching 0 health kills you. If you die, you reload. There is no respawn. Death does not drop the backpack and does not reset stats.
 - Settings covers display, audio, controls, and some balance values.
 
 ### UI
 
 - A splash screen comes before the main menu.
-- The main menu has New Game, Continue, Load, Settings, and Exit. The pause menu gains saves and settings.
+- The main menu has New Game, Load Game, dimmed Settings, and Exit. Continue and a working Settings screen are still ahead. The pause menu can force a save.
 - Grox keeps a dialogue log.
 - The pack can show its energy list. Research status stays on a readout. A pressure gauge reads out on the HUD or the wrist display.
 
@@ -322,15 +329,15 @@ The playable column is a compressed 2 km. Real lunar crust is much thicker. This
 
 Read top to bottom. Each band is one layer. The note beside it is what that layer holds.
 
-### Surface · Regolith — 0–5 m · -20 to -19.5°C
+### Surface · Regolith — 0–5 m · -50 to -49.2°C
 
 Host rock: regolith. Ice on crater floors supplies water. Meteors sit in impact sites. No cave life.
 
-### Layer 1 · Breccia — 5–250 m · -19.5 to 5°C
+### Layer 1 · Breccia — 5–250 m · -49.2 to -10°C
 
 Host rock: breccia, impact-welded broken rock. Building stone. Cristobalite (silicon), rarity 9, even. Native iron, rarity 7.8, most common high. Native copper, rarity 4.6, most common low. No cave life.
 
-### Layer 2 · Basalt — 250–500 m · 5 to 30°C
+### Layer 2 · Basalt — 250–500 m · -10 to 30°C
 
 Host rock: basalt. Building stone. Anorthite (aluminum), rarity 7. Troilite (sulfur), rarity 5. Galena (lead), rarity 5.0. Sphalerite (zinc), rarity 4.2. Basalt sand is on. No cave life.
 
@@ -365,7 +372,7 @@ Host rock: bedrock. The floor of the column. Unmineable.
 ### Surface finds
 
 - Ice stays on crater floors and supplies water.
-- Meteors sit in impact sites. Crater sizes, smallest to largest: micro, small, medium, large, huge, wide, basin. Meteors are rock meshes, like boulders. Meteor size is 20% of the crater's radius. The biggest basins have a radius of up to 113 m, so the largest meteor is about 23 m. One third of medium-or-larger craters hold a meteor. Micro and small craters do not. A meteor can be partly buried. A meteor is basalt, breccia, or graphite. About 10% of graphite meteors hold gold. About 2% of graphite meteors hold diamond. Diamond also stays in layer 6. Basalt and breccia meteors can also hold a mixed-in metal: 45% graphite, 35% iron, 20% copper. Graphite exists only in meteors.
+- Meteors sit in impact sites. Crater sizes, smallest to largest: micro, small, medium, large, huge, wide, basin. Meteors are rock meshes, like boulders. Meteor width is 20% of the crater's radius, and never more than 23 m. The biggest basins have a radius of up to 113 m, so the largest meteor is about 23 m across. One third of medium-or-larger craters hold a meteor. Micro and small craters do not. A meteor can be partly buried. A meteor is basalt, breccia, or graphite. About 10% of graphite meteors hold gold. About 2% of graphite meteors hold diamond. Diamond also stays in layer 6. Basalt and breccia meteors can also hold a mixed-in metal: 45% graphite, 35% iron, 20% copper. Graphite exists only in meteors.
 
 ### Life, brine, and depth
 
@@ -407,7 +414,7 @@ Thorium is the milder first nuclear step. Uranium is the stronger later step. Pl
 | Aluminum | Anorthite | Layer 2 | Rarity 7 |
 | Sulfur | Troilite | Layer 2 | Rarity 5 |
 | Lead | Galena | Layer 2 | Rarity 5.0 |
-| Zinc | Sphalerite | Layer 2, and about 15% of broken boulders | Rarity 4.2 |
+| Zinc | Sphalerite | Layer 2, and about 10% of broken boulders as a pickup | Rarity 4.2 |
 | Titanium | Ilmenite | Layer 3 | Rarity 5 |
 | Lithium | Lithium brine | Layer 4 and down | Scales with greenery |
 | Nickel | Taenite | Layer 4 | Rarity 5.8 |
@@ -431,6 +438,6 @@ Thorium is the milder first nuclear step. Uranium is the stronger later step. Pl
 
 ### Underground heat
 
-Heat rises evenly from -20°C at 0 m to 30°C at 500 m, 75°C at 1000 m, and 225°C at 2000 m.
+Heat rises evenly from -50°C at 0 m to 30°C at 500 m, 75°C at 1000 m, and 225°C at 2000 m.
 
 Read top to bottom. Each band is one layer. The note beside it is what that layer holds. The mined materials list names each material, its ore, its depth, and its rarity.

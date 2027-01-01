@@ -3,7 +3,7 @@
   "description": "A tungsten ore in peridotite. Refine it into tungsten powder.",
   "icon": "assets/art/voxels/wolframite/wolframite.png",
   "kind": "ore",
-  "mine_seconds": 3,
+  "mine_seconds": 20,
   "placeable": true,
   "yields": "wolframite",
   "radioactive": false,
@@ -16,5 +16,7 @@
     "rarity": 1,
     "salt": 15427,
     "order": 13
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

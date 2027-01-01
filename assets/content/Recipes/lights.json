@@ -1,0 +1,18 @@
+{
+  "name": "Lights",
+  "description": "Makes five lights from a silicon wafer, silicone, glass, and copper.",
+  "category": "Deployables",
+  "station": "crafter",
+  "tier": 1,
+  "seconds": 8,
+  "order": 64,
+  "inputs": {
+    "silicon_wafer": 1,
+    "silicone": 1,
+    "glass": 1,
+    "copper_ingot": 1
+  },
+  "outputs": {
+    "light": 5
+  }
+}

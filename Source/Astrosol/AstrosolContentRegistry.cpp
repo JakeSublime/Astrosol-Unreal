@@ -460,6 +460,87 @@ namespace AstrosolContentRegistryPrivate
 		return true;
 	}
 
+	bool ReadMachine(const TSharedPtr<FJsonObject>& Object, UAstrosolItemDefinition* Item, const FString& FileName)
+	{
+		if (!Object.IsValid() || !Object->HasField(TEXT("machine")))
+		{
+			return true;
+		}
+		const TSharedPtr<FJsonObject>* Machine = nullptr;
+		if (!Object->TryGetObjectField(TEXT("machine"), Machine) || !Machine || !Machine->IsValid())
+		{
+			LogSkip(FileName, TEXT("machine is not an object"));
+			return false;
+		}
+		const FString Kind = JsonString(*Machine, TEXT("kind")).TrimStartAndEnd().ToLower();
+		if (Kind.IsEmpty())
+		{
+			LogSkip(FileName, TEXT("machine is missing kind"));
+			return false;
+		}
+		Item->MachineKind = FName(*Kind);
+		const FString Station = JsonString(*Machine, TEXT("station")).TrimStartAndEnd().ToLower();
+		Item->MachineStation = Station.IsEmpty() ? Item->MachineKind : FName(*Station);
+		Item->MachineTier = static_cast<int32>(JsonNumberOr(*Machine, TEXT("tier"), 0.0));
+		Item->bSuitPlug = JsonBool(*Machine, TEXT("suit_plug"), false);
+		Item->PowerDraw = static_cast<float>(JsonNumberOr(*Machine, TEXT("power_draw"), 0.0));
+		Item->PowerMake = static_cast<float>(JsonNumberOr(*Machine, TEXT("power_make"), 0.0));
+		Item->BatteryCapacity = static_cast<float>(JsonNumberOr(*Machine, TEXT("battery_capacity"), 0.0));
+		Item->FuelSlots = static_cast<int32>(JsonNumberOr(*Machine, TEXT("fuel_slots"), 0.0));
+		Item->FuelA = FName(*JsonString(*Machine, TEXT("fuel_a")).TrimStartAndEnd());
+		Item->FuelB = FName(*JsonString(*Machine, TEXT("fuel_b")).TrimStartAndEnd());
+		Item->FuelSeconds = static_cast<float>(JsonNumberOr(*Machine, TEXT("fuel_seconds"), 0.0));
+		const TArray<TSharedPtr<FJsonValue>>* Size = nullptr;
+		if ((*Machine)->TryGetArrayField(TEXT("size_cm"), Size) && Size && Size->Num() >= 3)
+		{
+			Item->MachineSizeCm = FVector((*Size)[0]->AsNumber(), (*Size)[1]->AsNumber(), (*Size)[2]->AsNumber());
+		}
+		const FString Color = JsonString(*Machine, TEXT("color"));
+		if (!Color.IsEmpty())
+		{
+			Item->MachineColor = FLinearColor::FromSRGBColor(FColor::FromHex(Color));
+		}
+		Item->MachineMesh = JsonString(*Machine, TEXT("mesh")).TrimStartAndEnd();
+		Item->bPlaceable = true;
+		return true;
+	}
+
+	bool ReadBuild(const TSharedPtr<FJsonObject>& Object, UAstrosolItemDefinition* Item, const FString& FileName)
+	{
+		if (!Object.IsValid() || !Object->HasField(TEXT("build")))
+		{
+			return true;
+		}
+		const TSharedPtr<FJsonObject>* Build = nullptr;
+		if (!Object->TryGetObjectField(TEXT("build"), Build) || !Build || !Build->IsValid())
+		{
+			LogSkip(FileName, TEXT("build is not an object"));
+			return false;
+		}
+		const FString Kind = JsonString(*Build, TEXT("kind")).TrimStartAndEnd().ToLower();
+		if (Kind != TEXT("cube") && Kind != TEXT("door") && Kind != TEXT("ladder") && Kind != TEXT("pipe"))
+		{
+			LogSkip(FileName, TEXT("build.kind must be cube, door, ladder, or pipe"));
+			return false;
+		}
+		Item->BuildKind = FName(*Kind);
+		Item->bAirtight = JsonBool(*Build, TEXT("airtight"), true);
+		Item->HeatLeak = static_cast<float>(JsonNumberOr(*Build, TEXT("heat_leak"), 1.0));
+		const TArray<TSharedPtr<FJsonValue>>* Size = nullptr;
+		if ((*Build)->TryGetArrayField(TEXT("size_cm"), Size) && Size && Size->Num() >= 3)
+		{
+			Item->BuildSizeCm = FVector((*Size)[0]->AsNumber(), (*Size)[1]->AsNumber(), (*Size)[2]->AsNumber());
+		}
+		const FString Color = JsonString(*Build, TEXT("color"));
+		if (!Color.IsEmpty())
+		{
+			Item->BuildColor = FLinearColor::FromSRGBColor(FColor::FromHex(Color));
+		}
+		Item->BuildMesh = JsonString(*Build, TEXT("mesh")).TrimStartAndEnd();
+		Item->bPlaceable = true;
+		return true;
+	}
+
 	bool ReadAmountObject(
 		const TSharedPtr<FJsonObject>& Object,
 		const TCHAR* Field,
@@ -547,6 +628,9 @@ namespace AstrosolContentRegistryPrivate
 		Voxel->bPlaceable = JsonBool(Object, TEXT("placeable"), bDefaultPlaceable);
 		Voxel->bRadioactive = JsonBool(Object, TEXT("radioactive"), false);
 		Voxel->bVolatile = JsonBool(Object, TEXT("volatile"), false);
+		const bool bDefaultAirtight = Kind != TEXT("air") && File.Id != TEXT("regolith");
+		Voxel->bAirtight = JsonBool(Object, TEXT("airtight"), bDefaultAirtight);
+		Voxel->HeatLeak = static_cast<float>(JsonNumberOr(Object, TEXT("heat_leak"), Kind == TEXT("air") ? 0.0 : 1.0));
 		Voxel->Material = Material;
 
 		if (JsonHas(Object, TEXT("material_slot")))
@@ -670,6 +754,14 @@ namespace AstrosolContentRegistryPrivate
 		{
 			return nullptr;
 		}
+		if (!ReadMachine(Object, Item, File.FileName))
+		{
+			return nullptr;
+		}
+		if (!ReadBuild(Object, Item, File.FileName))
+		{
+			return nullptr;
+		}
 
 		if (UAstrosolConsumableDefinition* Consumable = Cast<UAstrosolConsumableDefinition>(Item))
 		{
@@ -760,7 +852,8 @@ namespace AstrosolContentRegistryPrivate
 		Recipe->PieceKey = MakePieceKey(File.Id, Object);
 		Recipe->Title = Name;
 		Recipe->Blurb = JsonString(Object, TEXT("description"));
-		Recipe->Station = FName(TEXT("suit"));
+		const FString Station = JsonString(Object, TEXT("station")).TrimStartAndEnd().ToLower();
+		Recipe->Station = Station.IsEmpty() ? FName(TEXT("suit")) : FName(*Station);
 		Recipe->Category = JsonString(Object, TEXT("category")).TrimStartAndEnd();
 		Recipe->Group = FName(*JsonString(Object, TEXT("group")).TrimStartAndEnd());
 		Recipe->bEnabled = JsonBool(Object, TEXT("enabled"), true);

@@ -1,0 +1,17 @@
+{
+  "name": "Gas tank",
+  "description": "Holds oxygen, hydrogen, or nitrogen, one gas at a time. A connected gas line feeds an oxygenator.",
+  "icon": "/Game/Astrosol/Items/Machines/GasTank/Icons/T_Icon_GasTank",
+  "placeable": true,
+  "machine": {
+    "kind": "tank",
+    "fuel_slots": 4,
+    "size_cm": [100, 100, 100],
+    "color": "#7AA0B8",
+    "mesh": "/Game/Astrosol/Items/Machines/GasTank/Meshes/SM_GasTank"
+  },
+  "ui": {
+    "use_shared": true,
+    "template": "machine_tank"
+  }
+}

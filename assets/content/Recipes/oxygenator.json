@@ -1,0 +1,17 @@
+{
+  "name": "Oxygenator",
+  "description": "Builds an oxygenator from iron, copper, glass, and an electrolytic battery.",
+  "category": "Deployables",
+  "tier": 0,
+  "seconds": 12,
+  "order": 71,
+  "inputs": {
+    "iron_ingot": 6,
+    "copper_ingot": 2,
+    "glass": 1,
+    "electrolytic_battery": 1
+  },
+  "outputs": {
+    "oxygenator": 1
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Regolith brick",
+  "description": "A square building piece fired from regolith sand.",
+  "icon": "/Game/Astrosol/Items/Bricks/RegolithBrick/Icons/T_Icon_RegolithBrick",
+  "held": {
+    "meshes": "/Game/Astrosol/Items/Bricks/RegolithBrick/Meshes",
+    "size_cm": 14
+  },
+  "placeable": true,
+  "build": {
+    "kind": "cube",
+    "airtight": true,
+    "heat_leak": 1.2,
+    "size_cm": [100, 100, 100],
+    "mesh": "/Game/Astrosol/Items/Bricks/RegolithBrick/Meshes/SM_RegolithBrick"
+  }
+}

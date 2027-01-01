@@ -9,5 +9,7 @@
   "radioactive": false,
   "volatile": false,
   "material": "/Game/Astrosol/Terrain/Breccia/Materials/MI_breccia",
-  "material_slot": 3
+  "material_slot": 3,
+  "airtight": true,
+  "heat_leak": 1
 }

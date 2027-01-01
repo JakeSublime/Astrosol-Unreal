@@ -10,6 +10,7 @@
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
 #include "Math/RotationMatrix.h"
+#include "Misc/Paths.h"
 
 namespace AstrosolHeld
 {
@@ -77,6 +78,30 @@ void UAstrosolHeldItems::Build(USkeletalMeshComponent* Body, const FTransform& S
 			{
 				Meshes.Add(Mesh);
 				Bounds += Mesh->GetBoundingBox();
+			}
+		}
+		FString PreferMesh = Item->MachineMesh;
+		if (PreferMesh.IsEmpty())
+		{
+			PreferMesh = Item->BuildMesh;
+		}
+		if (!PreferMesh.IsEmpty() && Meshes.Num() > 1)
+		{
+			const FString PreferName = FPaths::GetBaseFilename(PreferMesh);
+			TArray<UStaticMesh*> Kept;
+			FBox PreferBounds(ForceInit);
+			for (UStaticMesh* Mesh : Meshes)
+			{
+				if (Mesh && Mesh->GetName() == PreferName)
+				{
+					Kept.Add(Mesh);
+					PreferBounds += Mesh->GetBoundingBox();
+				}
+			}
+			if (Kept.Num() > 0)
+			{
+				Meshes = MoveTemp(Kept);
+				Bounds = PreferBounds;
 			}
 		}
 		const double Longest = Bounds.IsValid ? Bounds.GetSize().GetMax() : 0.0;

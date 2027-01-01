@@ -5,12 +5,19 @@
 
 #include "Astrosol.h"
 #include "AstrosolCharacter.h"
+#include "AstrosolContentRegistry.h"
 #include "AstrosolConverterBeam.h"
+#include "AstrosolItemDefinition.h"
 #include "AstrosolDevFlags.h"
 #include "AstrosolFootprints.h"
 #include "AstrosolGameConfig.h"
 #include "AstrosolHudWidget.h"
 #include "AstrosolInventoryComponent.h"
+#include "AstrosolBuildCube.h"
+#include "AstrosolCableRun.h"
+#include "AstrosolMachine.h"
+#include "AstrosolMeteorField.h"
+#include "AstrosolRoom.h"
 #include "AstrosolMoonGenerator.h"
 #include "AstrosolDustComponent.h"
 #include "AstrosolRockField.h"
@@ -253,10 +260,51 @@ void UAstrosolMiningComponent::BeginPlay()
 
 void UAstrosolMiningComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	ClearCablePending();
 	ClearMineHud();
 	PendingMineRemeshHolds = 1;
 	ResumeStreamingAfterMineRemesh();
 	Super::EndPlay(EndPlayReason);
+}
+
+void UAstrosolMiningComponent::ClearCablePending()
+{
+	bCablePending = false;
+	PendingCablePoint = FVector::ZeroVector;
+	if (AAstrosolCableRun* Tack = PendingCableTack.Get())
+	{
+		Tack->Destroy();
+	}
+	PendingCableTack.Reset();
+}
+
+void UAstrosolMiningComponent::ShowCableTack(const FVector& AtCm)
+{
+	ClearCablePending();
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining cable tack"),
+			TEXT("UAstrosolMiningComponent::ShowCableTack"),
+			TEXT("World is missing, so the pending cable tack cannot be shown"));
+		return;
+	}
+	FActorSpawnParameters Spawn;
+	Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AAstrosolCableRun* Tack = World->SpawnActor<AAstrosolCableRun>(AtCm, FRotator::ZeroRotator, Spawn);
+	if (!Tack)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolMining cable tack"),
+			TEXT("UAstrosolMiningComponent::ShowCableTack"),
+			TEXT("The pending cable tack could not be spawned"));
+		return;
+	}
+	Tack->SetupTack(AtCm);
+	PendingCableTack = Tack;
+	bCablePending = true;
+	PendingCablePoint = AtCm;
 }
 
 AAstrosolCharacter* UAstrosolMiningComponent::Character() const
@@ -390,6 +438,14 @@ FString UAstrosolMiningComponent::DescribeAim() const
 			Kind,
 			AimedRock.Id,
 			AimedRock.Uncovered * 100.0f);
+	}
+	if (bAimingCube)
+	{
+		return FString::Printf(TEXT("building cube %s"), AstrosolItems::DisplayName(AimMaterial));
+	}
+	if (bAimingMeteor)
+	{
+		return FString::Printf(TEXT("%s piece %d"), AimedMeteor.bChunk ? TEXT("meteor chunk") : TEXT("meteor"), AimedMeteor.Piece);
 	}
 
 	const FName Key = AstrosolMining::KeyForMaterialIndex(CurrentMineMaterialIndex());
@@ -1172,7 +1228,7 @@ EAstrosolItemId UAstrosolMiningComponent::CurrentMineMaterial() const
 {
 	if (bAimingRock)
 	{
-		return AimedRock.bBoulder ? EAstrosolItemId::None : RockDropItem();
+		return AimedRock.bBoulder ? EAstrosolItemId::None : AimedRock.DropId;
 	}
 	if (!VoxelWorld || !VoxelWorld->IsCreated() || !bHasAim)
 	{
@@ -1254,7 +1310,11 @@ void UAstrosolMiningComponent::UpdateAim()
 	const bool bHadAim = bHasAim;
 	bHasAim = false;
 	bAimingRock = false;
+	bAimingCube = false;
+	bAimingMeteor = false;
 	AimedRock = FAstrosolRockInfo();
+	AimedCube.Reset();
+	AimedMeteor = FAstrosolMeteorTarget();
 	AimMaterial = EAstrosolItemId::None;
 	AAstrosolCharacter* OwnerCharacter = Character();
 	UCameraComponent* Camera = OwnerCharacter ? OwnerCharacter->GetFirstPersonCamera() : nullptr;
@@ -1272,10 +1332,14 @@ void UAstrosolMiningComponent::UpdateAim()
 	const FVector Start = Camera->GetComponentLocation();
 	const FVector End = Start + Camera->GetForwardVector() * AstrosolItems::MineReachCmFromConfig();
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(AstrosolMineAim), true, OwnerCharacter);
-	FHitResult Hit;
-	const bool bHit = World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)
-		|| World->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, Params);
-	if (!bHit)
+	Params.bTraceComplex = true;
+	TArray<FHitResult> Hits;
+	World->LineTraceMultiByChannel(Hits, Start, End, ECC_Visibility, Params);
+	if (Hits.Num() == 0)
+	{
+		World->LineTraceMultiByChannel(Hits, Start, End, ECC_WorldStatic, Params);
+	}
+	if (Hits.Num() == 0)
 	{
 		bLoggedBedrockRefuse = false;
 		bLoggedBuriedRockRefuse = false;
@@ -1284,6 +1348,38 @@ void UAstrosolMiningComponent::UpdateAim()
 			MineProgress = 0.0f;
 		}
 		return;
+	}
+	Hits.Sort([](const FHitResult& A, const FHitResult& B) { return A.Distance < B.Distance; });
+
+	FHitResult Hit = Hits[0];
+	const float FirstDistance = Hit.Distance;
+	UAstrosolRockField* AimRocks = UAstrosolRockField::Get(World);
+	UAstrosolMeteorField* AimMeteors = UAstrosolMeteorField::Get(World);
+	for (const FHitResult& Candidate : Hits)
+	{
+		if (Candidate.Distance > FirstDistance + 100.0f)
+		{
+			break;
+		}
+		FAstrosolRockInfo CandidateRock;
+		if ((AimRocks && AimRocks->FindRock(Candidate, CandidateRock))
+			|| (AimMeteors && AimMeteors->IsTarget(Candidate)))
+		{
+			Hit = Candidate;
+			break;
+		}
+	}
+	if (AimMeteors && Hit.GetActor() && Hit.GetActor() == VoxelWorld)
+	{
+		// Crater ground can lie a little over a meteor's skin. The meteor wins when it is right behind.
+		FCollisionQueryParams Behind = Params;
+		Behind.AddIgnoredActor(Hit.GetActor());
+		FHitResult MeteorHit;
+		const FVector Limit = Start + (End - Start).GetSafeNormal() * (Hit.Distance + 30.0f);
+		if (World->LineTraceSingleByChannel(MeteorHit, Start, Limit, ECC_Visibility, Behind) && AimMeteors->IsTarget(MeteorHit))
+		{
+			Hit = MeteorHit;
+		}
 	}
 
 	if (UAstrosolRockField* RockField = UAstrosolRockField::Get(World))
@@ -1297,7 +1393,7 @@ void UAstrosolMiningComponent::UpdateAim()
 			AimPoint = Hit.ImpactPoint;
 			AimNormal = Hit.ImpactNormal.GetSafeNormal();
 			AimVoxel = FIntVector::ZeroValue;
-			AimMaterial = RockInfo.bBoulder ? EAstrosolItemId::None : RockDropItem();
+			AimMaterial = RockInfo.bBoulder ? EAstrosolItemId::None : RockInfo.DropId;
 			if (!bWasAimingRock || PreviousRockId != RockInfo.Id)
 			{
 				MineProgress = 0.0f;
@@ -1316,6 +1412,35 @@ void UAstrosolMiningComponent::UpdateAim()
 	{
 		MineProgress = 0.0f;
 		bLoggedBuriedRockRefuse = false;
+	}
+
+	if (UAstrosolMeteorField* Meteors = UAstrosolMeteorField::Get(World))
+	{
+		// Only a mine in progress holds on to its piece. Otherwise the aim is exact.
+		const FAstrosolMeteorTarget Target = Meteors->FindTarget(Hit, MineProgress > 0.0f ? MinedMeteor : FAstrosolMeteorTarget());
+		if (Target.IsValid())
+		{
+			bHasAim = true;
+			bAimingMeteor = true;
+			AimedMeteor = Target;
+			AimPoint = Hit.ImpactPoint;
+			AimNormal = Hit.ImpactNormal.GetSafeNormal();
+			AimVoxel = FIntVector::ZeroValue;
+			AimMaterial = Meteors->DropId(Target);
+			return;
+		}
+	}
+
+	if (AAstrosolBuildCube* Cube = Cast<AAstrosolBuildCube>(Hit.GetActor()))
+	{
+		bHasAim = true;
+		bAimingCube = true;
+		AimedCube = Cube;
+		AimPoint = Hit.ImpactPoint;
+		AimNormal = Hit.ImpactNormal.GetSafeNormal();
+		AimVoxel = FIntVector::ZeroValue;
+		AimMaterial = Cube->GetItemId();
+		return;
 	}
 
 	if (Cast<AAstrosolDropPod>(Hit.GetActor()))
@@ -1364,13 +1489,15 @@ void UAstrosolMiningComponent::AdvanceMine(float DeltaTime)
 {
 	// Progress belongs to one block or one rock. Moving to another starts over.
 	const int32 RockId = bAimingRock ? AimedRock.Id : INDEX_NONE;
-	if (bMinedRock != bAimingRock || MinedRockId != RockId || (!bAimingRock && MinedVoxel != AimVoxel))
+	if (bMinedRock != bAimingRock || MinedRockId != RockId || (!bAimingRock && MinedVoxel != AimVoxel)
+		|| !MinedMeteor.SameAs(AimedMeteor))
 	{
 		MineProgress = 0.0f;
 		bMinedRock = bAimingRock;
 		MinedRockId = RockId;
 		MinedVoxel = AimVoxel;
 	}
+	MinedMeteor = AimedMeteor;
 
 	if (bAimingRock)
 	{
@@ -1381,6 +1508,60 @@ void UAstrosolMiningComponent::AdvanceMine(float DeltaTime)
 	if (!bHasAim || !ConverterCanEdit() || SelectedConsumableBlocksMining())
 	{
 		MineProgress = 0.0f;
+		return;
+	}
+
+	if (bAimingMeteor)
+	{
+		const UAstrosolMeteorField* Meteors = UAstrosolMeteorField::Get(this);
+		const float Need = !Meteors ? 0.0f
+			: (AstrosolDevFlags::InstantMine() ? FMath::Max(InstantMineGapSeconds(), 0.05f) : Meteors->MineSeconds(AimedMeteor) * ConverterScale());
+		if (Need <= 0.0f)
+		{
+			MineProgress = 0.0f;
+			return;
+		}
+		MineProgress += DeltaTime;
+		if (MineProgress >= Need)
+		{
+			if (!Meteors->IsReady(AimedMeteor))
+			{
+				// The pieces are still being cut. Hold the finished bar for that moment.
+				MineProgress = Need;
+				return;
+			}
+			if (FinishMine())
+			{
+				MineProgress = 0.0f;
+			}
+			else
+			{
+				MineProgress = Need;
+			}
+		}
+		return;
+	}
+
+	if (bAimingCube)
+	{
+		const float Need = AstrosolGameConfig::GetFloat(TEXT("cube_mine_seconds"), 2.0f) * ConverterScale();
+		if (Need <= 0.0f)
+		{
+			MineProgress = 0.0f;
+			return;
+		}
+		MineProgress += DeltaTime;
+		if (MineProgress >= Need)
+		{
+			if (FinishMine())
+			{
+				MineProgress = 0.0f;
+			}
+			else
+			{
+				MineProgress = Need;
+			}
+		}
 		return;
 	}
 
@@ -1526,7 +1707,7 @@ bool UAstrosolMiningComponent::FinishRockMine()
 		return false;
 	}
 
-	const EAstrosolItemId DropId = RockDropItem();
+	const EAstrosolItemId DropId = AimedRock.DropId != EAstrosolItemId::None ? AimedRock.DropId : RockDropItem();
 	if (!AimedRock.bBoulder && (DropId == EAstrosolItemId::None || !Inventory->CanAddItem(DropId, 1)))
 	{
 		if (!bLoggedRockBackpackRefuse)
@@ -1600,6 +1781,67 @@ bool UAstrosolMiningComponent::FinishMine()
 	AAstrosolCharacter* OwnerCharacter = Character();
 	UAstrosolInventoryComponent* Inventory = OwnerCharacter ? OwnerCharacter->GetInventory() : nullptr;
 	UAstrosolSurvivalComponent* Survival = OwnerCharacter ? OwnerCharacter->GetSurvival() : nullptr;
+	if (bAimingMeteor)
+	{
+		UAstrosolMeteorField* Meteors = UAstrosolMeteorField::Get(this);
+		const UCameraComponent* Camera = OwnerCharacter ? OwnerCharacter->GetFirstPersonCamera() : nullptr;
+		if (!Survival || !Meteors || !Camera || !Meteors->IsReady(AimedMeteor))
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining meteor break"),
+				TEXT("UAstrosolMiningComponent::FinishMine"),
+				TEXT("Aimed meteor piece, camera, or survival is missing"));
+			return false;
+		}
+		const float Cost = Meteors->MineSeconds(AimedMeteor) * AstrosolItems::MineEnergyScaleFromConfig();
+		if (!Survival->ConsumeSuitEnergy(Cost) && Cost > 0.0f)
+		{
+			return false;
+		}
+		if (!Meteors->Mine(AimedMeteor, AimPoint, Camera->GetForwardVector()))
+		{
+			return false;
+		}
+		UAstrosolSoundBoard::PlayMine(this);
+		return true;
+	}
+	if (bAimingCube)
+	{
+		AAstrosolBuildCube* Cube = AimedCube.Get();
+		if (!Inventory || !Survival || !Cube)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining cube break"),
+				TEXT("UAstrosolMiningComponent::FinishMine"),
+				TEXT("Aimed building cube, inventory, or survival is missing"));
+			return false;
+		}
+		const EAstrosolItemId Drop = Cube->GetItemId();
+		if (!Inventory->CanAddItem(Drop, 1))
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining cube backpack"),
+				TEXT("UAstrosolMiningComponent::FinishMine"),
+				TEXT("Backpack has no room for the building cube"));
+			return false;
+		}
+		const float Cost = AstrosolGameConfig::GetFloat(TEXT("cube_mine_seconds"), 2.0f)
+			* AstrosolItems::MineEnergyScaleFromConfig();
+		if (!Survival->ConsumeSuitEnergy(Cost) && Cost > 0.0f)
+		{
+			return false;
+		}
+		Inventory->AddItem(Drop, 1);
+		const FIntVector GoneCell = Cube->GetCell();
+		const bool bWasPipe = Cube->IsPipe();
+		Cube->Destroy();
+		if (bWasPipe)
+		{
+			AAstrosolBuildCube::RefreshPipesAround(GetWorld(), GoneCell);
+		}
+		UAstrosolSoundBoard::PlayMine(this);
+		return true;
+	}
 	if (!Inventory || !Survival || !VoxelWorld || !VoxelWorld->IsCreated())
 	{
 		AstrosolLogFailure(
@@ -1774,6 +2016,24 @@ void UAstrosolMiningComponent::CompleteMineBreak(FIntVector AimedVoxel, EAstroso
 			TEXT("Break spent or deposit failed after the aimed voxel opened"));
 		return;
 	}
+	if (YieldId == AstrosolItems::ItemIdFromKey(FName(TEXT("diamond"))))
+	{
+		const EAstrosolItemId Gem = AstrosolItems::ItemIdFromKey(FName(TEXT("diamond_gemstone")));
+		if (Gem != EAstrosolItemId::None && FMath::FRand() < 0.05f)
+		{
+			if (Inventory->CanAddItem(Gem, 1))
+			{
+				Inventory->AddItem(Gem, 1);
+			}
+			else
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolMining diamond gemstone"),
+					TEXT("UAstrosolMiningComponent::CompleteMineBreak"),
+					TEXT("Diamond break rolled a gemstone, but the backpack had no room"));
+			}
+		}
+	}
 	UAstrosolSoundBoard::PlayMine(this);
 }
 
@@ -1811,6 +2071,12 @@ bool UAstrosolMiningComponent::FinishPlace()
 
 	const EAstrosolItemId Selected = Inventory->GetSelectedHotbarItem();
 	const FName SelectedKey = AstrosolItems::PieceKey(Selected);
+	const UAstrosolContentRegistry* PlaceContent = UAstrosolContentRegistry::Get();
+	const UAstrosolItemDefinition* SelectedItem = PlaceContent ? PlaceContent->FindItem(SelectedKey) : nullptr;
+	if (bCablePending && (!SelectedItem || SelectedItem->MachineKind != FName(TEXT("cable"))))
+	{
+		ClearCablePending();
+	}
 	if (AstrosolMining::KeyIsBedrock(SelectedKey))
 	{
 		AstrosolLogFailure(
@@ -1822,6 +2088,249 @@ bool UAstrosolMiningComponent::FinishPlace()
 	if (!AstrosolItems::IsPlaceable(Selected) || Inventory->CountItem(Selected) <= 0)
 	{
 		return false;
+	}
+
+	UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get();
+	const UAstrosolItemDefinition* PlaceItem = Content ? Content->FindItem(SelectedKey) : nullptr;
+	if (PlaceItem && PlaceItem->IsBuild())
+	{
+		UAstrosolRoomSubsystem* Rooms = UAstrosolRoomSubsystem::Get(this);
+		const FVector PlaceAt = AimPoint + AimNormal * 50.0f;
+		const FIntVector Cell = AAstrosolBuildCube::CellFromWorld(PlaceAt);
+		if (!Rooms || Rooms->CellTaken(Cell))
+		{
+			return false;
+		}
+		if (UCapsuleComponent* Capsule = OwnerCharacter->GetCapsuleComponent())
+		{
+			const FVector Center = AAstrosolBuildCube::WorldFromCell(Cell);
+			if (FVector::Dist(Center, Capsule->GetComponentLocation()) < Capsule->GetScaledCapsuleRadius() + 70.0f)
+			{
+				return false;
+			}
+		}
+		const float Cost = AstrosolGameConfig::GetFloat(TEXT("machine_place_energy"), 0.2f);
+		if (Survival->GetSuitEnergy() < Cost)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining place energy"),
+				TEXT("UAstrosolMiningComponent::FinishPlace"),
+				TEXT("Suit energy is too low to place a building cube"));
+			return false;
+		}
+		if (!Inventory->RemoveItem(Selected, 1))
+		{
+			return false;
+		}
+		UWorld* World = GetWorld();
+		FActorSpawnParameters Spawn;
+		Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const bool bFloorOrigin = PlaceItem->BuildKind == FName(TEXT("door"))
+			|| PlaceItem->BuildKind == FName(TEXT("ladder"));
+		const FVector SpawnAt = bFloorOrigin
+			? AAstrosolBuildCube::FloorFromCell(Cell)
+			: AAstrosolBuildCube::WorldFromCell(Cell);
+		FRotator SpawnRot = FRotator::ZeroRotator;
+		if (PlaceItem->BuildKind == FName(TEXT("ladder")))
+		{
+			const FVector Wall = (-AimNormal).GetSafeNormal2D();
+			if (!Wall.IsNearlyZero())
+			{
+				SpawnRot = FRotationMatrix::MakeFromYZ(Wall, FVector::UpVector).Rotator();
+			}
+		}
+		else if (PlaceItem->BuildKind == FName(TEXT("door")))
+		{
+			const FVector Face = AimNormal.GetSafeNormal2D();
+			if (!Face.IsNearlyZero())
+			{
+				SpawnRot = FRotationMatrix::MakeFromY(Face).Rotator();
+			}
+		}
+		AAstrosolBuildCube* Cube = World
+			? World->SpawnActor<AAstrosolBuildCube>(SpawnAt, SpawnRot, Spawn)
+			: nullptr;
+		if (!Cube)
+		{
+			Inventory->AddItem(Selected, 1);
+			AstrosolLogFailure(
+				TEXT("AstrosolMining place cube"),
+				TEXT("UAstrosolMiningComponent::FinishPlace"),
+				TEXT("The building cube could not be spawned"));
+			return false;
+		}
+		Cube->SetCell(Cell);
+		Cube->Setup(Selected);
+		if (Cube->IsPipe())
+		{
+			Cube->RefreshPipeMesh();
+			if (Rooms)
+			{
+				static const FIntVector Offsets[6] = {
+					FIntVector(1, 0, 0), FIntVector(-1, 0, 0),
+					FIntVector(0, 1, 0), FIntVector(0, -1, 0),
+					FIntVector(0, 0, 1), FIntVector(0, 0, -1)
+				};
+				for (const FIntVector& Offset : Offsets)
+				{
+					if (AAstrosolBuildCube* Neighbor = Rooms->FindCube(Cell + Offset))
+					{
+						if (Neighbor->IsPipe())
+						{
+							Neighbor->RefreshPipeMesh();
+						}
+					}
+				}
+			}
+		}
+		if (!Survival->ConsumeSuitEnergy(Cost))
+		{
+			Cube->Destroy();
+			Inventory->AddItem(Selected, 1);
+			return false;
+		}
+		UAstrosolSoundBoard::PlayPlace(this);
+		return true;
+	}
+
+	if (PlaceItem && PlaceItem->MachineKind == FName(TEXT("cable")))
+	{
+		if (!bCablePending)
+		{
+			ShowCableTack(AimPoint);
+			if (!bCablePending)
+			{
+				return false;
+			}
+			UAstrosolSoundBoard::PlayPlace(this);
+			return true;
+		}
+		const float LengthCm = FVector::Dist(PendingCablePoint, AimPoint);
+		const int32 Units = AAstrosolCableRun::UnitsForLengthCm(LengthCm);
+		if (Inventory->CountItem(Selected) < Units)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining cable units"),
+				TEXT("UAstrosolMiningComponent::FinishPlace"),
+				TEXT("Not enough cable for that span"));
+			return false;
+		}
+		const float Cost = AstrosolGameConfig::GetFloat(TEXT("machine_place_energy"), 0.2f);
+		if (Survival->GetSuitEnergy() < Cost)
+		{
+			return false;
+		}
+		if (!Inventory->RemoveItem(Selected, Units))
+		{
+			return false;
+		}
+		UWorld* World = GetWorld();
+		FActorSpawnParameters Spawn;
+		Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AAstrosolCableRun* Run = World ? World->SpawnActor<AAstrosolCableRun>(PendingCablePoint, FRotator::ZeroRotator, Spawn) : nullptr;
+		if (!Run)
+		{
+			Inventory->AddItem(Selected, Units);
+			AstrosolLogFailure(
+				TEXT("AstrosolMining cable spawn"),
+				TEXT("UAstrosolMiningComponent::FinishPlace"),
+				TEXT("The cable run could not be spawned"));
+			return false;
+		}
+		Run->Setup(PendingCablePoint, AimPoint);
+		ClearCablePending();
+		if (!Survival->ConsumeSuitEnergy(Cost))
+		{
+			Run->Destroy();
+			Inventory->AddItem(Selected, Units);
+			return false;
+		}
+		UAstrosolSoundBoard::PlayPlace(this);
+		return true;
+	}
+
+	if (PlaceItem && PlaceItem->IsMachine())
+	{
+		const bool bFloorOrigin = PlaceItem->MachineKind == FName(TEXT("tank"))
+			|| PlaceItem->MachineKind == FName(TEXT("oxygenator"))
+			|| PlaceItem->MachineKind == FName(TEXT("thermal"))
+			|| PlaceItem->MachineKind == FName(TEXT("storage"));
+		FVector PlaceAt = AimPoint + AimNormal * (PlaceItem->MachineSizeCm.Z * 0.5f);
+		FRotator PlaceRot = FRotator::ZeroRotator;
+		FIntVector PlaceCell = FIntVector::ZeroValue;
+		if (bFloorOrigin)
+		{
+			const FVector CellHint = AimPoint + AimNormal * 50.0f;
+			PlaceCell = AAstrosolBuildCube::CellFromWorld(CellHint);
+			if (UAstrosolRoomSubsystem* Rooms = UAstrosolRoomSubsystem::Get(this))
+			{
+				if (Rooms->CellTaken(PlaceCell))
+				{
+					return false;
+				}
+			}
+			PlaceAt = AAstrosolBuildCube::FloorFromCell(PlaceCell);
+			FVector Face = (OwnerCharacter->GetActorLocation() - PlaceAt).GetSafeNormal2D();
+			if (Face.IsNearlyZero())
+			{
+				Face = AimNormal.GetSafeNormal2D();
+			}
+			if (!Face.IsNearlyZero())
+			{
+				PlaceRot = FRotationMatrix::MakeFromY(-Face).Rotator();
+			}
+		}
+		if (UCapsuleComponent* Capsule = OwnerCharacter->GetCapsuleComponent())
+		{
+			const FVector CapsuleCenter = Capsule->GetComponentLocation();
+			if (FVector::Dist(PlaceAt, CapsuleCenter) < Capsule->GetScaledCapsuleRadius() + 80.0f)
+			{
+				return false;
+			}
+		}
+		const float Cost = AstrosolGameConfig::GetFloat(TEXT("machine_place_energy"), 0.2f);
+		if (Survival->GetSuitEnergy() < Cost)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolMining place energy"),
+				TEXT("UAstrosolMiningComponent::FinishPlace"),
+				TEXT("Suit energy is too low to place a machine"));
+			return false;
+		}
+		if (!Inventory->RemoveItem(Selected, 1))
+		{
+			return false;
+		}
+		UWorld* World = GetWorld();
+		FActorSpawnParameters Spawn;
+		Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+		AAstrosolMachine* Machine = World ? World->SpawnActor<AAstrosolMachine>(PlaceAt, PlaceRot, Spawn) : nullptr;
+		if (!Machine)
+		{
+			Inventory->AddItem(Selected, 1);
+			AstrosolLogFailure(
+				TEXT("AstrosolMining place machine"),
+				TEXT("UAstrosolMiningComponent::FinishPlace"),
+				TEXT("The machine actor could not be spawned"));
+			return false;
+		}
+		Machine->Setup(Selected);
+		if (UAstrosolRoomSubsystem* Rooms = UAstrosolRoomSubsystem::Get(this))
+		{
+			Rooms->NotifyMachine(Machine);
+		}
+		if (Machine->IsTank() || Machine->IsOxygenator())
+		{
+			AAstrosolBuildCube::RefreshPipesAround(World, AAstrosolBuildCube::CellFromWorld(Machine->GetActorLocation()));
+		}
+		if (!Survival->ConsumeSuitEnergy(Cost))
+		{
+			Machine->Destroy();
+			Inventory->AddItem(Selected, 1);
+			return false;
+		}
+		UAstrosolSoundBoard::PlayPlace(this);
+		return true;
 	}
 
 	const FVector PlaceAt = AimPoint + AimNormal * (AstrosolItems::MineEditRadiusCm * 0.55f);
@@ -2041,6 +2550,17 @@ void UAstrosolMiningComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	EnsureBeam();
 	UpdateConverterVisibility();
 	UpdateConverterLoopSound();
+	if (bCablePending)
+	{
+		const UAstrosolInventoryComponent* Inventory = OwnerCharacter->GetInventory();
+		const EAstrosolItemId Selected = Inventory ? Inventory->GetSelectedHotbarItem() : EAstrosolItemId::None;
+		UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get();
+		const UAstrosolItemDefinition* Item = Content ? Content->FindItem(AstrosolItems::PieceKey(Selected)) : nullptr;
+		if (!Item || Item->MachineKind != FName(TEXT("cable")))
+		{
+			ClearCablePending();
+		}
+	}
 
 	const UAstrosolSuitComponent* Suit = OwnerCharacter->GetSuit();
 	const bool bHandsBusy = Suit && !Suit->CanHoldConverter();
@@ -2048,7 +2568,12 @@ void UAstrosolMiningComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 	{
 		bHasAim = false;
 		bAimingRock = false;
+		bAimingCube = false;
+		bAimingMeteor = false;
 		AimedRock = FAstrosolRockInfo();
+		AimedCube.Reset();
+		AimedMeteor = FAstrosolMeteorTarget();
+		ClearCablePending();
 		AimHeldArmAtCrosshair(DeltaTime);
 		StopMiningInput();
 		HideBeam();
@@ -2059,7 +2584,7 @@ void UAstrosolMiningComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 
 	UpdateAim();
 	AimHeldArmAtCrosshair(DeltaTime);
-	if (bHasAim && ConverterCanEdit() && !bAimingRock)
+	if (bHasAim && ConverterCanEdit() && !bAimingRock && !bAimingMeteor)
 	{
 		DrawFaceOutline();
 	}
@@ -2121,6 +2646,10 @@ void UAstrosolMiningComponent::NotifyTerrainEditedAt(const FVector& WorldPoint)
 	{
 		RockField->NotifyTerrainEdited(WorldPoint);
 	}
+	if (UAstrosolMeteorField* Meteors = UAstrosolMeteorField::Get(this))
+	{
+		Meteors->WakeNear(WorldPoint, 400.0f);
+	}
 	if (UAstrosolDustComponent* Dust = UAstrosolDustComponent::Get(this))
 	{
 		Dust->NotifyTerrainEdited(WorldPoint);
@@ -2128,6 +2657,10 @@ void UAstrosolMiningComponent::NotifyTerrainEditedAt(const FVector& WorldPoint)
 	if (UAstrosolFootprintSubsystem* Prints = UAstrosolFootprintSubsystem::Get(this))
 	{
 		Prints->NotifyTerrainEdited(WorldPoint);
+	}
+	if (UAstrosolRoomSubsystem* Rooms = UAstrosolRoomSubsystem::Get(this))
+	{
+		Rooms->NotifyChanged();
 	}
 }
 
@@ -2161,6 +2694,15 @@ float UAstrosolMiningComponent::MineProgress01() const
 	if (bAimingRock)
 	{
 		Need = AimedRock.MineSeconds * ConverterScale();
+	}
+	else if (bAimingMeteor)
+	{
+		const UAstrosolMeteorField* Meteors = UAstrosolMeteorField::Get(this);
+		Need = Meteors ? Meteors->MineSeconds(AimedMeteor) * ConverterScale() : 0.0f;
+	}
+	else if (bAimingCube)
+	{
+		Need = AstrosolGameConfig::GetFloat(TEXT("cube_mine_seconds"), 2.0f) * ConverterScale();
 	}
 	else if (bHasAim)
 	{

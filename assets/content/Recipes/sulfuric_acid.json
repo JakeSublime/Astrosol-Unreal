@@ -1,0 +1,16 @@
+{
+  "name": "Sulfuric acid",
+  "description": "Makes sulfuric acid from sulfur and water.",
+  "category": "Materials",
+  "station": "furnace",
+  "tier": 1,
+  "seconds": 10,
+  "order": 31,
+  "inputs": {
+    "sulfur": 1,
+    "water": 1
+  },
+  "outputs": {
+    "sulfuric_acid": 1
+  }
+}

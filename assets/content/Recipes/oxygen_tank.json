@@ -1,0 +1,16 @@
+{
+  "name": "Gas tank",
+  "description": "Builds a gas tank from iron, copper, and glass.",
+  "category": "Deployables",
+  "tier": 0,
+  "seconds": 10,
+  "order": 70,
+  "inputs": {
+    "iron_ingot": 4,
+    "copper_ingot": 2,
+    "glass": 1
+  },
+  "outputs": {
+    "oxygen_tank": 1
+  }
+}

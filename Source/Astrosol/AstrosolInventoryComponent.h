@@ -6,6 +6,7 @@
 #include "AstrosolItemTypes.h"
 #include "AstrosolInventoryComponent.generated.h"
 
+class AAstrosolMachine;
 class UAstrosolContainerComponent;
 class UAstrosolSurvivalComponent;
 
@@ -44,11 +45,14 @@ public:
 	EAstrosolItemId GetSuitSlot() const { return SuitSlot; }
 	EAstrosolItemId GetConverterSlot() const { return ConverterSlot; }
 	EAstrosolItemId GetUpgradeSlot(int32 Index) const;
-	const TArray<FAstrosolCraftJob>& GetCraftQueue() const { return CraftQueue; }
+	const TArray<FAstrosolCraftJob>& GetCraftQueue() const;
+	const TArray<FAstrosolCraftJob>& GetSuitCraftQueue() const { return CraftQueue; }
 	int32 GetSelectedHotbar() const { return SelectedHotbar; }
 	FString GetCraftStatus() const;
-	/** The suit crafter is Survival. The cheat menu can raise it for testing. */
-	EAstrosolCraftTier GetCrafterTier() const { return static_cast<EAstrosolCraftTier>(FMath::Clamp(AstrosolDevFlags::CrafterTier(), 0, 4)); }
+	/** The suit crafter is Survival. A placed machine uses its own tier. The cheat menu can raise either. */
+	EAstrosolCraftTier GetCrafterTier() const;
+	FName GetCraftStation() const;
+	void SetCraftStation(FName Station);
 	/** Empties the backpack and its hotbar shortcuts. Equipment stays. */
 	void ClearBackpack();
 	int32 GetMaxCrafts(EAstrosolRecipeId RecipeId) const;
@@ -86,7 +90,21 @@ public:
 	/** Returns the held stack and lets go of the open container. */
 	void CloseContainer();
 	UAstrosolContainerComponent* GetOpenContainer() const;
+	void OpenMachine(AAstrosolMachine* Machine);
+	void CloseMachine();
+	AAstrosolMachine* GetOpenMachine() const;
 	FAstrosolItemStack GetStack(EAstrosolStackSide Side, int32 Index) const;
+	/** Replaces the backpack, hotbar, equipment, and suit craft queue from a save. */
+	void RestoreSave(
+		const TArray<FAstrosolItemStack>& InBackpack,
+		const TArray<FName>& InHotbar,
+		FName InSuit,
+		FName InConverter,
+		const TArray<FName>& InUpgrades,
+		const TArray<FName>& InRecipeKeys,
+		const TArray<float>& InRemaining,
+		const TArray<uint8>& InStarted,
+		int32 InSelectedHotbar);
 	const FAstrosolItemStack& GetHeld() const { return Held; }
 	bool IsHolding() const { return !Held.IsEmpty(); }
 	bool PickUp(EAstrosolStackSide Side, int32 Index, int32 Count);
@@ -104,6 +122,7 @@ private:
 	FAstrosolItemStack Held;
 
 	TWeakObjectPtr<UAstrosolContainerComponent> OpenedContainer;
+	TWeakObjectPtr<AAstrosolMachine> OpenedMachine;
 	EAstrosolStackSide HeldSide = EAstrosolStackSide::Backpack;
 	int32 HeldIndex = INDEX_NONE;
 	TArray<FAstrosolItemStack> StartingSupplies;
@@ -127,6 +146,8 @@ private:
 
 	UPROPERTY()
 	int32 SelectedHotbar = 0;
+
+	FName CraftStation = FName(TEXT("suit"));
 
 	FTimerHandle CraftTimer;
 

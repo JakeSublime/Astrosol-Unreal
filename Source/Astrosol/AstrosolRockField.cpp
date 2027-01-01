@@ -2,7 +2,9 @@
 
 #include "Astrosol.h"
 #include "AstrosolGameConfig.h"
+#include "AstrosolItemTypes.h"
 #include "AstrosolMoonGenerator.h"
+#include "AstrosolPickup.h"
 #include "AstrosolRockCoverage.h"
 #include "AstrosolRockScatter.h"
 #include "AstrosolRockShapes.h"
@@ -2523,6 +2525,9 @@ bool UAstrosolRockField::FindRock(const FHitResult& Hit, FAstrosolRockInfo& OutI
 
 	OutInfo.Id = Rock->Id;
 	OutInfo.bBoulder = Rock->bBoulder;
+	OutInfo.bSmall = Rock->Group == static_cast<uint8>(AstrosolRockShapes::EGroup::Small);
+	const bool bBreccia = AstrosolRockShapes::Shapes[Rock->Shape].bBreccia;
+	OutInfo.DropId = AstrosolItems::ItemIdFromKey(FName(bBreccia ? TEXT("breccia_rock") : TEXT("basalt_rock")));
 	OutInfo.MineSeconds = AstrosolRockScatter::MineSeconds(State->Settings, Rock->Shape, Rock->Scale);
 	OutInfo.Uncovered = Rock->bBoulder ? Rock->Uncovered : 1.0f;
 	OutInfo.UncoveredNeeded = State->Settings.UncoverNeeded;
@@ -2578,9 +2583,128 @@ bool UAstrosolRockField::BreakRock(int32 Id)
 	if (Copy.bBoulder)
 	{
 		AstrosolRockField::SpawnBoulderDrops(*State, Copy);
+		const float Chance = FMath::Clamp(AstrosolGameConfig::GetFloat(TEXT("boulder_sphalerite_chance"), 0.1f), 0.0f, 1.0f);
+		const uint32 Roll = HashCombine(GetTypeHash(Copy.Key), 0x51e11u);
+		if (static_cast<float>(Roll % 1000) / 1000.0f < Chance)
+		{
+			const EAstrosolItemId Sphalerite = AstrosolItems::ItemIdFromKey(FName(TEXT("sphalerite")));
+			UWorld* World = State->RockActor.IsValid() ? State->RockActor->GetWorld() : nullptr;
+			if (Sphalerite != EAstrosolItemId::None && World)
+			{
+				const FVector At = Copy.TrueTransform.GetLocation() + FVector(0.0f, 0.0f, 30.0f);
+				AAstrosolPickup::SpawnAt(
+					World,
+					At,
+					Sphalerite,
+					TEXT("/Game/Astrosol/Items/Drops/Sphalerite/Meshes"),
+					static_cast<int32>(Copy.Key & 1));
+			}
+			else
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolRockField sphalerite"),
+					TEXT("UAstrosolRockField::BreakRock"),
+					TEXT("A boulder rolled a sphalerite pickup, but the world or item id was missing"));
+			}
+		}
 	}
 	AstrosolRockField::FreeRock(*State, Copy.Id);
 	return true;
+}
+
+void UAstrosolRockField::CopyBrokenDropKeys(TArray<uint64>& OutKeys) const
+{
+	OutKeys.Reset();
+	if (State)
+	{
+		OutKeys = State->BrokenDropKeys.Array();
+	}
+}
+
+void UAstrosolRockField::CopyDroppedRocks(TArray<uint64>& OutKeys, TArray<int32>& OutShapes, TArray<float>& OutScales, TArray<FTransform>& OutTransforms) const
+{
+	OutKeys.Reset();
+	OutShapes.Reset();
+	OutScales.Reset();
+	OutTransforms.Reset();
+	if (!State)
+	{
+		return;
+	}
+	for (int32 Id : State->DroppedIds)
+	{
+		if (const FAstrosolRockRecord* Rock = AstrosolRockField::FindRecord(*State, Id))
+		{
+			OutKeys.Add(Rock->Key);
+			OutShapes.Add(Rock->Shape);
+			OutScales.Add(Rock->Scale);
+			OutTransforms.Add(Rock->TrueTransform);
+		}
+	}
+}
+
+void UAstrosolRockField::RestoreBrokenDropKeys(const TArray<uint64>& Keys)
+{
+	if (!State)
+	{
+		return;
+	}
+	for (uint64 Key : Keys)
+	{
+		State->BrokenDropKeys.Add(Key);
+	}
+}
+
+void UAstrosolRockField::RestoreDroppedRocks(const TArray<uint64>& Keys, const TArray<int32>& Shapes, const TArray<float>& Scales, const TArray<FTransform>& Transforms)
+{
+	if (!State)
+	{
+		return;
+	}
+	const int32 Num = FMath::Min(Keys.Num(), FMath::Min(Shapes.Num(), FMath::Min(Scales.Num(), Transforms.Num())));
+	for (int32 Index = 0; Index < Num; ++Index)
+	{
+		if (State->BrokenDropKeys.Contains(Keys[Index]) || State->KeyToId.Contains(Keys[Index]))
+		{
+			continue;
+		}
+		const int32 Id = AstrosolRockField::AllocRock(*State);
+		FAstrosolRockRecord* RockPtr = AstrosolRockField::FindRecord(*State, Id);
+		if (!RockPtr)
+		{
+			continue;
+		}
+		FAstrosolRockRecord& Rock = *RockPtr;
+		Rock.Key = Keys[Index];
+		Rock.Shape = Shapes[Index];
+		Rock.Scale = Scales[Index];
+		Rock.Rotation = Transforms[Index].GetRotation();
+		Rock.TrueTransform = Transforms[Index];
+		Rock.Transform = Transforms[Index];
+		Rock.bBoulder = false;
+		Rock.bDropped = true;
+		Rock.bHasUncovered = true;
+		Rock.Uncovered = 1.0f;
+		Rock.Layer = INDEX_NONE;
+		State->DroppedIds.Add(Id);
+		State->KeyToId.Add(Rock.Key, Id);
+		AstrosolRockField::ShowLanded(*State, Rock);
+	}
+}
+
+void UAstrosolRockField::ApplySavedRemovals()
+{
+	if (!State)
+	{
+		return;
+	}
+	for (FAstrosolRockRecord& Rock : State->Rocks)
+	{
+		if (Rock.bUsed && AstrosolRockField::IsRockRemoved(*State, Rock) && Rock.bLive)
+		{
+			AstrosolRockField::RemoveLiveInstance(*State, Rock);
+		}
+	}
 }
 
 void UAstrosolRockField::NotifyTerrainEdited(const FVector& WorldPoint)

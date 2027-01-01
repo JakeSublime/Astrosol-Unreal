@@ -6,5 +6,7 @@
   "placeable": false,
   "yields": "",
   "radioactive": false,
-  "volatile": false
+  "volatile": false,
+  "airtight": false,
+  "heat_leak": 0
 }

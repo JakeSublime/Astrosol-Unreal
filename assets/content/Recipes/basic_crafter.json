@@ -1,0 +1,17 @@
+{
+  "name": "Basic crafter",
+  "description": "Builds a basic crafter from iron, copper, glass, and an electrolytic battery.",
+  "category": "Deployables",
+  "tier": 0,
+  "seconds": 12,
+  "order": 62,
+  "inputs": {
+    "iron_ingot": 10,
+    "copper_ingot": 3,
+    "glass": 1,
+    "electrolytic_battery": 1
+  },
+  "outputs": {
+    "basic_crafter": 1
+  }
+}

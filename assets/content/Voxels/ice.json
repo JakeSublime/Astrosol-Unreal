@@ -9,5 +9,7 @@
   "radioactive": false,
   "volatile": true,
   "material": "/Game/Astrosol/Terrain/Ice/Materials/MI_ice",
-  "material_slot": 1
+  "material_slot": 1,
+  "airtight": true,
+  "heat_leak": 1
 }

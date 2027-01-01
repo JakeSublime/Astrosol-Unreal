@@ -1,0 +1,16 @@
+{
+  "name": "Thermal control unit",
+  "description": "Builds a thermal control unit from iron, copper, and glass.",
+  "category": "Deployables",
+  "tier": 0,
+  "seconds": 10,
+  "order": 72,
+  "inputs": {
+    "iron_ingot": 6,
+    "copper_ingot": 2,
+    "glass": 1
+  },
+  "outputs": {
+    "thermal_control_unit": 1
+  }
+}

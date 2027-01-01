@@ -1,5 +1,5 @@
 {
   "name": "Rock",
-  "description": "A loose rock gathered from the surface. Grind it into breccia sand.",
+  "description": "A loose rock gathered from the surface. Basalt and breccia rocks grind into their own sand.",
   "icon": "/Game/Astrosol/Terrain/SurfaceRocks/Icons/T_Icon_Rock"
 }

@@ -1,0 +1,14 @@
+{
+  "name": "Cobalt ingots",
+  "description": "Smelts cobaltite into cobalt ingots.",
+  "category": "Materials",
+  "tier": 1,
+  "seconds": 12,
+  "order": 24,
+  "inputs": {
+    "cobaltite": 5
+  },
+  "outputs": {
+    "cobalt_ingot": 2
+  }
+}

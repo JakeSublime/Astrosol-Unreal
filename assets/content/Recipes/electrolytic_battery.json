@@ -1,0 +1,16 @@
+{
+  "name": "Electrolytic battery",
+  "description": "Builds an electrolytic battery from electrolyte, copper, and iron.",
+  "category": "Power",
+  "tier": 0,
+  "seconds": 8,
+  "order": 50,
+  "inputs": {
+    "electrolyte": 1,
+    "copper_ingot": 1,
+    "iron_ingot": 1
+  },
+  "outputs": {
+    "electrolytic_battery": 1
+  }
+}

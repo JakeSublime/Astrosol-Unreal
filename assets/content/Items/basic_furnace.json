@@ -1,0 +1,24 @@
+{
+  "name": "Basic furnace",
+  "description": "A placed arc furnace. It runs from grid power or a suit plug.",
+  "icon": "/Game/Astrosol/Items/Machines/BasicFurnace/Icons/T_Icon_BasicFurnace",
+  "placeable": true,
+  "machine": {
+    "kind": "furnace",
+    "station": "furnace",
+    "tier": 1,
+    "suit_plug": true,
+    "power_draw": 1.5,
+    "size_cm": [
+      90,
+      90,
+      100
+    ],
+    "color": "#AA5A3C",
+    "mesh": "/Game/Astrosol/Items/Machines/BasicFurnace/Meshes/SM_BasicFurnace"
+  },
+  "ui": {
+    "use_shared": true,
+    "template": "machine_crafter"
+  }
+}

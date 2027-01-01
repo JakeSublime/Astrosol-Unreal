@@ -1,0 +1,26 @@
+{
+  "name": "Thermal generator",
+  "description": "Burns carbon and oxygen to make power. Put both fuels in its slots.",
+  "icon": "/Game/Astrosol/Items/Power/ThermalGenerator/Icons/T_Icon_ThermalGenerator",
+  "placeable": true,
+  "machine": {
+    "kind": "generator",
+    "tier": 0,
+    "power_make": 4,
+    "fuel_slots": 4,
+    "fuel_a": "carbon",
+    "fuel_b": "oxygen",
+    "fuel_seconds": 60,
+    "size_cm": [
+      100,
+      100,
+      90
+    ],
+    "color": "#8C5032",
+    "mesh": "/Game/Astrosol/Items/Power/ThermalGenerator/Meshes/SM_ThermalGenerator"
+  },
+  "ui": {
+    "use_shared": true,
+    "template": "machine_fuel"
+  }
+}

@@ -3,7 +3,7 @@
   "description": "Iron metal in breccia. Smelt it into iron ingots.",
   "icon": "assets/art/voxels/native_iron/native_iron.png",
   "kind": "ore",
-  "mine_seconds": 3,
+  "mine_seconds": 4,
   "placeable": true,
   "yields": "native_iron",
   "radioactive": false,
@@ -14,8 +14,23 @@
     "min_depth": 5,
     "max_depth": 250,
     "rarity": 7.8,
-    "curve": [[5, 34], [127, 22], [250, 12]],
+    "curve": [
+      [
+        5,
+        34
+      ],
+      [
+        127,
+        22
+      ],
+      [
+        250,
+        12
+      ]
+    ],
     "salt": 2207,
     "order": 1
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

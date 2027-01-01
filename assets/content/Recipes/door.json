@@ -1,0 +1,15 @@
+{
+  "name": "Door",
+  "description": "Builds a door from iron and basalt bricks.",
+  "category": "Deployables",
+  "tier": 0,
+  "seconds": 8,
+  "order": 73,
+  "inputs": {
+    "iron_ingot": 4,
+    "basalt_brick": 2
+  },
+  "outputs": {
+    "door": 1
+  }
+}

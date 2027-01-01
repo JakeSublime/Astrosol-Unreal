@@ -3,11 +3,13 @@
   "description": "Host rock from 500 to 750 m down. Use it for structure.",
   "icon": "assets/art/voxels/dark_basalt/dark_basalt.png",
   "kind": "host",
-  "mine_seconds": 4,
+  "mine_seconds": 8,
   "placeable": true,
   "yields": "dark_basalt",
   "radioactive": false,
   "volatile": false,
   "material": "/Game/Astrosol/Terrain/DarkBasalt/Materials/MI_dark_basalt",
-  "material_slot": 5
+  "material_slot": 5,
+  "airtight": true,
+  "heat_leak": 1
 }

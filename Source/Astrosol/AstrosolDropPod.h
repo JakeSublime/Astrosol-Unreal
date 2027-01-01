@@ -62,6 +62,12 @@ public:
 	/** For the automated capture: starts the fall or blows the hatch. */
 	void CaptureSkipTo(bool bBlowHatch);
 	FVector CaptureScreenPoint(int32 Index) const;
+	/** Lands the pod at once and leaves the rider seated. */
+	void SkipToLanded();
+	uint8 GetPhaseId() const { return static_cast<uint8>(Phase); }
+	bool HasLeftSeat() const;
+	/** Puts a loaded run back in the seat, or outside with the hatch gone. */
+	void RestoreLoadedRide(bool bPlayerOutside, bool bHatchGone);
 
 	virtual void Tick(float DeltaSeconds) override;
 

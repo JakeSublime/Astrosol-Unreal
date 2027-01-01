@@ -1,0 +1,18 @@
+{
+  "name": "Thermal control unit",
+  "description": "Heats or cools an enclosed room toward 21 C. It needs power.",
+  "icon": "/Game/Astrosol/Items/Machines/ThermalControlUnit/Icons/T_Icon_ThermalControlUnit",
+  "placeable": true,
+  "machine": {
+    "kind": "thermal",
+    "suit_plug": true,
+    "power_draw": 1,
+    "size_cm": [70, 70, 60],
+    "color": "#C47A4A",
+    "mesh": "/Game/Astrosol/Items/Machines/ThermalControlUnit/Meshes/SM_ThermalControlUnit"
+  },
+  "ui": {
+    "use_shared": true,
+    "template": "machine_thermal"
+  }
+}

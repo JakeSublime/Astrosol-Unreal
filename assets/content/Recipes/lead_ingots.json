@@ -1,0 +1,14 @@
+{
+  "name": "Lead ingots",
+  "description": "Smelts galena into lead ingots.",
+  "category": "Materials",
+  "tier": 0,
+  "seconds": 10,
+  "order": 22,
+  "inputs": {
+    "galena": 5
+  },
+  "outputs": {
+    "lead_ingot": 2
+  }
+}

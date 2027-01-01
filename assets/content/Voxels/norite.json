@@ -3,11 +3,13 @@
   "description": "Host rock from 1000 to 1250 m down. Use it for structure.",
   "icon": "assets/art/voxels/norite/norite.png",
   "kind": "host",
-  "mine_seconds": 6,
+  "mine_seconds": 12,
   "placeable": true,
   "yields": "norite",
   "radioactive": false,
   "volatile": false,
   "material": "/Game/Astrosol/Terrain/Norite/Materials/MI_norite",
-  "material_slot": 7
+  "material_slot": 7,
+  "airtight": true,
+  "heat_leak": 1
 }

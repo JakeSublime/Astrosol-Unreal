@@ -3,7 +3,7 @@
   "description": "A high-value mineral in pyroxenite. Crush it into diamond grit.",
   "icon": "assets/art/voxels/diamond/diamond.png",
   "kind": "ore",
-  "mine_seconds": 7,
+  "mine_seconds": 14,
   "placeable": true,
   "yields": "diamond",
   "radioactive": false,
@@ -16,5 +16,7 @@
     "rarity": 2.2,
     "salt": 13211,
     "order": 11
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

@@ -2,6 +2,110 @@
 
 *Newest section at the top. A shipped change adds one new section. Older sections stay as they were written.*
 
+## Meteor width follows the crater, up to 23 m
+
+A meteor's width is now 20 percent of its crater's radius, and never more than 23 m. The old code doubled that share, so the largest basin meteors were about 45 m across. Smaller craters still make smaller meteors.
+
+## Meteors rebuilt as solid 3D puzzles
+
+All of the old meteor slicing, capping, and chunk code is gone. A meteor is now cut into closed, uneven, angular pieces that fill it completely, about 1 m each at 5 m or smaller and 2 m each above that. It shows as one mesh until the first mine. Mining removes exactly the aimed piece and shows the pieces behind it, so a hole can go right through. Small meteors throw their small rocks onto the ground. Larger meteors drop the mined piece as a chunk, and mining the chunk breaks the aimed half and leaves the other. Pieces cut off from the ground fall. Cutting runs on a worker thread, and hidden pieces are built a little at a time as the player gets close. Saves are version 2 and store which pieces are gone and where chunks lie. Version 1 saves still load, with their meteors whole. Crater ground now hides a meteor from mining unless the meteor is within 30 cm behind it. Launching with -game -AstrosolMeteorShots mines a small, a middle, and a large meteor, saves captures to temp/meteor_shots, and quits. It uses its own save file.
+
+## Meteor cut remesh
+
+Mining a meteor now seals the cut at once, redraws the remaining mesh, and rebuilds collision so the hole is closed and the inside stays shut. A large meteor's 2 m chunk gets simple collision and falls instead of staying in the hole. The quit warnings about ComplexAsSimple physics came from those stuck chunks.
+
+## Load and large meteor mining
+
+Load Game now puts an on-foot player back at the saved spot with walking and collision on, and holds them until the ground under that spot is solid. A large basin meteor now loses the aimed 2 m chunk. The earlier miss came from reading the aim in the wrong scale, which left the cell empty while the mine sound still played and the beam kept retrying.
+
+## Pause key P and pause-menu save
+
+P now opens and closes the pause menu, so play can be paused inside the Unreal editor. The pause menu has a Save button that writes the rolling autosave and starts the five-minute autosave timer again.
+
+## Main menu, autosave, and skip descent
+
+The game opens on a main menu with New Game, Load Game, dimmed Settings, and Exit. One rolling autosave writes every five minutes to temp/saves/autosave.sav and Load Game reads it. The save is a binary file: terrain edits use the voxel plugin compressed save, and the rest of the run is packed beside it. The Debug cheat tab can skip the drop-pod descent and land the seated player at once.
+
+## Meteor cut faces and mine progress
+
+A mined meteor cell now draws closed cut faces, the carved meteor stays in place, mining aim hits the meteor mesh on every side, and the beam shows meteor mine progress.
+
+## Meteor face carve and falling pickups
+
+Mining a meteor face now removes only that cell and redraws the rest as a closed mesh. The mined cell drops rocks from its outer surface, and those rocks use simple collision so they fall and roll.
+
+## Meteor piece mining and rock pickups
+
+Mining a meteor now hits the meteor through overlapping crater ground, sliced pieces keep capped cut faces, and breaking a 1 m piece drops basalt or breccia rocks from the outer surface so they can fall and roll.
+
+## Pickup rocks, meteor mining, and seated locker
+
+Looking at a small rock or a world pickup shows E beside the crosshair. A picked-up basalt or breccia rock stays that rock in the backpack, and two of those rocks grind into the matching sand. A whole meteor mines in the same time as a 1 m piece, and its collision follows the mesh so the side of a large meteor can be mined. E opens the drop pod locker from the seat after touchdown.
+
+## Pickup meshes, cable placement, and ladder climb
+
+Meteor and sphalerite pickups now load their drop meshes. The first cable click shows a tack, and switching items or opening inventory cancels that pending tack. Cable shows as a roll in the hand. Ladders climb up when you look up or walk toward them, and down when you look down or walk away. Electrolyte from basalt sand shares the electrolyte recipe group, and the lead ingot description names the sulfur battery.
+
+## Crafting recipe click no longer crashes
+
+Clicking a recipe in the crafting grid, including cable, rebuilds the details panel. The inventory widget now keeps its scroll boxes alive and skips any that were already cleared, so that click no longer crashes.
+
+## Gas, door, and ladder art origins
+
+Gas tanks, oxygenators, thermal control units, storage containers, doors, and ladders now sit on the floor of a 1 m cell, matching the art origins. Gas lines stay at the cell center and rebuild when a neighboring line, tank, or oxygenator is placed or removed. The tank sight glass scales from empty to full, the oxygenator takes only oxygen, and the door leaf swings away from the player on either hinge.
+
+## Meteors, cable spans, storage, ladders, and gas lines
+
+Broken boulders now leave a sphalerite pickup about 10 percent of the time. There are no sphalerite boulders. Cable hangs from tack to tack, one unit per meter. Meteors sit in medium-or-larger craters, scale to 20 percent of the crater radius, slice when mined, and drop pickups. Storage containers, ladders, gas tanks, gas lines, and the device door, oxygenator, and thermal control unit meshes are in play. A gas tank holds one gas at a time and feeds an oxygenator only through connected lines.
+
+## Device art for gas gear, door, thermal unit, storage, and ladder
+
+Device meshes for a 1 m gas tank, hard gas lines, a 1 m oxygenator, a sci-fi door, a thermal control unit, a storage container, and a ladder are in Content. Each piece fits its voxel space and looks like a machine or building part rather than a cube. Item files still point at the old placeholders until those meshes are wired.
+
+## Pressurized rooms
+
+Sealed rooms can now hold oxygen and heat. Regolith is not airtight. Other rock is airtight, and every rock wall leaks heat at the same rate. Basalt, breccia, and regolith bricks place as 1 m cubes, with a stand-in door. An oxygenator searches up to 32 m and 4096 air cells, says Searching, Enclosed space, or Open space with the reason, and fills the room from oxygen. One oxygen item fills 16 m3. A thermal control unit heats or cools a powered room. Underground temperature now starts at -50 C and still reaches 225 C at 2000 m. The suit stays on.
+
+## Full machine, brick, storage, and ore art
+
+Placeholder machine boxes are gone. Placed furnaces, crafters, generators, solar panels, lights, cables, and the first two batteries now draw their own meshes. Basalt, breccia, and regolith bricks are 1 m cubes with brick faces. Storage container and ladder meshes and icons are in Content. Sphalerite has its own terrain material, and boulder sphalerite drops keep the existing pickup meshes. Galena and cobaltite terrain maps were rebuilt with the same pass.
+
+## Suit power pauses with the machine screen
+
+Power from suit stays on only while that crafter or furnace screen is open. Closing the screen, turning the switch off, or losing power pauses the job and keeps the remaining time. Opening the screen and restoring power continues from there.
+
+## Suit power switch on machines
+
+A placed crafter or furnace screen shows whether it is powered. If the grid cannot supply it, Power from suit can be switched on. Suit power costs twice the normal craft energy, and the screen shows remaining suit energy.
+
+## Roadmap item art
+
+Placeholder icons are replaced for the bricks, carbon, nitrogen, silicone, glass, silicon wafer, plastic, sulfuric acid, pale ration, lead, zinc, cobalt, cable, batteries, light, solar panel, thermal generator, basic crafter, and basic furnace. Cable art is a handheld roll, a 1 m hanging span about 14 mm across, and a tack. Galena and cobaltite have their own voxel icons and terrain materials.
+
+## Furnace, crafter, and power
+
+Placed machines are in the game: basic crafter, arc furnace, thermal generator, solar panel, lights, cables, and the first two batteries. Recipes, power numbers, and screens live in JSON and Config/machines.cfg. Placeholder boxes and icons stand in until art arrives.
+
+The electrolytic battery is a Survival suit recipe so the first crafter can be built. The furnace recipe is 4 iron ingots, 12 basalt bricks, and 1 copper ingot. The Survival suit repair kit stays. Carbon still has no world source; the cheat menu can give it.
+
+## Meteor and drop art
+
+Twenty-four whole meteor meshes are in Content under Terrain/Meteors: basalt, breccia, and graphite, each in small, medium, large, and extra large, with two shapes. They use new pitted meteor materials based on M_MoonRock. Pickup meshes and icons for basalt, breccia, graphite, gold, diamond, iron, copper, and sphalerite are in Content under Items/Drops. Meteors are not placed or mined in the game yet.
+
+## Retort tabs, meteors taken out
+
+The inventory crafting column now has Crafter and Retort tabs. The G bind is gone.
+
+The stand-in meteor field is out of the game. Placement, sliced pieces, and meteor loot wait until that work is ready.
+
+## Mine times, retort, ores, and meteors
+
+Mine times now follow the decided table, from ice at 1.5 s through wolframite at 20 s. Surface rocks drop basalt or breccia, and the smallest rocks can be picked up with E.
+
+The suit retort opens with G and spends 0.25 suit energy per second. It melts ice, splits water, refines graphite into carbon, draws nitrogen from regolith sand, and fires sand into bricks. The suit crafter keeps electrolyte, pale rations, cable, and the cheaper recharger.
+
+Galena, sphalerite, and cobaltite spawn in their layers. Diamond ore can also drop a gemstone. Meteors sit in one third of medium-or-larger craters and break down into pickups. Graphite comes only from meteors.
+
 ## More ore in the ground
 
 Ore curves are higher, the spawn multiplier is 6, and pocket noise fills more of each site. Rarity numbers were lowered a little, cristobalite stays more common than iron, and ore now shows 80 percent ore with 20 percent host rock.

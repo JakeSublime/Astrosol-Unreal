@@ -3,7 +3,7 @@
   "description": "A rare-earth ore in norite. Rare earths are one resource. Refine it into rare earth concentrate.",
   "icon": "assets/art/voxels/merrillite/merrillite.png",
   "kind": "ore",
-  "mine_seconds": 3,
+  "mine_seconds": 15,
   "placeable": true,
   "yields": "merrillite",
   "radioactive": false,
@@ -16,5 +16,7 @@
     "rarity": 3.6,
     "salt": 11003,
     "order": 9
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

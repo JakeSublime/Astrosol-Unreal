@@ -3,7 +3,7 @@
   "description": "Copper metal in breccia. Smelt it into copper ingots.",
   "icon": "assets/art/voxels/native_copper/native_copper.png",
   "kind": "ore",
-  "mine_seconds": 3,
+  "mine_seconds": 5,
   "placeable": true,
   "yields": "native_copper",
   "radioactive": false,
@@ -14,8 +14,23 @@
     "min_depth": 5,
     "max_depth": 250,
     "rarity": 4.6,
-    "curve": [[5, 12], [127, 22], [250, 34]],
+    "curve": [
+      [
+        5,
+        12
+      ],
+      [
+        127,
+        22
+      ],
+      [
+        250,
+        34
+      ]
+    ],
     "salt": 3313,
     "order": 2
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

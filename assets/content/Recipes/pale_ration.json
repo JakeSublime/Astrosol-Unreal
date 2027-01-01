@@ -1,0 +1,17 @@
+{
+  "name": "Pale ration",
+  "description": "Makes two pale rations from carbon, nitrogen, hydrogen, and oxygen.",
+  "category": "Survival",
+  "tier": 0,
+  "seconds": 8,
+  "order": 8,
+  "inputs": {
+    "carbon": 1,
+    "nitrogen": 1,
+    "hydrogen": 1,
+    "oxygen": 1
+  },
+  "outputs": {
+    "pale_ration": 2
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Sphalerite",
+  "description": "A zinc ore in basalt. Smelt it into zinc ingots.",
+  "icon": "assets/art/voxels/sphalerite/sphalerite.png",
+  "kind": "ore",
+  "mine_seconds": 6,
+  "placeable": true,
+  "yields": "sphalerite",
+  "radioactive": false,
+  "volatile": false,
+  "material": "/Game/Astrosol/Terrain/Sphalerite/Materials/MI_sphalerite",
+  "material_slot": 26,
+  "spawn": {
+    "min_depth": 250,
+    "max_depth": 500,
+    "rarity": 4.2,
+    "salt": 8821,
+    "order": 15
+  },
+  "airtight": true,
+  "heat_leak": 1
+}

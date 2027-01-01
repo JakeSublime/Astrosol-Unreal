@@ -3,7 +3,7 @@
   "description": "A radioactive uranium ore in pyroxenite. Keep exposure short. Kept for later power.",
   "icon": "assets/art/voxels/zircon/zircon.png",
   "kind": "ore",
-  "mine_seconds": 8,
+  "mine_seconds": 17.5,
   "placeable": true,
   "yields": "zircon",
   "radioactive": true,
@@ -16,5 +16,7 @@
     "rarity": 2.2,
     "salt": 14321,
     "order": 12
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

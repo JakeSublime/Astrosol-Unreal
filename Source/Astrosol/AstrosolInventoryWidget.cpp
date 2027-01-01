@@ -3,6 +3,7 @@
 #include "Astrosol.h"
 #include "AstrosolCharacter.h"
 #include "AstrosolCraftRecipes.h"
+#include "AstrosolMachine.h"
 #include "AstrosolHudWidget.h"
 #include "AstrosolSurvivalComponent.h"
 #include "Components/Border.h"
@@ -105,9 +106,13 @@ void UAstrosolInventoryWidget::BuildScreen()
 	PinnedItem = EAstrosolItemId::None;
 
 	UAstrosolContainerComponent* Container = Inventory->GetOpenContainer();
+	AAstrosolMachine* Machine = Inventory->GetOpenMachine();
 	bTransfer = Container != nullptr;
-	const FName Key = Container ? Container->GetUiKey() : AstrosolItems::PieceKey(Inventory->GetSuitSlot());
-	const FString Fallback = Container ? TEXT("storage") : TEXT("crafter");
+	const FName Key = Machine ? Machine->GetUiKey()
+		: (Container ? Container->GetUiKey() : AstrosolItems::PieceKey(Inventory->GetSuitSlot()));
+	const FString Fallback = Machine
+		? (Machine->IsCrafter() ? TEXT("machine_crafter") : (Container ? TEXT("machine_fuel") : TEXT("machine_status")))
+		: (Container ? TEXT("storage") : TEXT("crafter"));
 	Screen = Resolve(Key, Fallback);
 	if (Screen.bCustom)
 	{
@@ -256,6 +261,18 @@ UWidget* UAstrosolInventoryWidget::BuildBlock(const FAstrosolUiBlock& Block, flo
 	{
 		UTextBlock* Label = Kit.Text(Block.Label, Theme().BodySize, Theme().Muted);
 		Label->SetAutoWrapText(true);
+		if (!Block.Bind.IsEmpty())
+		{
+			const FString Bind = Block.Bind;
+			Live.Add([this, Bind, Label]()
+			{
+				FString Value;
+				if (AstrosolUiData::ReadText(Bind, OwnerCharacter, Value))
+				{
+					SetText(Label, Value);
+				}
+			});
+		}
 		return Label;
 	}
 	if (Block.Type == TEXT("details"))
@@ -482,6 +499,29 @@ UWidget* UAstrosolInventoryWidget::BuildRecipes(const FAstrosolUiBlock& Block, f
 	UTextBlock* Unused = nullptr;
 	Add(Column, Kit.HeaderRow(AstrosolScreenUi::Or(Block.Label, TEXT("Crafting")), Unused), FMargin(0, 0, 0, 10));
 
+	const FName Station = GetInventory() ? GetInventory()->GetCraftStation() : FName(TEXT("suit"));
+	const bool bSuitStations = Station == FName(TEXT("suit")) || Station == FName(TEXT("retort"));
+	if (bSuitStations)
+	{
+		UHorizontalBox* StationRow = Kit.Make<UHorizontalBox>();
+		CrafterStationButton = Kit.Button(TEXT("Crafter"), EAstrosolButtonLook::Selected, [this]()
+		{
+			SelectCraftStation(FName(TEXT("suit")));
+		});
+		RetortStationButton = Kit.Button(TEXT("Retort"), EAstrosolButtonLook::Quiet, [this]()
+		{
+			SelectCraftStation(FName(TEXT("retort")));
+		});
+		Add(StationRow, CrafterStationButton, FMargin(0, 0, 8, 0), false, VAlign_Fill);
+		Add(StationRow, RetortStationButton, FMargin(0.0f), false, VAlign_Fill);
+		Add(Column, StationRow, FMargin(0, 0, 0, 10), false, HAlign_Left);
+	}
+	else
+	{
+		CrafterStationButton = nullptr;
+		RetortStationButton = nullptr;
+	}
+
 	UHorizontalBox* Filters = Kit.Make<UHorizontalBox>();
 	SearchField = Kit.Make<UEditableTextBox>();
 	StyleField(SearchField, T.BodySize, Kit.Accent);
@@ -527,8 +567,17 @@ void UAstrosolInventoryWidget::FillRecipes()
 	Tabs.Reset();
 	Tiles.Reset();
 	BuiltTier = GetInventory()->GetCrafterTier();
+	BuiltStation = GetInventory()->GetCraftStation();
+	if (CrafterStationButton)
+	{
+		CrafterStationButton->SetLook(BuiltStation != FName(TEXT("retort")) ? EAstrosolButtonLook::Selected : EAstrosolButtonLook::Quiet, Kit.Accent);
+	}
+	if (RetortStationButton)
+	{
+		RetortStationButton->SetLook(BuiltStation == FName(TEXT("retort")) ? EAstrosolButtonLook::Selected : EAstrosolButtonLook::Quiet, Kit.Accent);
+	}
 	TArray<EAstrosolRecipeId> Ids;
-	AstrosolCraft::RecipesForCrafter(BuiltTier, Ids);
+	AstrosolCraft::RecipesForCrafter(BuiltTier, Ids, BuiltStation);
 
 	TArray<FString> Categories;
 	TSet<FName> Groups;
@@ -545,7 +594,7 @@ void UAstrosolInventoryWidget::FillRecipes()
 		Tile.Id = Id;
 		Tile.Category = Recipe->Category;
 		Tile.Search = Recipe->Title + TEXT(" ") + Recipe->Category;
-		for (EAstrosolRecipeId Option : AstrosolCraft::OptionsFor(Id, BuiltTier))
+		for (EAstrosolRecipeId Option : AstrosolCraft::OptionsFor(Id, BuiltTier, BuiltStation))
 		{
 			const FAstrosolCraftRecipe* Way = AstrosolCraft::FindRecipe(Option);
 			if (!Way) continue;
@@ -603,11 +652,25 @@ void UAstrosolInventoryWidget::HandleSearchChanged(const FText& Text)
 	RefreshRecipes();
 }
 
+void UAstrosolInventoryWidget::SelectCraftStation(FName Station)
+{
+	UAstrosolInventoryComponent* Inventory = GetInventory();
+	if (!Inventory)
+	{
+		return;
+	}
+	Inventory->SetCraftStation(Station);
+	SelectedRecipe = EAstrosolRecipeId::None;
+	FillRecipes();
+	RefreshRecipes();
+	RefreshDetails();
+}
+
 void UAstrosolInventoryWidget::SelectRecipe(EAstrosolRecipeId Id)
 {
 	using namespace AstrosolUi;
 	HideActionMenu();
-	const bool bSame = SelectedRecipe == Id || (SelectedRecipe != EAstrosolRecipeId::None && AstrosolCraft::OptionsFor(Id, BuiltTier).Contains(SelectedRecipe));
+	const bool bSame = SelectedRecipe == Id || (SelectedRecipe != EAstrosolRecipeId::None && AstrosolCraft::OptionsFor(Id, BuiltTier, BuiltStation).Contains(SelectedRecipe));
 	if (!bSame || !bOptionChosen)
 	{
 		if (!bSame) CraftAmount = 1;
@@ -624,7 +687,7 @@ EAstrosolRecipeId UAstrosolInventoryWidget::AutoOption(EAstrosolRecipeId Id) con
 {
 	const UAstrosolInventoryComponent* Inventory = GetInventory();
 	if (!Inventory) return Id;
-	const TArray<EAstrosolRecipeId> Options = AstrosolCraft::OptionsFor(Id, BuiltTier);
+	const TArray<EAstrosolRecipeId> Options = AstrosolCraft::OptionsFor(Id, BuiltTier, BuiltStation);
 	for (EAstrosolRecipeId Option : Options)
 	{
 		if (Inventory->GetMaxCrafts(Option) > 0) return Option;
@@ -646,7 +709,7 @@ void UAstrosolInventoryWidget::RefreshRecipes()
 	using namespace AstrosolUi;
 	UAstrosolInventoryComponent* Inventory = GetInventory();
 	if (!Inventory || !RecipeWrap) return;
-	if (Inventory->GetCrafterTier() != BuiltTier) FillRecipes();
+	if (Inventory->GetCrafterTier() != BuiltTier || Inventory->GetCraftStation() != BuiltStation) FillRecipes();
 	for (const auto& Tab : Tabs)
 	{
 		Tab.Value->SetLook(Tab.Key == Category ? EAstrosolButtonLook::Selected : EAstrosolButtonLook::Quiet, Kit.Accent);
@@ -663,7 +726,7 @@ void UAstrosolInventoryWidget::RefreshRecipes()
 		++Visible;
 		Tile.Icon->SetRenderOpacity(Max > 0 ? 1.0f : 0.3f);
 		SetText(Tile.Count, Max > 0 ? FString::FromInt(Max) : FString());
-		const bool bPicked = Tile.Id == SelectedRecipe || (SelectedRecipe != EAstrosolRecipeId::None && AstrosolCraft::OptionsFor(Tile.Id, BuiltTier).Contains(SelectedRecipe));
+		const bool bPicked = Tile.Id == SelectedRecipe || (SelectedRecipe != EAstrosolRecipeId::None && AstrosolCraft::OptionsFor(Tile.Id, BuiltTier, BuiltStation).Contains(SelectedRecipe));
 		Tile.Button->SetLook(bPicked ? EAstrosolButtonLook::TileSelected : EAstrosolButtonLook::Tile, Kit.Accent);
 	}
 	Show(NoRecipes, Visible == 0);
@@ -844,7 +907,7 @@ void UAstrosolInventoryWidget::BuildItemDetails(EAstrosolItemId Id)
 	Blurb->SetAutoWrapText(true);
 	Blurb->SetLineHeightPercentage(1.15f);
 	UScrollBox* Scroll = Kit.Scroll(Blurb);
-	Scrolls.RemoveAll([](UScrollBox* S) { return !S->GetParent(); });
+	Scrolls.RemoveAll([](const TObjectPtr<UScrollBox>& S) { return !IsValid(S.Get()) || !S->GetParent(); });
 	Scrolls.Add(Scroll);
 	Add(Details, Scroll, FMargin(0.0f), true);
 	if (AstrosolItems::IsConsumable(Id))
@@ -913,7 +976,7 @@ void UAstrosolInventoryWidget::BuildRecipeDetails(EAstrosolRecipeId Id)
 			Ingredients.Add(Need);
 		}
 	};
-	const TArray<EAstrosolRecipeId> Options = AstrosolCraft::OptionsFor(Id, BuiltTier);
+	const TArray<EAstrosolRecipeId> Options = AstrosolCraft::OptionsFor(Id, BuiltTier, BuiltStation);
 	if (Options.Num() <= 1)
 	{
 		AddNeeds(*Recipe);
@@ -957,7 +1020,7 @@ void UAstrosolInventoryWidget::BuildRecipeDetails(EAstrosolRecipeId Id)
 	Blurb->SetLineHeightPercentage(1.15f);
 	Add(List, Blurb, FMargin(0, 12, 0, 0));
 	UScrollBox* Scroll = Kit.Scroll(List);
-	Scrolls.RemoveAll([](UScrollBox* S) { return !S->GetParent(); });
+	Scrolls.RemoveAll([](const TObjectPtr<UScrollBox>& S) { return !IsValid(S.Get()) || !S->GetParent(); });
 	Scrolls.Add(Scroll);
 	Add(Details, Scroll, FMargin(0.0f), true);
 

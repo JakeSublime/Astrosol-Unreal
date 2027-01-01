@@ -3,10 +3,12 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "AstrosolItemTypes.h"
+#include "AstrosolMeteorField.h"
 #include "AstrosolRockField.h"
 #include "VoxelIntBox.h"
 #include "AstrosolMiningComponent.generated.h"
 
+class AAstrosolCableRun;
 class AAstrosolCharacter;
 class AVoxelWorld;
 class UAstrosolConverterBeam;
@@ -43,6 +45,7 @@ public:
 	FName TerrainKeyAt(const FVector& WorldPoint, const FVector& Normal) const;
 	/** What the crosshair is on, for the debug overlay. Empty when nothing. */
 	FString DescribeAim() const;
+	const FAstrosolMeteorTarget& GetAimedMeteor() const { return AimedMeteor; }
 
 private:
 	UPROPERTY()
@@ -68,6 +71,13 @@ private:
 	bool bPlaceHeld = false;
 	bool bHasAim = false;
 	bool bAimingRock = false;
+	bool bAimingCube = false;
+	bool bAimingMeteor = false;
+	bool bCablePending = false;
+	FVector PendingCablePoint = FVector::ZeroVector;
+	TWeakObjectPtr<AAstrosolCableRun> PendingCableTack;
+	void ClearCablePending();
+	void ShowCableTack(const FVector& AtCm);
 	bool bConverterVisible = false;
 	bool bLoggedBedrockRefuse = false;
 	bool bLoggedOpenRefuse = false;
@@ -90,10 +100,13 @@ private:
 	FIntVector AimVoxel = FIntVector::ZeroValue;
 	EAstrosolItemId AimMaterial = EAstrosolItemId::None;
 	FAstrosolRockInfo AimedRock;
+	TWeakObjectPtr<class AAstrosolBuildCube> AimedCube;
+	FAstrosolMeteorTarget AimedMeteor;
 	// The target MineProgress belongs to.
 	FIntVector MinedVoxel = FIntVector::ZeroValue;
 	int32 MinedRockId = INDEX_NONE;
 	bool bMinedRock = false;
+	FAstrosolMeteorTarget MinedMeteor;
 	bool bLastHudBuriedHint = false;
 	int32 LastHudBuriedUncoveredPct = -1;
 	int32 LastHudBuriedNeededPct = -1;

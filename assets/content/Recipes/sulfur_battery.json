@@ -1,0 +1,17 @@
+{
+  "name": "Sulfur battery",
+  "description": "Builds a sulfur battery from sulfuric acid, lead, and plastic.",
+  "category": "Power",
+  "station": "crafter",
+  "tier": 1,
+  "seconds": 10,
+  "order": 51,
+  "inputs": {
+    "sulfuric_acid": 1,
+    "lead_ingot": 1,
+    "plastic": 1
+  },
+  "outputs": {
+    "sulfur_battery": 1
+  }
+}

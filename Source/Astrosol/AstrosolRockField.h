@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "AstrosolItemTypes.h"
 #include "AstrosolRockField.generated.h"
 
 class AActor;
@@ -13,6 +14,8 @@ struct FAstrosolRockInfo
 {
 	int32 Id = INDEX_NONE;
 	bool bBoulder = false;
+	bool bSmall = false;
+	EAstrosolItemId DropId = EAstrosolItemId::None;
 	/** Base seconds to mine, before the converter multiplier. */
 	float MineSeconds = 1.0f;
 	/** Fraction of the boulder in open air, 0..1. Always 1 for small rocks. */
@@ -47,6 +50,13 @@ public:
 
 	/** Actor that owns every rock mesh, or null. Useful for ignoring rocks in traces. */
 	AActor* GetRockActor() const;
+
+	void CopyBrokenDropKeys(TArray<uint64>& OutKeys) const;
+	void CopyDroppedRocks(TArray<uint64>& OutKeys, TArray<int32>& OutShapes, TArray<float>& OutScales, TArray<FTransform>& OutTransforms) const;
+	void RestoreBrokenDropKeys(const TArray<uint64>& Keys);
+	void RestoreDroppedRocks(const TArray<uint64>& Keys, const TArray<int32>& Shapes, const TArray<float>& Scales, const TArray<FTransform>& Transforms);
+	/** Hides rocks the layout already marked removed. */
+	void ApplySavedRemovals();
 
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;

@@ -3,7 +3,7 @@
   "description": "A magnesium mineral in pyroxenite. Refine it into magnesium powder.",
   "icon": "assets/art/voxels/olivine/olivine.png",
   "kind": "ore",
-  "mine_seconds": 3,
+  "mine_seconds": 10.5,
   "placeable": true,
   "yields": "olivine",
   "radioactive": false,
@@ -16,5 +16,7 @@
     "rarity": 5.8,
     "salt": 12107,
     "order": 10
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

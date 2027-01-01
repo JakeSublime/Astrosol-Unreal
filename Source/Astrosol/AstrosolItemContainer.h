@@ -85,6 +85,8 @@ public:
 	const FString& GetTitle() const { return Title; }
 	const TArray<FAstrosolItemStack>& GetSlots() const { return Slots; }
 	TArray<FAstrosolItemStack>& EditSlots() { return Slots; }
+	bool CanAccept(EAstrosolItemId Id) const;
+	void SetAcceptCheck(TFunction<bool(EAstrosolItemId)> InCheck);
 
 private:
 	UPROPERTY()
@@ -92,4 +94,5 @@ private:
 
 	FString Title;
 	FName UiKey;
+	TFunction<bool(EAstrosolItemId)> AcceptCheck;
 };

@@ -1,0 +1,22 @@
+{
+  "name": "Sulfur battery",
+  "description": "A stronger battery from sulfuric acid, lead, and plastic. Stores grid charge.",
+  "icon": "/Game/Astrosol/Items/Power/SulfurBattery/Icons/T_Icon_SulfurBattery",
+  "placeable": true,
+  "machine": {
+    "kind": "battery",
+    "tier": 1,
+    "battery_capacity": 140,
+    "size_cm": [
+      55,
+      45,
+      45
+    ],
+    "color": "#A08C32",
+    "mesh": "/Game/Astrosol/Items/Power/SulfurBattery/Meshes/SM_SulfurBattery"
+  },
+  "ui": {
+    "use_shared": true,
+    "template": "machine_status"
+  }
+}

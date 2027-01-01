@@ -270,6 +270,7 @@ bool UAstrosolInventoryWidget::HandleWheel(const FKey& Key, const FVector2D& Scr
 	}
 	for (UScrollBox* Scroll : Scrolls)
 	{
+		if (!IsValid(Scroll)) continue;
 		if (AstrosolTransferUi::IsUnder(Scroll, ScreenPosition))
 		{
 			const float Step = AstrosolUi::Theme().SlotSize * (Key == Settings.ScrollUpKey ? -1.0f : 1.0f);

@@ -3,11 +3,13 @@
   "description": "Host rock from 750 to 1000 m down. Use it for structure.",
   "icon": "assets/art/voxels/gabbro/gabbro.png",
   "kind": "host",
-  "mine_seconds": 6,
+  "mine_seconds": 10,
   "placeable": true,
   "yields": "gabbro",
   "radioactive": false,
   "volatile": false,
   "material": "/Game/Astrosol/Terrain/Gabbro/Materials/MI_gabbro",
-  "material_slot": 6
+  "material_slot": 6,
+  "airtight": true,
+  "heat_leak": 1
 }

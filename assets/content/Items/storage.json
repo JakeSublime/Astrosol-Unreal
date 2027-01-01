@@ -1,0 +1,21 @@
+{
+  "name": "Storage container",
+  "description": "A sealed crate for spare stacks. Place it in a shelter. E opens it.",
+  "icon": "/Game/Astrosol/Items/Storage/Storage/Icons/T_Icon_Storage",
+  "placeable": true,
+  "held": {
+    "meshes": "/Game/Astrosol/Items/Storage/Storage/Meshes",
+    "size_cm": 16
+  },
+  "machine": {
+    "kind": "storage",
+    "fuel_slots": 30,
+    "size_cm": [90, 70, 72],
+    "color": "#8A8478",
+    "mesh": "/Game/Astrosol/Items/Storage/Storage/Meshes/SM_Storage"
+  },
+  "ui": {
+    "use_shared": true,
+    "template": "storage"
+  }
+}

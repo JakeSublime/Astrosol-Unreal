@@ -7,6 +7,9 @@
 #include "AstrosolGameConfig.h"
 #include "AstrosolInventoryComponent.h"
 #include "AstrosolJumpJetComponent.h"
+#include "AstrosolMachine.h"
+#include "AstrosolPowerGrid.h"
+#include "AstrosolRoom.h"
 #include "AstrosolSoundBoard.h"
 #include "AstrosolSurvivalComponent.h"
 #include "AstrosolUiIcons.h"
@@ -250,6 +253,11 @@ namespace AstrosolUiPrivate
 				Fail(TEXT("AstrosolUi blocks"), FString::Printf(TEXT("%s: %s has unknown action '%s'"), *Where, *Block.Type, *Block.Action));
 				continue;
 			}
+			if (Block.Type == TEXT("text") && !Block.Bind.IsEmpty() && !AstrosolUiData::HasText(Block.Bind))
+			{
+				Fail(TEXT("AstrosolUi blocks"), FString::Printf(TEXT("%s: text has unknown bind '%s'"), *Where, *Block.Bind));
+				continue;
+			}
 			if (Block.Type == TEXT("tabs"))
 			{
 				const TArray<TSharedPtr<FJsonValue>>* Tabs = nullptr;
@@ -301,6 +309,7 @@ namespace AstrosolUiPrivate
 namespace AstrosolUiData
 {
 	static TMap<FString, TFunction<float(AAstrosolCharacter&)>> GValues;
+	static TMap<FString, TFunction<FString(AAstrosolCharacter&)>> GTexts;
 	static TMap<FString, TFunction<void(AAstrosolCharacter&)>> GActions;
 	static bool bReady = false;
 
@@ -335,20 +344,116 @@ namespace AstrosolUiData
 		GActions.Add(TEXT("suit.jump_jet"), [](AAstrosolCharacter& P) { if (P.GetJumpJet()) P.GetJumpJet()->Toggle(); });
 		GValues.Add(TEXT("craft.progress"), [](AAstrosolCharacter& P) { return P.GetInventory() ? P.GetInventory()->GetCraftProgress() * 100.0f : 0.0f; });
 		GValues.Add(TEXT("craft.queued"), [](AAstrosolCharacter& P) { return P.GetInventory() ? static_cast<float>(P.GetInventory()->GetCraftQueue().Num()) : 0.0f; });
+		GValues.Add(TEXT("power.generation"), [](AAstrosolCharacter& P)
+		{
+			AAstrosolMachine* Machine = P.GetInventory() ? P.GetInventory()->GetOpenMachine() : nullptr;
+			UAstrosolPowerGrid* Grid = UAstrosolPowerGrid::Get(&P);
+			return (Machine && Grid) ? Grid->GridGeneration(Machine) : 0.0f;
+		});
+		GValues.Add(TEXT("power.load"), [](AAstrosolCharacter& P)
+		{
+			AAstrosolMachine* Machine = P.GetInventory() ? P.GetInventory()->GetOpenMachine() : nullptr;
+			UAstrosolPowerGrid* Grid = UAstrosolPowerGrid::Get(&P);
+			return (Machine && Grid) ? Grid->GridLoad(Machine) : 0.0f;
+		});
+		GValues.Add(TEXT("power.storage"), [](AAstrosolCharacter& P)
+		{
+			AAstrosolMachine* Machine = P.GetInventory() ? P.GetInventory()->GetOpenMachine() : nullptr;
+			UAstrosolPowerGrid* Grid = UAstrosolPowerGrid::Get(&P);
+			return (Machine && Grid) ? Grid->GridStorage(Machine) : 0.0f;
+		});
+		GValues.Add(TEXT("power.cables"), [](AAstrosolCharacter& P)
+		{
+			AAstrosolMachine* Machine = P.GetInventory() ? P.GetInventory()->GetOpenMachine() : nullptr;
+			UAstrosolPowerGrid* Grid = UAstrosolPowerGrid::Get(&P);
+			return (Machine && Grid) ? static_cast<float>(Grid->GridCables(Machine)) : 0.0f;
+		});
+		GValues.Add(TEXT("machine.powered"), [](AAstrosolCharacter& P)
+		{
+			AAstrosolMachine* Machine = P.GetInventory() ? P.GetInventory()->GetOpenMachine() : nullptr;
+			UAstrosolPowerGrid* Grid = UAstrosolPowerGrid::Get(&P);
+			const bool bGrid = Machine && Grid && Grid->HasSupply(Machine);
+			const bool bSuit = Machine && Machine->IsSuitPowerOn();
+			return (bGrid || bSuit) ? 1.0f : 0.0f;
+		});
+		GValues.Add(TEXT("machine.suit_power"), [](AAstrosolCharacter& P)
+		{
+			AAstrosolMachine* Machine = P.GetInventory() ? P.GetInventory()->GetOpenMachine() : nullptr;
+			return (Machine && Machine->IsSuitPowerOn()) ? 1.0f : 0.0f;
+		});
+		GActions.Add(TEXT("machine.suit_power"), [](AAstrosolCharacter& P)
+		{
+			AAstrosolMachine* Machine = P.GetInventory() ? P.GetInventory()->GetOpenMachine() : nullptr;
+			if (Machine)
+			{
+				Machine->SetSuitPower(!Machine->IsSuitPowerOn());
+			}
+		});
+		GTexts.Add(TEXT("room.status"), [](AAstrosolCharacter& P)
+		{
+			AAstrosolMachine* Machine = P.GetInventory() ? P.GetInventory()->GetOpenMachine() : nullptr;
+			UAstrosolRoomSubsystem* Rooms = UAstrosolRoomSubsystem::Get(&P);
+			return Rooms ? Rooms->StatusText(Machine) : FString(TEXT("Searching."));
+		});
+		GTexts.Add(TEXT("room.reason"), [](AAstrosolCharacter& P)
+		{
+			AAstrosolMachine* Machine = P.GetInventory() ? P.GetInventory()->GetOpenMachine() : nullptr;
+			UAstrosolRoomSubsystem* Rooms = UAstrosolRoomSubsystem::Get(&P);
+			return Rooms ? Rooms->ReasonText(Machine) : FString(TEXT("Searching."));
+		});
+		GValues.Add(TEXT("room.volume"), [](AAstrosolCharacter& P)
+		{
+			AAstrosolMachine* Machine = P.GetInventory() ? P.GetInventory()->GetOpenMachine() : nullptr;
+			UAstrosolRoomSubsystem* Rooms = UAstrosolRoomSubsystem::Get(&P);
+			const FAstrosolRoom* Room = Rooms ? Rooms->FindRoomForMachine(Machine) : nullptr;
+			return Room ? Room->VolumeM3 : 0.0f;
+		});
+		GValues.Add(TEXT("room.oxygen"), [](AAstrosolCharacter& P)
+		{
+			AAstrosolMachine* Machine = P.GetInventory() ? P.GetInventory()->GetOpenMachine() : nullptr;
+			UAstrosolRoomSubsystem* Rooms = UAstrosolRoomSubsystem::Get(&P);
+			const FAstrosolRoom* Room = Rooms ? Rooms->FindRoomForMachine(Machine) : nullptr;
+			return Room ? Room->OxygenM3 : 0.0f;
+		});
+		GValues.Add(TEXT("room.temp"), [](AAstrosolCharacter& P)
+		{
+			AAstrosolMachine* Machine = P.GetInventory() ? P.GetInventory()->GetOpenMachine() : nullptr;
+			UAstrosolRoomSubsystem* Rooms = UAstrosolRoomSubsystem::Get(&P);
+			const FAstrosolRoom* Room = Rooms ? Rooms->FindRoomForMachine(Machine) : nullptr;
+			return Room ? Room->TempC : 0.0f;
+		});
+		GValues.Add(TEXT("room.cells"), [](AAstrosolCharacter& P)
+		{
+			AAstrosolMachine* Machine = P.GetInventory() ? P.GetInventory()->GetOpenMachine() : nullptr;
+			UAstrosolRoomSubsystem* Rooms = UAstrosolRoomSubsystem::Get(&P);
+			const FAstrosolRoom* Room = Rooms ? Rooms->FindRoomForMachine(Machine) : nullptr;
+			return Room ? static_cast<float>(Room->CellCount) : 0.0f;
+		});
 		GActions.Add(TEXT("close"), [](AAstrosolCharacter& P) { P.CloseInventory(); });
 		GActions.Add(TEXT("take_all"), [](AAstrosolCharacter& P) { if (P.GetInventory()) P.GetInventory()->MoveAllStacks(EAstrosolStackSide::Container); });
 		GActions.Add(TEXT("store_all"), [](AAstrosolCharacter& P) { if (P.GetInventory()) P.GetInventory()->MoveAllStacks(EAstrosolStackSide::Backpack); });
 	}
 
 	void RegisterValue(const FString& Name, TFunction<float(AAstrosolCharacter&)> Read) { Ensure(); GValues.Add(Name.ToLower(), MoveTemp(Read)); }
+	void RegisterText(const FString& Name, TFunction<FString(AAstrosolCharacter&)> Read) { Ensure(); GTexts.Add(Name.ToLower(), MoveTemp(Read)); }
 	void RegisterAction(const FString& Name, TFunction<void(AAstrosolCharacter&)> Run) { Ensure(); GActions.Add(Name.ToLower(), MoveTemp(Run)); }
 	bool HasValue(const FString& Name) { Ensure(); return GValues.Contains(Name); }
+	bool HasText(const FString& Name) { Ensure(); return GTexts.Contains(Name); }
 	bool HasAction(const FString& Name) { Ensure(); return GActions.Contains(Name); }
 
 	bool Read(const FString& Name, AAstrosolCharacter* Player, float& Out)
 	{
 		Ensure();
 		const auto* Fn = GValues.Find(Name);
+		if (!Fn || !Player) return false;
+		Out = (*Fn)(*Player);
+		return true;
+	}
+
+	bool ReadText(const FString& Name, AAstrosolCharacter* Player, FString& Out)
+	{
+		Ensure();
+		const auto* Fn = GTexts.Find(Name);
 		if (!Fn || !Player) return false;
 		Out = (*Fn)(*Player);
 		return true;

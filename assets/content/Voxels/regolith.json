@@ -9,5 +9,7 @@
   "radioactive": false,
   "volatile": false,
   "material": "/Game/Astrosol/Terrain/Regolith/Materials/MI_regolith",
-  "material_slot": 0
+  "material_slot": 0,
+  "airtight": false,
+  "heat_leak": 1
 }

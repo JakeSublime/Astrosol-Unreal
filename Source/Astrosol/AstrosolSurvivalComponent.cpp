@@ -5,6 +5,7 @@
 #include "AstrosolGameConfig.h"
 #include "AstrosolDevFlags.h"
 #include "AstrosolFlashlightComponent.h"
+#include "AstrosolRoom.h"
 #include "AstrosolShelter.h"
 #include "AstrosolSkyRig.h"
 #include "AstrosolSoundBoard.h"
@@ -274,6 +275,28 @@ float UAstrosolSurvivalComponent::GetDevStat(EAstrosolDevStat Stat) const
 	}
 }
 
+void UAstrosolSurvivalComponent::RestoreSave(
+	float InHealth,
+	float InHunger,
+	float InThirst,
+	float InOxygen,
+	float InSuitEnergy,
+	float InSuitIntegrity,
+	float InHydrogen,
+	float InCoreTempC,
+	float InRadiation)
+{
+	DevSetStat(EAstrosolDevStat::Health, InHealth);
+	DevSetStat(EAstrosolDevStat::Hunger, InHunger);
+	DevSetStat(EAstrosolDevStat::Thirst, InThirst);
+	DevSetStat(EAstrosolDevStat::Oxygen, InOxygen);
+	DevSetStat(EAstrosolDevStat::SuitEnergy, InSuitEnergy);
+	DevSetStat(EAstrosolDevStat::SuitIntegrity, InSuitIntegrity);
+	DevSetStat(EAstrosolDevStat::Hydrogen, InHydrogen);
+	DevSetStat(EAstrosolDevStat::Temperature, InCoreTempC);
+	DevSetStat(EAstrosolDevStat::Radiation, InRadiation);
+}
+
 void UAstrosolSurvivalComponent::DevSetStat(EAstrosolDevStat Stat, float Value)
 {
 	switch (Stat)
@@ -427,12 +450,18 @@ void UAstrosolSurvivalComponent::StepSurvival()
 
 	if (!AstrosolDevFlags::StatIsPaused(EAstrosolDevStat::Oxygen))
 	{
-		float OxygenRate = AstrosolSurvival::OxygenDrain() * DrainMul;
-		if (SuitIntegrity < AstrosolSurvival::IntegrityLeakBelow)
+		const AAstrosolCharacter* RoomCharacter = Cast<AAstrosolCharacter>(GetOwner());
+		UAstrosolRoomSubsystem* Rooms = UAstrosolRoomSubsystem::Get(this);
+		const bool bRoomAir = Rooms && Rooms->PlayerBreathesRoomAir(RoomCharacter);
+		if (!bRoomAir)
 		{
-			OxygenRate *= 2.0f;
+			float OxygenRate = AstrosolSurvival::OxygenDrain() * DrainMul;
+			if (SuitIntegrity < AstrosolSurvival::IntegrityLeakBelow)
+			{
+				OxygenRate *= 2.0f;
+			}
+			Oxygen = FMath::Max(0.0f, Oxygen - OxygenRate * Dt);
 		}
-		Oxygen = FMath::Max(0.0f, Oxygen - OxygenRate * Dt);
 	}
 
 	UAstrosolFlashlightComponent* Flashlight = nullptr;

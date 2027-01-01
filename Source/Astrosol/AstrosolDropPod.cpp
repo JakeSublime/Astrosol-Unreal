@@ -758,6 +758,60 @@ void AAstrosolDropPod::TurnOffScreens()
 	Screens.Reset();
 }
 
+void AAstrosolDropPod::SkipToLanded()
+{
+	if (Phase != EPhase::Holding && Phase != EPhase::Falling && Phase != EPhase::Braking && Phase != EPhase::Settling)
+	{
+		return;
+	}
+	UpdateDust(0.0f, 0.0f);
+	SetSmoke(0.0f);
+	SetHeight(0.0f);
+	EnterPhase(EPhase::Seated);
+	Kick(Settings.BumpCm / 8.0f, Settings.BumpCm);
+	UpdateShake(0.0f);
+	PlayCue(EAstrosolDropPodCue::ThrustersStop);
+	PlayCue(EAstrosolDropPodCue::RattleStop);
+	PlayCue(EAstrosolDropPodCue::Touchdown);
+	GetWorldTimerManager().SetTimer(SmokeTimer, this, &AAstrosolDropPod::TickSmokeFade, AstrosolDropPod::TimerStep, true);
+	GetWorldTimerManager().SetTimer(LockerTimer, this, &AAstrosolDropPod::UpdateLockerPrompt, LockerCheckSeconds, true);
+}
+
+bool AAstrosolDropPod::HasLeftSeat() const
+{
+	return Phase == EPhase::Exiting || Phase == EPhase::GettingUp || Phase == EPhase::Done;
+}
+
+void AAstrosolDropPod::RestoreLoadedRide(bool bPlayerOutside, bool bHatchGone)
+{
+	SkipToLanded();
+	if (Phase == EPhase::Holding || Phase == EPhase::Falling || Phase == EPhase::Braking || Phase == EPhase::Settling)
+	{
+		SkipToLanded();
+	}
+	if (bHatchGone || bPlayerOutside)
+	{
+		TurnOffScreens();
+		ShowPrompt(false);
+		PlayCue(EAstrosolDropPodCue::AlarmStop);
+		if (AlarmLight)
+		{
+			AlarmLight->SetIntensity(0.0f);
+			AlarmLight->SetVisibility(false);
+		}
+		if (Hatch)
+		{
+			Hatch->SetVisibility(false);
+			Hatch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
+		EnterPhase(bPlayerOutside ? EPhase::Done : EPhase::HatchOpen);
+	}
+	if (bPlayerOutside)
+	{
+		FinishRide();
+	}
+}
+
 void AAstrosolDropPod::CaptureSkipTo(bool bBlowHatch)
 {
 	if (bBlowHatch)

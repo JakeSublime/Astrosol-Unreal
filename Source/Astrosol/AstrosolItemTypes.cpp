@@ -160,6 +160,11 @@ namespace AstrosolItems
 		return AstrosolGameConfig::GetFloat(TEXT("craft_energy_per_sec"), CraftEnergyPerSecond);
 	}
 
+	float RetortEnergyPerSecondFromConfig()
+	{
+		return AstrosolGameConfig::GetFloat(TEXT("retort_energy_per_sec"), 0.25f);
+	}
+
 	float MineEnergyCost(EAstrosolItemId Id)
 	{
 		return MineSeconds(Id) * MineEnergyScaleFromConfig();

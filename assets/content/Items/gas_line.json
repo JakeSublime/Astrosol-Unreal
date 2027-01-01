@@ -1,0 +1,14 @@
+{
+  "name": "Gas line",
+  "description": "Hard tubing one meter long. Face-adjacent lines, tanks, and oxygenators join into a run.",
+  "icon": "/Game/Astrosol/Items/Building/GasLine/Icons/T_Icon_GasLine",
+  "placeable": true,
+  "build": {
+    "kind": "pipe",
+    "airtight": false,
+    "heat_leak": 1.0,
+    "size_cm": [100, 100, 100],
+    "color": "#8A9098",
+    "mesh": "/Game/Astrosol/Items/Building/GasLine/Meshes/SM_GasLine_00"
+  }
+}

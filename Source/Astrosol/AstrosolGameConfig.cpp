@@ -38,6 +38,7 @@ namespace AstrosolGameConfig
 			TEXT("ores.cfg"),
 			TEXT("terrain_shadow.cfg"),
 			TEXT("rocks.cfg"),
+			TEXT("meteors.cfg"),
 			TEXT("dust.cfg"),
 			TEXT("drop_pod.cfg"),
 			TEXT("inventory.cfg"),
@@ -46,6 +47,9 @@ namespace AstrosolGameConfig
 			TEXT("jump_jet.cfg"),
 			TEXT("footprints.cfg"),
 			TEXT("debug.cfg"),
+			TEXT("machines.cfg"),
+			TEXT("rooms.cfg"),
+			TEXT("save.cfg"),
 		};
 
 		FString ConfigPath(const TCHAR* FileName)

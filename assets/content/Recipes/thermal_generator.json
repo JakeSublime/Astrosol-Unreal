@@ -1,0 +1,17 @@
+{
+  "name": "Thermal generator",
+  "description": "Builds a thermal generator from iron, basalt bricks, copper, and glass.",
+  "category": "Deployables",
+  "tier": 0,
+  "seconds": 12,
+  "order": 61,
+  "inputs": {
+    "iron_ingot": 4,
+    "basalt_brick": 12,
+    "copper_ingot": 1,
+    "glass": 1
+  },
+  "outputs": {
+    "thermal_generator": 1
+  }
+}

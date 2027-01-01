@@ -3,7 +3,7 @@
   "description": "Aluminum ore in basalt. Smelt it into aluminum ingots.",
   "icon": "assets/art/voxels/anorthite/anorthite.png",
   "kind": "ore",
-  "mine_seconds": 5,
+  "mine_seconds": 6,
   "placeable": true,
   "yields": "anorthite",
   "radioactive": false,
@@ -16,5 +16,7 @@
     "rarity": 7.0,
     "salt": 4421,
     "order": 3
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

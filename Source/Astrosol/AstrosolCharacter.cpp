@@ -17,7 +17,12 @@
 #include "AstrosolJumpJetComponent.h"
 #include "AstrosolItemContainer.h"
 #include "AstrosolItemTypes.h"
+#include "AstrosolBuildCube.h"
+#include "AstrosolMachine.h"
+#include "AstrosolMainMenuWidget.h"
+#include "AstrosolSave.h"
 #include "AstrosolMiningComponent.h"
+#include "AstrosolPickup.h"
 #include "AstrosolMoonInvoker.h"
 #include "AstrosolRockField.h"
 #include "AstrosolSoundBoard.h"
@@ -400,7 +405,14 @@ void AAstrosolCharacter::BeginPlay()
 		const float StreamSeconds = FMath::Max(AstrosolGameConfig::GetFloat(TEXT("stream_timer_s"), 0.25f), 0.05f);
 		World->GetTimerManager().SetTimer(StreamTimer, this, &AAstrosolCharacter::TickWorldStream, StreamSeconds, true);
 	}
-	PrepareDropPod();
+	if (AstrosolControls::UiCaptureWanted())
+	{
+		PrepareDropPod();
+	}
+	else
+	{
+		ShowMainMenu();
+	}
 	StartUiCapture();
 }
 
@@ -424,9 +436,143 @@ void AAstrosolCharacter::PrepareDropPod()
 	}
 }
 
+void AAstrosolCharacter::ShowMainMenu()
+{
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController)
+	{
+		AstrosolLogFailure(TEXT("AstrosolCharacter main menu"), TEXT("AAstrosolCharacter::ShowMainMenu"), TEXT("The player controller is missing"));
+		PrepareDropPod();
+		return;
+	}
+	if (!MainMenuWidget)
+	{
+		MainMenuWidget = CreateWidget<UAstrosolMainMenuWidget>(PlayerController, UAstrosolMainMenuWidget::StaticClass());
+		if (!MainMenuWidget)
+		{
+			AstrosolLogFailure(TEXT("AstrosolCharacter main menu"), TEXT("AAstrosolCharacter::ShowMainMenu"), TEXT("Failed to create the main menu"));
+			PrepareDropPod();
+			return;
+		}
+		MainMenuWidget->SetOwnerCharacter(this);
+		MainMenuWidget->Build();
+	}
+	bMainMenuOpen = true;
+	bDropPodControlsLocked = true;
+	MainMenuWidget->AddToViewport(300);
+	ApplyCursorMode();
+}
+
+void AAstrosolCharacter::HideMainMenu()
+{
+	bMainMenuOpen = false;
+	if (MainMenuWidget)
+	{
+		MainMenuWidget->RemoveFromParent();
+	}
+	ApplyCursorMode();
+}
+
+void AAstrosolCharacter::StartNewGame()
+{
+	if (!bMainMenuOpen)
+	{
+		return;
+	}
+	HideMainMenu();
+	bDropPodControlsLocked = false;
+	PrepareDropPod();
+	if (!bSpawnHeld)
+	{
+		StartDropPod();
+	}
+	if (UAstrosolSaveSubsystem* Save = UAstrosolSaveSubsystem::Get(this))
+	{
+		Save->StartAutosave();
+	}
+}
+
+void AAstrosolCharacter::LoadSavedGame()
+{
+	if (!bMainMenuOpen)
+	{
+		return;
+	}
+	if (!UAstrosolSaveSubsystem::HasSaveFile())
+	{
+		AstrosolLogFailure(TEXT("AstrosolCharacter load"), TEXT("AAstrosolCharacter::LoadSavedGame"), TEXT("There is no autosave to load"));
+		return;
+	}
+	HideMainMenu();
+	bLoadPending = true;
+	bDropPodControlsLocked = false;
+	if (!bSpawnHeld)
+	{
+		BeginLoadedRun();
+	}
+}
+
+void AAstrosolCharacter::BeginLoadedRun()
+{
+	bLoadPending = false;
+	bLoadedRun = true;
+	PrepareDropPod();
+	if (!bSpawnHeld)
+	{
+		StartDropPod();
+	}
+	FinishLoadedRun();
+}
+
+void AAstrosolCharacter::FinishLoadedRun()
+{
+	if (!bLoadedRun)
+	{
+		return;
+	}
+	UAstrosolSaveSubsystem* Save = UAstrosolSaveSubsystem::Get(this);
+	if (!Save || !Save->LoadNow())
+	{
+		AstrosolLogFailure(TEXT("AstrosolCharacter load"), TEXT("AAstrosolCharacter::FinishLoadedRun"), TEXT("The autosave could not be loaded, so this run stays a new game"));
+	}
+	bLoadedRun = false;
+	if (Save)
+	{
+		Save->StartAutosave();
+	}
+}
+
+void AAstrosolCharacter::RestoreLoadedOnFoot()
+{
+	UnlockDropPodControls();
+	SetActorEnableCollision(false);
+	if (Survival)
+	{
+		Survival->SetPodLifeSupport(false);
+	}
+	if (Suit)
+	{
+		Suit->SetRidingDropPod(false);
+	}
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		if (PlayerController->PlayerCameraManager)
+		{
+			PlayerController->PlayerCameraManager->StopCameraFade();
+		}
+	}
+	bLoadGroundHold = true;
+	bSpawnHeld = true;
+	if (UWorld* World = GetWorld())
+	{
+		SpawnHoldStartSeconds = World->GetTimeSeconds();
+	}
+	BeginSpawnHold();
+}
+
 void AAstrosolCharacter::StartDropPod()
 {
-	if (!bDropPodPending)
+	if (bMainMenuOpen || !bDropPodPending)
 	{
 		return;
 	}
@@ -559,6 +705,77 @@ void AAstrosolCharacter::InteractPressed()
 	if (Pod && Pod->IsLookingAtLocker())
 	{
 		OpenContainer(Pod->GetLocker());
+		return;
+	}
+	if (bDropPodControlsLocked)
+	{
+		return;
+	}
+
+	UCameraComponent* Camera = FirstPersonCamera;
+	UWorld* World = GetWorld();
+	if (!Camera || !World || !Inventory)
+	{
+		return;
+	}
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector End = Start + Camera->GetForwardVector() * 600.0f;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(AstrosolPickup), true, this);
+	FHitResult Hit;
+	if (!World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)
+		&& !World->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, Params))
+	{
+		return;
+	}
+
+	if (AAstrosolPickup* Pickup = Cast<AAstrosolPickup>(Hit.GetActor()))
+	{
+		if (Pickup->GetItemId() == EAstrosolItemId::None || !Inventory->CanAddItem(Pickup->GetItemId(), 1))
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolCharacter pickup"),
+				TEXT("AAstrosolCharacter::InteractPressed"),
+				TEXT("Backpack has no room for the pickup"));
+			return;
+		}
+		Inventory->AddItem(Pickup->GetItemId(), 1);
+		Pickup->Destroy();
+		return;
+	}
+
+	if (AAstrosolBuildCube* Cube = Cast<AAstrosolBuildCube>(Hit.GetActor()))
+	{
+		if (Cube->IsDoor())
+		{
+			Cube->ToggleDoor(GetActorLocation());
+		}
+		return;
+	}
+
+	if (AAstrosolMachine* Machine = Cast<AAstrosolMachine>(Hit.GetActor()))
+	{
+		OpenMachine(Machine);
+		return;
+	}
+
+	if (UAstrosolRockField* Rocks = UAstrosolRockField::Get(this))
+	{
+		FAstrosolRockInfo Rock;
+		if (Rocks->FindRock(Hit, Rock) && Rock.bSmall)
+		{
+			if (Rock.DropId == EAstrosolItemId::None || !Inventory->CanAddItem(Rock.DropId, 1))
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolCharacter rock pickup"),
+					TEXT("AAstrosolCharacter::InteractPressed"),
+					TEXT("Backpack has no room for the small rock"));
+				return;
+			}
+			if (Rocks->BreakRock(Rock.Id))
+			{
+				Inventory->AddItem(Rock.DropId, 1);
+			}
+		}
 	}
 }
 
@@ -579,6 +796,61 @@ void AAstrosolCharacter::Tick(float DeltaSeconds)
 	}
 	ClampLookPitch();
 	ApplyUphillWalkSpeed();
+	TickLadder();
+	UpdatePickupPrompt();
+}
+
+void AAstrosolCharacter::UpdatePickupPrompt()
+{
+	UAstrosolHudWidget* Hud = HudWidget;
+	if (bDropPodControlsLocked)
+	{
+		return;
+	}
+	if (bInventoryOpen || bCheatMenuOpen || bPauseOpen)
+	{
+		if (bPickupPromptShown && Hud)
+		{
+			Hud->SetInteractPrompt(FString());
+			bPickupPromptShown = false;
+		}
+		return;
+	}
+	UCameraComponent* Camera = FirstPersonCamera;
+	UWorld* World = GetWorld();
+	if (!Hud || !Camera || !World)
+	{
+		return;
+	}
+
+	bool bShow = false;
+	const FVector Start = Camera->GetComponentLocation();
+	const FVector End = Start + Camera->GetForwardVector() * 600.0f;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(AstrosolPickupPrompt), true, this);
+	FHitResult Hit;
+	if (World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Params)
+		|| World->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, Params))
+	{
+		if (Cast<AAstrosolPickup>(Hit.GetActor()))
+		{
+			bShow = true;
+		}
+		else if (UAstrosolRockField* Rocks = UAstrosolRockField::Get(this))
+		{
+			FAstrosolRockInfo Rock;
+			bShow = Rocks->FindRock(Hit, Rock) && Rock.bSmall;
+		}
+	}
+	if (bShow)
+	{
+		Hud->SetInteractPrompt(TEXT("E"));
+		bPickupPromptShown = true;
+	}
+	else if (bPickupPromptShown)
+	{
+		Hud->SetInteractPrompt(FString());
+		bPickupPromptShown = false;
+	}
 }
 
 bool AAstrosolCharacter::IsFallDamageLocked() const
@@ -749,6 +1021,82 @@ void AAstrosolCharacter::ApplyUphillWalkSpeed()
 		}
 	}
 	Movement->MaxWalkSpeed = Speed;
+}
+
+void AAstrosolCharacter::TickLadder()
+{
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	UCapsuleComponent* Capsule = GetCapsuleComponent();
+	UWorld* World = GetWorld();
+	if (!Movement || !Capsule || !World || bSpawnHeld || bDropPodControlsLocked || bInventoryOpen)
+	{
+		return;
+	}
+
+	AAstrosolBuildCube* Ladder = nullptr;
+	const FVector Loc = GetActorLocation();
+	for (TActorIterator<AAstrosolBuildCube> It(World); It; ++It)
+	{
+		if (!It->IsLadder())
+		{
+			continue;
+		}
+		const FVector LadderLoc = It->GetActorLocation();
+		if (FVector::Dist2D(Loc, LadderLoc) < 70.0f && Loc.Z > LadderLoc.Z - 40.0f && Loc.Z < LadderLoc.Z + 220.0f)
+		{
+			Ladder = *It;
+			break;
+		}
+	}
+
+	if (!Ladder)
+	{
+		if (Movement->MovementMode == MOVE_Flying && !DevTools)
+		{
+			Movement->SetMovementMode(MOVE_Falling);
+		}
+		else if (Movement->MovementMode == MOVE_Flying && DevTools && !DevTools->IsFlying())
+		{
+			Movement->SetMovementMode(MOVE_Falling);
+		}
+		return;
+	}
+
+	const FVector ToLadder = (Ladder->GetActorLocation() - Loc).GetSafeNormal2D();
+	const FVector Input = GetLastMovementInputVector();
+	const float Toward = FVector::DotProduct(Input.GetSafeNormal2D(), ToLadder);
+	const bool bWalkIn = Toward > 0.2f
+		|| FMath::Abs(Input.Z) > 0.1f
+		|| Movement->MovementMode == MOVE_Flying;
+	if (!bWalkIn)
+	{
+		return;
+	}
+
+	Movement->SetMovementMode(MOVE_Flying);
+	const float LookPitch = FirstPersonCamera ? FirstPersonCamera->GetComponentRotation().Pitch : GetControlRotation().Pitch;
+	float Climb = 0.0f;
+	if (LookPitch > 20.0f)
+	{
+		Climb = 180.0f;
+	}
+	else if (LookPitch < -20.0f)
+	{
+		Climb = -180.0f;
+	}
+	else if (Toward > 0.2f)
+	{
+		Climb = 180.0f;
+	}
+	else if (Toward < -0.2f)
+	{
+		Climb = -180.0f;
+	}
+	FVector Vel = Movement->Velocity;
+	Vel.X *= 0.2f;
+	Vel.Y *= 0.2f;
+	Vel.Z = Climb;
+	Movement->Velocity = Vel;
 }
 
 namespace AstrosolLedge
@@ -1377,7 +1725,39 @@ void AAstrosolCharacter::TickWorldStream()
 				NearVoxelInvoker->bUnderground = PlayerIsUnderground();
 				NearVoxelInvoker->RefreshInvoker();
 			}
-			StartDropPod();
+			if (bLoadGroundHold)
+			{
+				bLoadGroundHold = false;
+				const AstrosolSpawnHold::FSweepSetup Sweep = AstrosolSpawnHold::MakeSweep(*this, VoxelInvoker);
+				FHitResult GroundHit;
+				if (GetWorld() && AstrosolSpawnHold::FindVoxelGround(GetWorld(), this, Sweep, GroundHit, nullptr))
+				{
+					const float HalfHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 96.0f;
+					const float FeetZ = GetActorLocation().Z - HalfHeight;
+					const float BuriedCm = GroundHit.ImpactPoint.Z - FeetZ;
+					if (BuriedCm > 8.0f && BuriedCm < 300.0f)
+					{
+						FVector Lifted = GetActorLocation();
+						Lifted.Z = GroundHit.ImpactPoint.Z + HalfHeight + 2.0f;
+						SetActorLocation(Lifted, false, nullptr, ETeleportType::TeleportPhysics);
+					}
+				}
+				SetActorEnableCollision(true);
+				bIgnoreSpawnLand = false;
+				return;
+			}
+			if (bMainMenuOpen)
+			{
+				return;
+			}
+			if (bLoadPending)
+			{
+				BeginLoadedRun();
+			}
+			else
+			{
+				StartDropPod();
+			}
 		}
 		else
 		{
@@ -1734,7 +2114,31 @@ void AAstrosolCharacter::ToggleInventory()
 	{
 		return;
 	}
+	if (Inventory)
+	{
+		Inventory->SetCraftStation(FName(TEXT("suit")));
+	}
 	SetInventoryOpen(!bInventoryOpen);
+}
+
+void AAstrosolCharacter::OpenMachine(AAstrosolMachine* Machine)
+{
+	EnsureHud();
+	if (!Machine || !Inventory || !InventoryWidget)
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolCharacter open machine"),
+			TEXT("AAstrosolCharacter::OpenMachine"),
+			TEXT("Machine, inventory, or inventory widget is missing"));
+		return;
+	}
+	Inventory->OpenMachine(Machine);
+	SetInventoryOpen(true);
+	if (!bInventoryOpen)
+	{
+		Inventory->CloseMachine();
+		Inventory->CloseContainer();
+	}
 }
 
 void AAstrosolCharacter::OpenContainer(UAstrosolContainerComponent* Container)
@@ -1806,6 +2210,7 @@ void AAstrosolCharacter::SetInventoryOpen(bool bOpen)
 		InventoryWidget->RemoveFromParent();
 		if (Inventory)
 		{
+			Inventory->CloseMachine();
 			Inventory->CloseContainer();
 		}
 	}
@@ -2048,7 +2453,7 @@ void AAstrosolCharacter::ApplyCursorMode()
 		}
 	}
 
-	if (bInventoryOpen || bCheatMenuOpen || bWristCursor || bPauseOpen)
+	if (bInventoryOpen || bCheatMenuOpen || bWristCursor || bPauseOpen || bMainMenuOpen)
 	{
 		const bool bCursorWasHidden = !PlayerController->bShowMouseCursor;
 		PlayerController->bShowMouseCursor = true;
@@ -2210,6 +2615,10 @@ void AAstrosolCharacter::PlaceCompleted()
 
 void AAstrosolCharacter::HandleEscape()
 {
+	if (bMainMenuOpen)
+	{
+		return;
+	}
 	if (bPauseOpen)
 	{
 		SetPauseMenuOpen(false);

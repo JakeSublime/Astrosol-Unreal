@@ -1,0 +1,16 @@
+{
+  "name": "Gas line",
+  "description": "Makes gas lines from a copper ingot and silicone.",
+  "category": "Deployables",
+  "station": "furnace",
+  "tier": 1,
+  "seconds": 6,
+  "order": 76,
+  "inputs": {
+    "copper_ingot": 1,
+    "silicone": 1
+  },
+  "outputs": {
+    "gas_line": 4
+  }
+}

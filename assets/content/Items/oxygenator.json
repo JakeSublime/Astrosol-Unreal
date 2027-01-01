@@ -1,0 +1,20 @@
+{
+  "name": "Oxygenator",
+  "description": "Pushes oxygen into an enclosed room. It takes oxygen from its slots or a gas tank on a connected line.",
+  "icon": "/Game/Astrosol/Items/Machines/Oxygenator/Icons/T_Icon_Oxygenator",
+  "placeable": true,
+  "machine": {
+    "kind": "oxygenator",
+    "suit_plug": true,
+    "power_draw": 0.5,
+    "fuel_slots": 2,
+    "fuel_a": "oxygen",
+    "size_cm": [100, 100, 100],
+    "color": "#6FA8C9",
+    "mesh": "/Game/Astrosol/Items/Machines/Oxygenator/Meshes/SM_Oxygenator"
+  },
+  "ui": {
+    "use_shared": true,
+    "template": "machine_oxygenator"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Cable",
+  "description": "Insulated copper power cable, about 14 mm across. One unit is one meter. It unrolls and hangs from tack to tack.",
+  "icon": "/Game/Astrosol/Items/Power/Cable/Icons/T_Icon_Cable",
+  "held": {
+    "meshes": "/Game/Astrosol/Items/Power/Cable/Meshes",
+    "size_cm": 18
+  },
+  "placeable": true,
+  "machine": {
+    "kind": "cable",
+    "tier": 0,
+    "size_cm": [20, 20, 20],
+    "color": "#B87333",
+    "mesh": "/Game/Astrosol/Items/Power/Cable/Meshes/SM_Cable"
+  }
+}

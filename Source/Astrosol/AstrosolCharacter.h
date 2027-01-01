@@ -14,6 +14,7 @@ class UAstrosolInventoryComponent;
 class UAstrosolInventoryWidget;
 class UAstrosolJumpJetComponent;
 class UAstrosolPauseWidget;
+class UAstrosolMainMenuWidget;
 class UAstrosolMiningComponent;
 class UAstrosolSuitComponent;
 class UAstrosolSurvivalComponent;
@@ -23,6 +24,7 @@ class UInputAction;
 class UInputMappingContext;
 class AVoxelWorld;
 class AAstrosolDropPod;
+class AAstrosolMachine;
 class UAstrosolMoonInvokerComponent;
 struct FInputActionValue;
 
@@ -98,6 +100,9 @@ class ASTROSOL_API AAstrosolCharacter : public ACharacter
 	UPROPERTY()
 	TObjectPtr<UAstrosolPauseWidget> PauseWidget;
 
+	UPROPERTY()
+	TObjectPtr<UAstrosolMainMenuWidget> MainMenuWidget;
+
 public:
 	AAstrosolCharacter();
 
@@ -123,10 +128,17 @@ public:
 	void SetWristRaised(bool bRaised);
 	bool IsPauseMenuOpen() const { return bPauseOpen; }
 	void SetPauseMenuOpen(bool bOpen);
+	bool IsMainMenuOpen() const { return bMainMenuOpen; }
+	void StartNewGame();
+	void LoadSavedGame();
+	AAstrosolDropPod* GetDropPod() const { return DropPod.Get(); }
+	AVoxelWorld* GetVoxelWorld() const { return FindVoxelWorld(); }
 	bool IsInventoryOpen() const { return bInventoryOpen; }
 	void CloseInventory();
 	/** Opens the backpack beside a container. */
 	void OpenContainer(UAstrosolContainerComponent* Container);
+	/** Opens the backpack beside a placed machine. */
+	void OpenMachine(AAstrosolMachine* Machine);
 	bool IsFallDamageLocked() const;
 	bool IsCheatMenuOpen() const { return bCheatMenuOpen; }
 	bool HasFocusedCheatStatField() const;
@@ -141,6 +153,8 @@ public:
 	/** Puts the player on the ground outside the pod and finishes the tumble without damage. */
 	void TumbleOutOfDropPod(const FVector& Location, const FRotator& Facing);
 	void UnlockDropPodControls();
+	/** Puts a loaded on-foot player back on their feet and holds them until ground collision exists there. */
+	void RestoreLoadedOnFoot();
 
 protected:
 	virtual void BeginPlay() override;
@@ -166,6 +180,10 @@ protected:
 	void UpdateTunnelLookAhead();
 	AVoxelWorld* FindVoxelWorld() const;
 	void PrepareDropPod();
+	void ShowMainMenu();
+	void HideMainMenu();
+	void BeginLoadedRun();
+	void FinishLoadedRun();
 	void FreeDropPodLook();
 	void StartDropPod();
 	void EjectPressed();
@@ -194,6 +212,8 @@ protected:
 	// PROTECTED FIX: uphill slowdown direction. Keep this fix; see "Protected fixes" in GAME_RULES.md.
 	// See AstrosolCharacter.cpp.
 	void ApplyUphillWalkSpeed();
+	void TickLadder();
+	void UpdatePickupPrompt();
 	void SprintPressed();
 	void SprintReleased();
 	void RefreshSprintHeld();
@@ -241,6 +261,11 @@ private:
 	bool bWristCursor = false;
 	bool bWristCursorWanted = false;
 	bool bPauseOpen = false;
+	bool bMainMenuOpen = false;
+	bool bLoadPending = false;
+	bool bLoadedRun = false;
+	bool bLoadGroundHold = false;
+	bool bPickupPromptShown = false;
 	FKey PauseKey;
 	FKey TakenJumpKey;
 	FKey TakenUseKey;

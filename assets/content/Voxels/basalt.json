@@ -3,11 +3,13 @@
   "description": "Host rock from 250 to 500 m down. Use it for structure.",
   "icon": "assets/art/voxels/basalt/basalt.png",
   "kind": "host",
-  "mine_seconds": 4,
+  "mine_seconds": 6,
   "placeable": true,
   "yields": "basalt",
   "radioactive": false,
   "volatile": false,
   "material": "/Game/Astrosol/Terrain/Basalt/Materials/MI_basalt",
-  "material_slot": 4
+  "material_slot": 4,
+  "airtight": true,
+  "heat_leak": 1
 }

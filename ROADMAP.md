@@ -4,7 +4,7 @@ Features that are not in the game yet. `Astrosol_Design.md` is the full picture 
 
 ## Needs to happen now or next
 
-These are decided. They are not in the game yet. Current play stays in `GAME_RULES.md` until each one ships. Where this list disagrees with an older note, this list wins.
+These are decided. Mine times, sands, the retort, suit recipes, and the new ores are in the game. Current play is in `GAME_RULES.md`. Where this list disagrees with an older note, this list wins. Cable is craftable once silicone is made in the furnace. Cable hangs from tack to tack. Meteors are in the game.
 
 #### Mine times
 Ice stays 1.5 s. Energy on break stays mine seconds times 0.1.
@@ -61,16 +61,16 @@ Crafted bricks and later crafted blocks are square building pieces. They are sep
 #### Sands and bricks
 Basalt sand is back on.
 
-- 2 basalt make 1 basalt sand. Level 0.
+- 2 basalt, or 2 basalt rocks, make 1 basalt sand. Level 0.
 - 2 dark basalt make 1 basalt sand. Level 0.
 - 2 regolith make 1 regolith sand.
 - 2 breccia, or the matching rock, make 1 breccia sand.
 
 Regolith sand, breccia sand, and basalt sand can substitute only when a recipe allows those sands. A recipe that names one sand uses only that sand. Nitrogen uses only regolith sand.
 
-Each of those three sands makes its own brick in the retort: 2 sand make 1 brick in 10 seconds. That gives regolith brick, breccia brick, and basalt brick.
+Each of those three sands makes its own brick in the retort: 2 sand make 1 brick in 10 seconds. That gives regolith brick, breccia brick, and basalt brick. Each brick is a 1 m cube with its own brick faces. Those cubes now place on a 1 m grid.
 
-Surface rocks and boulders drop their own material. A basalt rock gives basalt. A breccia rock gives breccia. The smallest surface rocks can be picked up. They do not have to be mined.
+Surface rocks and boulders drop their own material. A basalt rock stays a basalt rock. A breccia rock stays a breccia rock. Those rocks grind into the matching sand. The smallest surface rocks can be picked up. They do not have to be mined.
 
 #### Retort
 The survival retort starts on the suit. It handles heated Survival recipes. It uses 0.25 suit energy per second.
@@ -110,13 +110,13 @@ Galena sits in layer 2, basalt, from 250 to 500 m. Rarity 5.0. Mine time 4.5 s. 
 
 Cobaltite sits in layer 5, norite, from 1000 to 1250 m. Rarity 3.6. Mine time 15 s. Default depth curve. 5 cobaltite make 2 cobalt ingots.
 
-Sphalerite sits in layer 2. Rarity 4.2. Mine time 6 s. 5 sphalerite make 2 zinc ingots. About 15% of broken boulders also drop 1 sphalerite. Small rocks do not.
+Sphalerite sits in layer 2. Rarity 4.2. Mine time 6 s. 5 sphalerite make 2 zinc ingots. About 10% of broken boulders also leave 1 sphalerite pickup. There are no sphalerite boulders. Small rocks do not drop sphalerite.
 
 #### Diamond
 Mining diamond ore always gives the diamond ore, plus a 5% chance of a gemstone. The gemstone can be crushed into diamond grit, and it can have other uses later.
 
 #### Meteors
-Meteors are rock meshes, like boulders. Meteor size is 20% of the crater's radius. The biggest basins have a radius of up to 113 m, so the largest meteor is about 23 m. One third of medium-or-larger craters hold a meteor. Micro and small craters do not. A meteor can be partly buried.
+Meteors are rock meshes, like boulders. Meteor width is 20% of the crater's radius, and never more than 23 m. The biggest basins have a radius of up to 113 m, so the largest meteor is about 23 m across. One third of medium-or-larger craters hold a meteor. Micro and small craters do not. A meteor can be partly buried.
 
 A meteor is basalt, breccia, or graphite.
 
@@ -126,19 +126,21 @@ A meteor is basalt, breccia, or graphite.
 
 Breaking:
 
-- A meteor 5 m or smaller breaks in about 1 m pieces. Each broken 1 m piece drops 2 to 6 small pickup pieces. A larger meteor under 5 m has more 1 m pieces to break.
-- A meteor larger than 5 m drops about 2 m chunks. A 2 m chunk breaks into 1 m pieces. Each 1 m piece then drops the small pickups.
+- Done: a meteor is a solid 3D puzzle. Mining removes exactly the aimed piece, and a hole can be dug through. At 5 m or smaller the 1 m piece drops 2 to 6 small pickup pieces.
+- Done: above 5 m the aimed 2 m piece falls as a chunk. Mining the chunk breaks the aimed half into small pickups and leaves the other half to mine. Pieces cut off from the ground fall.
 - The 1 m pieces are not pickups. The small pieces are, like small surface rocks.
-- A pickup gives that meteor's own material. Gold, diamond, iron, copper, or graphite can come as the extra drop.
+- A basalt pickup is a basalt rock. A breccia pickup is a breccia rock. Graphite stays graphite. Gold, diamond, iron, copper, or graphite can come as the extra drop.
 
 Graphite exists only in meteors.
 
+Meteors place, scale, break into pieces, mine, drop, and save in the game.
+
 ## Critical additions
 
-These are decided. They wait on the basic crafter, the basic furnace, or carbon from meteors.
+These are decided. The furnace, crafter, generator, solar panel, lights, batteries, and their recipes are in the game. Placed machines draw their own meshes. Cable hangs from tack to tack. Bricks, storage, and ladders place. Graphite comes from meteors. Current play is in `GAME_RULES.md`.
 
 #### Level 1 furnace
-Glass, silicone, silicon wafers, and the basic suit repair kit are level 1. They are made in the basic furnace, not the retort.
+Glass, silicone, silicon wafers, and the basic suit repair kit are level 1. They are made in the basic furnace, not the retort. The furnace is a placed arc furnace. Recipe: 4 iron ingots, 12 basalt bricks, and 1 copper ingot.
 
 - Glass: 2 silica sand, 1 carbon, and 1 regolith sand or 1 breccia sand or 1 basalt sand make 3 glass.
 - Silicone: 2 silica sand and 1 carbon make 2 silicone.
@@ -146,7 +148,7 @@ Glass, silicone, silicon wafers, and the basic suit repair kit are level 1. They
 - Basic suit repair kit: 1 iron ingot, 1 silicone, and 1 glass.
 - Med kit: 1 glass, 1 silicone, and 1 iron ingot. This can stay as the current med kit for now.
 
-The suit starts at 50% integrity, and the locker holds 3 repair kits. More kits wait on the basic crafter and on carbon from meteors.
+The suit starts at 50% integrity, and the locker holds 3 repair kits. The Survival repair kit stays. The Basic kit is made in the furnace. Graphite comes from meteors and refines into carbon.
 
 #### Level 1 materials
 2 carbon and 1 hydrogen make 2 plastic.
@@ -158,7 +160,7 @@ Sulfuric acid: 1 sulfur and 1 water.
 Steel and hardened steel can wait.
 
 #### Machines, power, and lights
-The basic crafter starts with a suit plug and can run from suit energy. When it draws from the suit, it uses a multiplier of 2 on the normal craft cost. The current craft cost is 0.1 energy per second, so the suit draw is 0.2. If the base cost changes, the suit draw stays twice that cost. The crafter lights up when it is on or powered.
+The basic crafter and the arc furnace can run from suit energy. Their screen shows whether they are powered. If they are not, Power from suit can be switched on. Suit power stays on only while that screen is open. Closing it, turning the switch off, or losing power pauses the job and keeps the remaining time. Suit draw is twice the normal craft cost. The current craft cost is 0.1 energy per second, so the suit draw is 0.2. If the base cost changes, the suit draw stays twice that cost. The screen also shows remaining suit energy. The crafter lights up when it is on or powered.
 
 Basic crafter recipe, for now: 10 iron ingots, 3 copper ingots, 1 glass, and 1 electrolytic battery. This recipe will change later.
 
@@ -171,7 +173,7 @@ Lights: 1 silicon wafer, 1 silicone, 1 glass, and 1 copper ingot make 5 lights. 
 #### Batteries
 From worst to best:
 
-1. Electrolytic battery: 1 electrolyte, 1 copper ingot, and 1 iron ingot. Made in the basic crafter.
+1. Electrolytic battery: 1 electrolyte, 1 copper ingot, and 1 iron ingot. Made in the suit crafter so the first basic crafter can be built.
 2. Sulfur battery: 1 sulfuric acid, 1 lead ingot, and 1 plastic.
 3. Sodium battery.
 4. Lithium-ion battery.
@@ -237,7 +239,7 @@ Later, the companion can be an insect.
 Survival drain, the wrist display, inventory, the survival suit recipes, climate control, the survival jump jet, and the sprint cost are in the game. The suit work below is still ahead.
 
 #### Taking the suit off
-The suit can be taken off and swapped, but only inside a room pressurized with oxygen. Everywhere else it stays on. This arrives with the sealed rooms under Building.
+The suit can be taken off and swapped, but only inside a room pressurized with oxygen. Everywhere else it stays on. Sealed rooms can now hold oxygen. Taking the suit off is still ahead.
 
 #### Modular plates
 External plates have their own integrity and set how well the suit takes hits. Plates are swapped, crafted, and repaired.
@@ -385,13 +387,13 @@ When the research ends, every entry on the list has been learned.
 ### Building
 
 #### Stations
-Placed shelters, storage, and fabrication machines take over work the suit panel cannot do. Sealed rooms can hold atmosphere. A room pressurized with oxygen is the only place the suit can come off.
+Placed shelters, storage, and fabrication machines take over work the suit panel cannot do. Storage containers and ladders place. Sealed rooms can hold oxygen and heat. Brick cubes, a door, a gas tank, an oxygenator, a thermal control unit, and gas lines are in the game and use their device meshes. A room pressurized with oxygen is the only place the suit can come off, and taking the suit off is still ahead.
 
 #### Conveyors
 Ducts move materials from raw to component to finished part to the next tier.
 
 #### Ladders
-Ladders can be placed in the world and climbed up and down.
+Ladders place as 2 m metal sections. Walking into a ladder climbs it. Look up or walk toward the ladder to climb up. Look down or walk away to climb down.
 
 #### Elevators
 Long vertical travel is industrial lifts, not flight boots.
@@ -407,7 +409,7 @@ Weapons, turrets, barriers, and suit armor are researched and built for the deep
 ### Saves
 
 #### Save files
-One rolling autosave, about every 5 to 10 minutes, plus as many manual saves as you want. A save keeps the player, inventory, suit configuration, research progress, explored space, and edits. Continue and Load read it.
+One rolling autosave every 5 minutes is in the game, at `temp/saves/autosave.sav`. It keeps the player, inventory, suit, and edits. Manual saves, research progress, and explored space are still ahead. Load Game reads the autosave. Continue is still ahead.
 
 #### Death
 Reaching 0 health kills the player. If you die, you reload. There is no respawn. Death does not drop the backpack and does not reset stats.
@@ -423,10 +425,10 @@ The shared UI system, with JSON templates and per-object screens, is in the game
 A splash screen comes before the main menu.
 
 #### Main menu
-The game opens on a main menu with New Game, Continue, Load, Settings, and Exit.
+The game opens on a main menu with New Game, Load Game, dimmed Settings, and Exit. Continue and a working Settings screen are still ahead.
 
 #### Pause menu
-A basic pause menu with Resume and Quit game is in the game. Saving and settings will join it.
+The pause menu has Resume, Save, a mouse sensitivity slider, and Quit game. Save writes the rolling autosave and restarts the five-minute timer. Settings will join it.
 
 #### Readouts
 Grox keeps a dialogue log. The pack can show its energy list. Research status stays on a readout.

@@ -1181,6 +1181,36 @@ void FAstrosolMoonGeneratorInstance::GatherAcceptedCraters(
 	}
 }
 
+void FAstrosolMoonGeneratorInstance::GatherAcceptedCraterSites(
+	v_flt MinX,
+	v_flt MinY,
+	v_flt MaxX,
+	v_flt MaxY,
+	TArray<FAstrosolCraterSite>& Out) const
+{
+	Out.Reset();
+	TSet<FIntVector> Keys;
+	GatherAcceptedCraters(MinX, MinY, MaxX, MaxY, Keys);
+	Out.Reserve(Keys.Num());
+	for (const FIntVector& Key : Keys)
+	{
+		const FCraterDef Def = ReadCraterDef(Key.Z, Key.X, Key.Y);
+		if (!Def.bGeometry)
+		{
+			continue;
+		}
+		FAstrosolCraterSite Site;
+		Site.TierIndex = Key.Z;
+		Site.CellX = Key.X;
+		Site.CellY = Key.Y;
+		Site.Hash = Def.Hash;
+		Site.Cx = Def.Cx;
+		Site.Cy = Def.Cy;
+		Site.Radius = Def.Radius;
+		Out.Add(Site);
+	}
+}
+
 FAstrosolMoonGeneratorInstance::FCraterHit FAstrosolMoonGeneratorInstance::SampleAcceptedCrater(
 	v_flt X,
 	v_flt Y,

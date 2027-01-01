@@ -3,7 +3,7 @@
   "description": "A chromium ore in gabbro. Refine it into ferrochrome. Chromium hardens gear.",
   "icon": "assets/art/voxels/chromite/chromite.png",
   "kind": "ore",
-  "mine_seconds": 3,
+  "mine_seconds": 7.5,
   "placeable": true,
   "yields": "chromite",
   "radioactive": false,
@@ -16,5 +16,7 @@
     "rarity": 5.8,
     "salt": 8861,
     "order": 7
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

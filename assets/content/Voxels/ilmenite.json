@@ -3,7 +3,7 @@
   "description": "A titanium ore in dark basalt. Refine it into titanium sponge.",
   "icon": "assets/art/voxels/ilmenite/ilmenite.png",
   "kind": "ore",
-  "mine_seconds": 6,
+  "mine_seconds": 10,
   "placeable": true,
   "yields": "ilmenite",
   "radioactive": false,
@@ -16,5 +16,7 @@
     "rarity": 5.0,
     "salt": 6643,
     "order": 5
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

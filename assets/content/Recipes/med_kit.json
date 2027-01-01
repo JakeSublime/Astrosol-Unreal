@@ -1,0 +1,17 @@
+{
+  "name": "Med kit",
+  "description": "Builds a med kit from glass, silicone, and iron.",
+  "category": "Survival",
+  "station": "furnace",
+  "tier": 1,
+  "seconds": 10,
+  "order": 42,
+  "inputs": {
+    "glass": 1,
+    "silicone": 1,
+    "iron_ingot": 1
+  },
+  "outputs": {
+    "med_kit": 1
+  }
+}

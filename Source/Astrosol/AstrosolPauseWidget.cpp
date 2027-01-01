@@ -1,7 +1,9 @@
 #include "AstrosolPauseWidget.h"
 
+#include "Astrosol.h"
 #include "AstrosolCharacter.h"
 #include "AstrosolGameConfig.h"
+#include "AstrosolSave.h"
 #include "AstrosolUi.h"
 #include "Components/Slider.h"
 #include "Components/Border.h"
@@ -64,6 +66,16 @@ void UAstrosolPauseWidget::Build()
 	Slider->OnValueChanged.AddDynamic(this, &UAstrosolPauseWidget::HandleSensitivity);
 	Slider->OnMouseCaptureEnd.AddDynamic(this, &UAstrosolPauseWidget::SaveSensitivity);
 	Add(Column, Slider, FMargin(0, 0, 0, 20));
+	Add(Column, Kit.Button(TEXT("Save"), EAstrosolButtonLook::Normal, [this]()
+	{
+		UAstrosolSaveSubsystem* Save = UAstrosolSaveSubsystem::Get(this);
+		if (!Save || !Save->SaveNow())
+		{
+			AstrosolLogFailure(TEXT("AstrosolPause save"), TEXT("UAstrosolPauseWidget::Build"), TEXT("The pause menu could not write the save"));
+			return;
+		}
+		Save->StartAutosave();
+	}), FMargin(0, 0, 0, 10));
 	Add(Column, Kit.Button(TEXT("Quit game"), EAstrosolButtonLook::Normal, [this]()
 	{
 		UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);

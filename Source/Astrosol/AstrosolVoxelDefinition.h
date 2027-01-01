@@ -52,6 +52,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
 	bool bVolatile = false;
 
+	/** False when this ground cannot hold a sealed room. Regolith is not airtight. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	bool bAirtight = true;
+
+	/** How quickly a wall of this material lets the room return to its resting temperature. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
+	float HeatLeak = 1.0f;
+
 	/** Inventory piece granted when this voxel breaks. Empty when the voxel yields nothing. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Astrosol")
 	FName YieldItem;

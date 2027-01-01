@@ -3,11 +3,13 @@
   "description": "Host rock from 1500 to 1750 m down. Use it for structure.",
   "icon": "assets/art/voxels/peridotite/peridotite.png",
   "kind": "host",
-  "mine_seconds": 8,
+  "mine_seconds": 16,
   "placeable": true,
   "yields": "peridotite",
   "radioactive": false,
   "volatile": false,
   "material": "/Game/Astrosol/Terrain/Peridotite/Materials/MI_peridotite",
-  "material_slot": 9
+  "material_slot": 9,
+  "airtight": true,
+  "heat_leak": 1
 }

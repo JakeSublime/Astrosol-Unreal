@@ -1,0 +1,16 @@
+{
+  "name": "Silicone",
+  "description": "Makes silicone from silica sand and carbon.",
+  "category": "Materials",
+  "station": "furnace",
+  "tier": 1,
+  "seconds": 12,
+  "order": 11,
+  "inputs": {
+    "silica_sand": 2,
+    "carbon": 1
+  },
+  "outputs": {
+    "silicone": 2
+  }
+}

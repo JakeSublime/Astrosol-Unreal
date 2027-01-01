@@ -1,0 +1,14 @@
+{
+  "name": "Door",
+  "description": "A doorway. E opens and closes it. The leaf swings away from you. Closed, it seals a room.",
+  "icon": "/Game/Astrosol/Items/Building/Door/Icons/T_Icon_Door",
+  "placeable": true,
+  "build": {
+    "kind": "door",
+    "airtight": true,
+    "heat_leak": 1.0,
+    "size_cm": [100, 20, 100],
+    "color": "#8A8478",
+    "mesh": "/Game/Astrosol/Items/Building/Door/Meshes/SM_Door"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Solar panel",
+  "description": "Makes power in daylight. It needs a grid connection.",
+  "icon": "/Game/Astrosol/Items/Power/SolarPanel/Icons/T_Icon_SolarPanel",
+  "placeable": true,
+  "machine": {
+    "kind": "solar",
+    "tier": 1,
+    "power_make": 2,
+    "size_cm": [
+      140,
+      80,
+      20
+    ],
+    "color": "#284682",
+    "mesh": "/Game/Astrosol/Items/Power/SolarPanel/Meshes/SM_SolarPanel"
+  },
+  "ui": {
+    "use_shared": true,
+    "template": "machine_status"
+  }
+}

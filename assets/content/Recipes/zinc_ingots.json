@@ -1,0 +1,14 @@
+{
+  "name": "Zinc ingots",
+  "description": "Smelts sphalerite into zinc ingots.",
+  "category": "Materials",
+  "tier": 0,
+  "seconds": 10,
+  "order": 23,
+  "inputs": {
+    "sphalerite": 5
+  },
+  "outputs": {
+    "zinc_ingot": 2
+  }
+}

@@ -58,6 +58,8 @@ struct FAstrosolCraftJob
 
 	UPROPERTY()
 	bool bStarted = false;
+
+	FName Station;
 };
 
 namespace AstrosolItems
@@ -100,4 +102,5 @@ namespace AstrosolItems
 	float PlaceCooldownFromConfig();
 	float MineReachCmFromConfig();
 	float CraftEnergyPerSecondFromConfig();
+	float RetortEnergyPerSecondFromConfig();
 }

@@ -3,11 +3,13 @@
   "description": "Host rock from 1250 to 1500 m down. Use it for structure.",
   "icon": "assets/art/voxels/pyroxenite/pyroxenite.png",
   "kind": "host",
-  "mine_seconds": 6,
+  "mine_seconds": 14,
   "placeable": true,
   "yields": "pyroxenite",
   "radioactive": false,
   "volatile": false,
   "material": "/Game/Astrosol/Terrain/Pyroxenite/Materials/MI_pyroxenite",
-  "material_slot": 8
+  "material_slot": 8,
+  "airtight": true,
+  "heat_leak": 1
 }

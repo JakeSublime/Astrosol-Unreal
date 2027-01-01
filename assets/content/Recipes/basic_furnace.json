@@ -1,0 +1,16 @@
+{
+  "name": "Basic furnace",
+  "description": "Builds an arc furnace from iron, basalt bricks, and copper.",
+  "category": "Deployables",
+  "tier": 0,
+  "seconds": 12,
+  "order": 60,
+  "inputs": {
+    "iron_ingot": 4,
+    "basalt_brick": 12,
+    "copper_ingot": 1
+  },
+  "outputs": {
+    "basic_furnace": 1
+  }
+}

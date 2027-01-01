@@ -6,6 +6,7 @@
 #include "AstrosolDevFlags.h"
 #include "AstrosolGameConfig.h"
 #include "AstrosolItemContainer.h"
+#include "AstrosolMachine.h"
 #include "AstrosolSurvivalComponent.h"
 #include "GameFramework/Actor.h"
 
@@ -75,8 +76,45 @@ EAstrosolItemId UAstrosolInventoryComponent::GetUpgradeSlot(int32 Index) const
 	return UpgradeSlots.IsValidIndex(Index) ? UpgradeSlots[Index] : EAstrosolItemId::None;
 }
 
+void UAstrosolInventoryComponent::SetCraftStation(FName Station)
+{
+	CraftStation = Station.IsNone() ? FName(TEXT("suit")) : Station;
+}
+
+EAstrosolCraftTier UAstrosolInventoryComponent::GetCrafterTier() const
+{
+	const int32 Cheat = FMath::Clamp(AstrosolDevFlags::CrafterTier(), 0, 4);
+	if (AAstrosolMachine* Machine = OpenedMachine.Get())
+	{
+		return static_cast<EAstrosolCraftTier>(FMath::Clamp(FMath::Max(Machine->GetTier(), Cheat), 0, 4));
+	}
+	return static_cast<EAstrosolCraftTier>(Cheat);
+}
+
+FName UAstrosolInventoryComponent::GetCraftStation() const
+{
+	if (AAstrosolMachine* Machine = OpenedMachine.Get())
+	{
+		return Machine->GetStation();
+	}
+	return CraftStation;
+}
+
+const TArray<FAstrosolCraftJob>& UAstrosolInventoryComponent::GetCraftQueue() const
+{
+	if (AAstrosolMachine* Machine = OpenedMachine.Get())
+	{
+		return Machine->GetCraftQueue();
+	}
+	return CraftQueue;
+}
+
 FString UAstrosolInventoryComponent::GetCraftStatus() const
 {
+	if (AAstrosolMachine* Machine = OpenedMachine.Get())
+	{
+		return Machine->GetCraftStatus();
+	}
 	if (CraftQueue.Num() == 0)
 	{
 		return TEXT("Idle");
@@ -111,6 +149,10 @@ int32 UAstrosolInventoryComponent::CountAffordableCrafts(const FAstrosolCraftRec
 
 int32 UAstrosolInventoryComponent::GetMaxCrafts(EAstrosolRecipeId RecipeId) const
 {
+	if (AAstrosolMachine* Machine = OpenedMachine.Get())
+	{
+		return Machine->GetMaxCrafts(const_cast<UAstrosolInventoryComponent*>(this), RecipeId);
+	}
 	const FAstrosolCraftRecipe* Recipe = AstrosolCraft::FindRecipe(RecipeId);
 	if (!Recipe)
 	{
@@ -140,11 +182,11 @@ TArray<EAstrosolRecipeId> UAstrosolInventoryComponent::PlanGroupCrafts(EAstrosol
 	}
 	else
 	{
-		Options = AstrosolCraft::OptionsFor(First, GetCrafterTier());
+		Options = AstrosolCraft::OptionsFor(First, GetCrafterTier(), GetCraftStation());
 		Options.Remove(First);
 		Options.Insert(First, 0);
 	}
-	const int32 FreeSlots = AstrosolItems::CraftQueueSlots - CraftQueue.Num();
+	const int32 FreeSlots = AstrosolItems::CraftQueueSlots - GetCraftQueue().Num();
 	// Options can share an ingredient, such as water, so each planned craft sets its share aside.
 	TMap<EAstrosolItemId, int32> Left;
 	for (EAstrosolRecipeId Id : Options)
@@ -418,6 +460,10 @@ bool UAstrosolInventoryComponent::UseBackpackItem(int32 BackpackIndex)
 
 bool UAstrosolInventoryComponent::CancelQueuedJob(int32 Index)
 {
+	if (AAstrosolMachine* Machine = OpenedMachine.Get())
+	{
+		return Machine->CancelQueuedJob(Index);
+	}
 	if (!CraftQueue.IsValidIndex(Index) || CraftQueue[Index].bStarted)
 	{
 		return false;
@@ -428,6 +474,10 @@ bool UAstrosolInventoryComponent::CancelQueuedJob(int32 Index)
 
 float UAstrosolInventoryComponent::GetCraftProgress() const
 {
+	if (AAstrosolMachine* Machine = OpenedMachine.Get())
+	{
+		return Machine->GetCraftProgress();
+	}
 	if (CraftQueue.Num() == 0 || !CraftQueue[0].bStarted)
 	{
 		return 0.0f;
@@ -442,6 +492,10 @@ float UAstrosolInventoryComponent::GetCraftProgress() const
 
 bool UAstrosolInventoryComponent::QueueRecipe(EAstrosolRecipeId RecipeId, int32 Count)
 {
+	if (AAstrosolMachine* Machine = OpenedMachine.Get())
+	{
+		return Machine->QueueRecipe(this, RecipeId, Count);
+	}
 	if (Count <= 0)
 	{
 		return false;
@@ -466,6 +520,15 @@ bool UAstrosolInventoryComponent::QueueRecipe(EAstrosolRecipeId RecipeId, int32 
 		return false;
 	}
 
+	if (!AstrosolCraft::StationMatches(*Recipe, GetCraftStation()))
+	{
+		AstrosolLogFailure(
+			TEXT("AstrosolInventory craft station"),
+			TEXT("UAstrosolInventoryComponent::QueueRecipe"),
+			TEXT("Recipe belongs to a different suit station"));
+		return false;
+	}
+
 	bool bQueued = false;
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
@@ -483,6 +546,7 @@ bool UAstrosolInventoryComponent::QueueRecipe(EAstrosolRecipeId RecipeId, int32 
 		Job.OutputId = Recipe->OutputNum > 0 ? Recipe->Outputs[0].Id : Recipe->DisplayId;
 		Job.RemainingSeconds = Recipe->Seconds;
 		Job.bStarted = false;
+		Job.Station = Recipe->Station;
 		CraftQueue.Add(Job);
 		bQueued = true;
 	}
@@ -756,6 +820,57 @@ void UAstrosolInventoryComponent::GiveStartingKit()
 	StartingSupplies = Backpack.FilterByPredicate([](const FAstrosolItemStack& Stack) { return !Stack.IsEmpty(); });
 }
 
+void UAstrosolInventoryComponent::RestoreSave(
+	const TArray<FAstrosolItemStack>& InBackpack,
+	const TArray<FName>& InHotbar,
+	FName InSuit,
+	FName InConverter,
+	const TArray<FName>& InUpgrades,
+	const TArray<FName>& InRecipeKeys,
+	const TArray<float>& InRemaining,
+	const TArray<uint8>& InStarted,
+	int32 InSelectedHotbar)
+{
+	Held = FAstrosolItemStack();
+	HeldIndex = INDEX_NONE;
+	Backpack.SetNum(AstrosolItems::BackpackSlots);
+	for (int32 Index = 0; Index < Backpack.Num(); ++Index)
+	{
+		Backpack[Index] = InBackpack.IsValidIndex(Index) ? InBackpack[Index] : FAstrosolItemStack();
+	}
+	Hotbar.Init(EAstrosolItemId::None, AstrosolItems::HotbarSlots);
+	for (int32 Index = 0; Index < Hotbar.Num() && Index < InHotbar.Num(); ++Index)
+	{
+		Hotbar[Index] = AstrosolItems::ItemIdFromKey(InHotbar[Index]);
+	}
+	SuitSlot = AstrosolItems::ItemIdFromKey(InSuit);
+	ConverterSlot = AstrosolItems::ItemIdFromKey(InConverter);
+	UpgradeSlots.Init(EAstrosolItemId::None, AstrosolItems::UpgradeSlots);
+	for (int32 Index = 0; Index < UpgradeSlots.Num() && Index < InUpgrades.Num(); ++Index)
+	{
+		UpgradeSlots[Index] = AstrosolItems::ItemIdFromKey(InUpgrades[Index]);
+	}
+	CraftQueue.Reset();
+	UAstrosolContentRegistry* Content = UAstrosolContentRegistry::Get();
+	for (int32 Index = 0; Index < InRecipeKeys.Num(); ++Index)
+	{
+		const EAstrosolRecipeId RecipeId = Content ? Content->RecipeIdForKey(InRecipeKeys[Index]) : EAstrosolRecipeId::None;
+		const FAstrosolCraftRecipe* Recipe = AstrosolCraft::FindRecipe(RecipeId);
+		if (!Recipe)
+		{
+			continue;
+		}
+		FAstrosolCraftJob Job;
+		Job.RecipeId = Recipe->Id;
+		Job.OutputId = Recipe->OutputNum > 0 ? Recipe->Outputs[0].Id : Recipe->DisplayId;
+		Job.RemainingSeconds = InRemaining.IsValidIndex(Index) ? InRemaining[Index] : Recipe->Seconds;
+		Job.bStarted = InStarted.IsValidIndex(Index) && InStarted[Index] != 0;
+		Job.Station = Recipe->Station;
+		CraftQueue.Add(Job);
+	}
+	SelectedHotbar = FMath::Clamp(InSelectedHotbar, 0, AstrosolItems::HotbarSlots - 1);
+}
+
 void UAstrosolInventoryComponent::ClearBackpack()
 {
 	if (IsHolding() && HeldSide == EAstrosolStackSide::Backpack)
@@ -809,6 +924,7 @@ void UAstrosolInventoryComponent::StowStartingSupplies(UAstrosolContainerCompone
 void UAstrosolInventoryComponent::OpenContainer(UAstrosolContainerComponent* Container)
 {
 	ReturnHeld();
+	CloseMachine();
 	OpenedContainer = Container;
 }
 
@@ -821,6 +937,39 @@ void UAstrosolInventoryComponent::CloseContainer()
 UAstrosolContainerComponent* UAstrosolInventoryComponent::GetOpenContainer() const
 {
 	return OpenedContainer.Get();
+}
+
+void UAstrosolInventoryComponent::OpenMachine(AAstrosolMachine* Machine)
+{
+	ReturnHeld();
+	if (AAstrosolMachine* Previous = OpenedMachine.Get())
+	{
+		if (Previous != Machine)
+		{
+			Previous->SetSuitPower(false);
+		}
+	}
+	OpenedContainer.Reset();
+	OpenedMachine = Machine;
+	if (Machine && Machine->GetFuel() && Machine->GetFuel()->GetSlots().Num() > 0)
+	{
+		OpenedContainer = Machine->GetFuel();
+	}
+}
+
+void UAstrosolInventoryComponent::CloseMachine()
+{
+	ReturnHeld();
+	if (AAstrosolMachine* Machine = OpenedMachine.Get())
+	{
+		Machine->SetSuitPower(false);
+	}
+	OpenedMachine.Reset();
+}
+
+AAstrosolMachine* UAstrosolInventoryComponent::GetOpenMachine() const
+{
+	return OpenedMachine.Get();
 }
 
 TArray<FAstrosolItemStack>* UAstrosolInventoryComponent::SlotsFor(EAstrosolStackSide Side)
@@ -918,6 +1067,16 @@ EAstrosolStackResult UAstrosolInventoryComponent::PlaceHeld(EAstrosolStackSide S
 		{
 			return EAstrosolStackResult::Nothing;
 		}
+		if (Side == EAstrosolStackSide::Container)
+		{
+			if (UAstrosolContainerComponent* Container = OpenedContainer.Get())
+			{
+				if (!Container->CanAccept(Held.Id))
+				{
+					return EAstrosolStackResult::Nothing;
+				}
+			}
+		}
 		FAstrosolItemStack& Target = (*Slots)[Index];
 		const bool bOther = !Target.IsEmpty() && Target.Id != Held.Id;
 		const bool bWhole = Count >= Held.Count;
@@ -1007,6 +1166,16 @@ EAstrosolStackResult UAstrosolInventoryComponent::QuickMove(EAstrosolStackSide F
 	if (!Source || !Target || !Source->IsValidIndex(Index) || (*Source)[Index].IsEmpty())
 	{
 		return EAstrosolStackResult::Nothing;
+	}
+	if (From == EAstrosolStackSide::Backpack)
+	{
+		if (UAstrosolContainerComponent* Container = OpenedContainer.Get())
+		{
+			if (!Container->CanAccept((*Source)[Index].Id))
+			{
+				return EAstrosolStackResult::Nothing;
+			}
+		}
 	}
 	if (!AstrosolStacks::Move(*Source, Index, *Target))
 	{
@@ -1122,7 +1291,10 @@ void UAstrosolInventoryComponent::StepCrafting()
 	else
 	{
 		UAstrosolSurvivalComponent* Stats = Survival();
-		if (Stats && !Stats->ConsumeSuitEnergy(AstrosolItems::CraftEnergyPerSecondFromConfig() * AstrosolInventory::StepSeconds))
+		const float EnergyPerSec = (Job.Station == FName(TEXT("retort")))
+			? AstrosolItems::RetortEnergyPerSecondFromConfig()
+			: AstrosolItems::CraftEnergyPerSecondFromConfig();
+		if (Stats && !Stats->ConsumeSuitEnergy(EnergyPerSec * AstrosolInventory::StepSeconds))
 		{
 			return;
 		}

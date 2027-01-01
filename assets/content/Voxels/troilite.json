@@ -3,7 +3,7 @@
   "description": "A sulfur ore in basalt. Refine it into sulfur and iron.",
   "icon": "assets/art/voxels/troilite/troilite.png",
   "kind": "ore",
-  "mine_seconds": 3,
+  "mine_seconds": 4.5,
   "placeable": true,
   "yields": "troilite",
   "radioactive": false,
@@ -16,5 +16,7 @@
     "rarity": 5.0,
     "salt": 5531,
     "order": 4
-  }
+  },
+  "airtight": true,
+  "heat_leak": 1
 }

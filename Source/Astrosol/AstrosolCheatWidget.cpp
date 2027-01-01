@@ -3,6 +3,7 @@
 #include "Astrosol.h"
 #include "AstrosolCharacter.h"
 #include "AstrosolDevTools.h"
+#include "AstrosolDropPod.h"
 #include "AstrosolInventoryComponent.h"
 #include "AstrosolSurvivalComponent.h"
 #include "AstrosolUiIcons.h"
@@ -1511,6 +1512,30 @@ void UAstrosolCheatWidget::BuildDebugTab(UVerticalBox* Box)
 			GameSpeedLabels.Add(Label);
 		}
 		Box->AddChildToVerticalBox(SpeedRow);
+	}
+
+	AddSectionLabel(Box, TEXT("Drop pod"));
+	UButton* SkipDescent = MakeTextButton(TEXT("SkipDescent"), TEXT("Skip descent"));
+	if (SkipDescent)
+	{
+		BindClick(SkipDescent, [this]()
+		{
+			AAstrosolCharacter* Character = OwnerCharacter.Get();
+			AAstrosolDropPod* Pod = Character ? Character->GetDropPod() : nullptr;
+			if (Pod)
+			{
+				Pod->SkipToLanded();
+				RefreshCheatMenu();
+			}
+			else
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolCheat skip descent"),
+					TEXT("UAstrosolCheatWidget::BuildDebugTab"),
+					TEXT("The drop pod is missing"));
+			}
+		});
+		Box->AddChildToVerticalBox(SkipDescent);
 	}
 
 	AddSectionLabel(Box, TEXT("Footprints"));

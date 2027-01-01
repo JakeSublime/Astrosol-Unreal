@@ -44,7 +44,7 @@ bool AstrosolControls::UiCaptureWanted()
 #if UE_BUILD_SHIPPING
 		return false;
 #else
-		static const bool bWanted = FParse::Param(FCommandLine::Get(), TEXT("AstrosolUiShots"));
+		static const bool bWanted = FParse::Param(FCommandLine::Get(), TEXT("AstrosolUiShots")) || AstrosolControls::MeteorCheckWanted();
 		return bWanted;
 #endif
 }
@@ -69,7 +69,7 @@ void AAstrosolCharacter::BindGroupedKeys(UInputComponent* Input)
 	using AstrosolGameConfig::GetBind;
 	AstrosolControls::CheckConflicts();
 
-	PauseKey = GetBind(TEXT("pause"), EKeys::Escape);
+	PauseKey = GetBind(TEXT("pause"), EKeys::P);
 	Input->BindKey(PauseKey, IE_Pressed, this, &AAstrosolCharacter::HandleEscape).bExecuteWhenPaused = true;
 	if (PauseKey != EKeys::Escape)
 	{
@@ -252,6 +252,11 @@ void AAstrosolCharacter::StartUiCapture()
 {
 	if (!AstrosolControls::UiCaptureWanted())
 	{
+		return;
+	}
+	if (AstrosolControls::MeteorCheckWanted())
+	{
+		AstrosolControls::StartMeteorCheck(this);
 		return;
 	}
 	// -AstrosolUiShots: one launch photographs every screen and quits.

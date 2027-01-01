@@ -27,6 +27,7 @@ struct FAstrosolCraftRecipe
 	FString Blurb;
 	FString Category;
 	FName Group;
+	FName Station;
 };
 
 namespace AstrosolCraft
@@ -43,6 +44,7 @@ namespace AstrosolCraft
 		OutRecipe.Blurb = Asset.Blurb;
 		OutRecipe.Category = Asset.Category;
 		OutRecipe.Group = Asset.Group;
+		OutRecipe.Station = Asset.Station.IsNone() ? FName(TEXT("suit")) : Asset.Station;
 		OutRecipe.InputNum = Asset.Inputs.Num();
 		OutRecipe.Inputs.Reserve(OutRecipe.InputNum);
 		for (int32 Index = 0; Index < OutRecipe.InputNum; ++Index)
@@ -134,13 +136,24 @@ namespace AstrosolCraft
 		return static_cast<uint8>(RecipeTier) <= static_cast<uint8>(CrafterTier);
 	}
 
-	inline void RecipesForCrafter(EAstrosolCraftTier CrafterTier, TArray<EAstrosolRecipeId>& OutIds)
+	inline bool StationMatches(const FAstrosolCraftRecipe& Recipe, FName Station)
+	{
+		const FName Wanted = Station.IsNone() ? FName(TEXT("suit")) : Station;
+		const FName Have = Recipe.Station.IsNone() ? FName(TEXT("suit")) : Recipe.Station;
+		if (Wanted == FName(TEXT("crafter")))
+		{
+			return Have == Wanted || Have == FName(TEXT("suit"));
+		}
+		return Have == Wanted;
+	}
+
+	inline void RecipesForCrafter(EAstrosolCraftTier CrafterTier, TArray<EAstrosolRecipeId>& OutIds, FName Station = FName(TEXT("suit")))
 	{
 		OutIds.Reset();
 		EnsureCache();
 		for (const FAstrosolCraftRecipe& Recipe : CachedRecipes())
 		{
-			if (CrafterCanUse(CrafterTier, Recipe.Tier))
+			if (CrafterCanUse(CrafterTier, Recipe.Tier) && StationMatches(Recipe, Station))
 			{
 				OutIds.Add(Recipe.Id);
 			}
@@ -148,7 +161,7 @@ namespace AstrosolCraft
 	}
 
 	/** Every way this crafter can make the same thing as Id, in display order. Just Id when it has no group. */
-	inline TArray<EAstrosolRecipeId> OptionsFor(EAstrosolRecipeId Id, EAstrosolCraftTier CrafterTier)
+	inline TArray<EAstrosolRecipeId> OptionsFor(EAstrosolRecipeId Id, EAstrosolCraftTier CrafterTier, FName Station = FName(TEXT("suit")))
 	{
 		TArray<EAstrosolRecipeId> Options;
 		const FAstrosolCraftRecipe* Recipe = FindRecipe(Id);
@@ -163,7 +176,7 @@ namespace AstrosolCraft
 		}
 		for (const FAstrosolCraftRecipe& Other : CachedRecipes())
 		{
-			if (Other.Group == Recipe->Group && CrafterCanUse(CrafterTier, Other.Tier))
+			if (Other.Group == Recipe->Group && CrafterCanUse(CrafterTier, Other.Tier) && StationMatches(Other, Station))
 			{
 				Options.Add(Other.Id);
 			}

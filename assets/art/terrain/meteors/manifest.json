@@ -1,0 +1,278 @@
+{
+  "meteors": [
+    {
+      "name": "SM_MeteorBasaltSmallA",
+      "material": "basalt",
+      "size": "small",
+      "diameter_m": 3.5,
+      "variant": "A",
+      "file": "assets/art/terrain/meteors/meshes/basalt/SM_MeteorBasaltSmallA.glb"
+    },
+    {
+      "name": "SM_MeteorBasaltSmallB",
+      "material": "basalt",
+      "size": "small",
+      "diameter_m": 3.5,
+      "variant": "B",
+      "file": "assets/art/terrain/meteors/meshes/basalt/SM_MeteorBasaltSmallB.glb"
+    },
+    {
+      "name": "SM_MeteorBasaltMediumA",
+      "material": "basalt",
+      "size": "medium",
+      "diameter_m": 6.5,
+      "variant": "A",
+      "file": "assets/art/terrain/meteors/meshes/basalt/SM_MeteorBasaltMediumA.glb"
+    },
+    {
+      "name": "SM_MeteorBasaltMediumB",
+      "material": "basalt",
+      "size": "medium",
+      "diameter_m": 6.5,
+      "variant": "B",
+      "file": "assets/art/terrain/meteors/meshes/basalt/SM_MeteorBasaltMediumB.glb"
+    },
+    {
+      "name": "SM_MeteorBasaltLargeA",
+      "material": "basalt",
+      "size": "large",
+      "diameter_m": 11.0,
+      "variant": "A",
+      "file": "assets/art/terrain/meteors/meshes/basalt/SM_MeteorBasaltLargeA.glb"
+    },
+    {
+      "name": "SM_MeteorBasaltLargeB",
+      "material": "basalt",
+      "size": "large",
+      "diameter_m": 11.0,
+      "variant": "B",
+      "file": "assets/art/terrain/meteors/meshes/basalt/SM_MeteorBasaltLargeB.glb"
+    },
+    {
+      "name": "SM_MeteorBasaltXlA",
+      "material": "basalt",
+      "size": "xl",
+      "diameter_m": 18.0,
+      "variant": "A",
+      "file": "assets/art/terrain/meteors/meshes/basalt/SM_MeteorBasaltXlA.glb"
+    },
+    {
+      "name": "SM_MeteorBasaltXlB",
+      "material": "basalt",
+      "size": "xl",
+      "diameter_m": 18.0,
+      "variant": "B",
+      "file": "assets/art/terrain/meteors/meshes/basalt/SM_MeteorBasaltXlB.glb"
+    },
+    {
+      "name": "SM_MeteorBrecciaSmallA",
+      "material": "breccia",
+      "size": "small",
+      "diameter_m": 3.5,
+      "variant": "A",
+      "file": "assets/art/terrain/meteors/meshes/breccia/SM_MeteorBrecciaSmallA.glb"
+    },
+    {
+      "name": "SM_MeteorBrecciaSmallB",
+      "material": "breccia",
+      "size": "small",
+      "diameter_m": 3.5,
+      "variant": "B",
+      "file": "assets/art/terrain/meteors/meshes/breccia/SM_MeteorBrecciaSmallB.glb"
+    },
+    {
+      "name": "SM_MeteorBrecciaMediumA",
+      "material": "breccia",
+      "size": "medium",
+      "diameter_m": 6.5,
+      "variant": "A",
+      "file": "assets/art/terrain/meteors/meshes/breccia/SM_MeteorBrecciaMediumA.glb"
+    },
+    {
+      "name": "SM_MeteorBrecciaMediumB",
+      "material": "breccia",
+      "size": "medium",
+      "diameter_m": 6.5,
+      "variant": "B",
+      "file": "assets/art/terrain/meteors/meshes/breccia/SM_MeteorBrecciaMediumB.glb"
+    },
+    {
+      "name": "SM_MeteorBrecciaLargeA",
+      "material": "breccia",
+      "size": "large",
+      "diameter_m": 11.0,
+      "variant": "A",
+      "file": "assets/art/terrain/meteors/meshes/breccia/SM_MeteorBrecciaLargeA.glb"
+    },
+    {
+      "name": "SM_MeteorBrecciaLargeB",
+      "material": "breccia",
+      "size": "large",
+      "diameter_m": 11.0,
+      "variant": "B",
+      "file": "assets/art/terrain/meteors/meshes/breccia/SM_MeteorBrecciaLargeB.glb"
+    },
+    {
+      "name": "SM_MeteorBrecciaXlA",
+      "material": "breccia",
+      "size": "xl",
+      "diameter_m": 18.0,
+      "variant": "A",
+      "file": "assets/art/terrain/meteors/meshes/breccia/SM_MeteorBrecciaXlA.glb"
+    },
+    {
+      "name": "SM_MeteorBrecciaXlB",
+      "material": "breccia",
+      "size": "xl",
+      "diameter_m": 18.0,
+      "variant": "B",
+      "file": "assets/art/terrain/meteors/meshes/breccia/SM_MeteorBrecciaXlB.glb"
+    },
+    {
+      "name": "SM_MeteorGraphiteSmallA",
+      "material": "graphite",
+      "size": "small",
+      "diameter_m": 3.5,
+      "variant": "A",
+      "file": "assets/art/terrain/meteors/meshes/graphite/SM_MeteorGraphiteSmallA.glb"
+    },
+    {
+      "name": "SM_MeteorGraphiteSmallB",
+      "material": "graphite",
+      "size": "small",
+      "diameter_m": 3.5,
+      "variant": "B",
+      "file": "assets/art/terrain/meteors/meshes/graphite/SM_MeteorGraphiteSmallB.glb"
+    },
+    {
+      "name": "SM_MeteorGraphiteMediumA",
+      "material": "graphite",
+      "size": "medium",
+      "diameter_m": 6.5,
+      "variant": "A",
+      "file": "assets/art/terrain/meteors/meshes/graphite/SM_MeteorGraphiteMediumA.glb"
+    },
+    {
+      "name": "SM_MeteorGraphiteMediumB",
+      "material": "graphite",
+      "size": "medium",
+      "diameter_m": 6.5,
+      "variant": "B",
+      "file": "assets/art/terrain/meteors/meshes/graphite/SM_MeteorGraphiteMediumB.glb"
+    },
+    {
+      "name": "SM_MeteorGraphiteLargeA",
+      "material": "graphite",
+      "size": "large",
+      "diameter_m": 11.0,
+      "variant": "A",
+      "file": "assets/art/terrain/meteors/meshes/graphite/SM_MeteorGraphiteLargeA.glb"
+    },
+    {
+      "name": "SM_MeteorGraphiteLargeB",
+      "material": "graphite",
+      "size": "large",
+      "diameter_m": 11.0,
+      "variant": "B",
+      "file": "assets/art/terrain/meteors/meshes/graphite/SM_MeteorGraphiteLargeB.glb"
+    },
+    {
+      "name": "SM_MeteorGraphiteXlA",
+      "material": "graphite",
+      "size": "xl",
+      "diameter_m": 18.0,
+      "variant": "A",
+      "file": "assets/art/terrain/meteors/meshes/graphite/SM_MeteorGraphiteXlA.glb"
+    },
+    {
+      "name": "SM_MeteorGraphiteXlB",
+      "material": "graphite",
+      "size": "xl",
+      "diameter_m": 18.0,
+      "variant": "B",
+      "file": "assets/art/terrain/meteors/meshes/graphite/SM_MeteorGraphiteXlB.glb"
+    }
+  ],
+  "pickups": [
+    {
+      "name": "SM_DropBasaltA",
+      "material": "basalt",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropBasaltA.glb"
+    },
+    {
+      "name": "SM_DropBasaltB",
+      "material": "basalt",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropBasaltB.glb"
+    },
+    {
+      "name": "SM_DropBrecciaA",
+      "material": "breccia",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropBrecciaA.glb"
+    },
+    {
+      "name": "SM_DropBrecciaB",
+      "material": "breccia",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropBrecciaB.glb"
+    },
+    {
+      "name": "SM_DropGraphiteA",
+      "material": "graphite",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropGraphiteA.glb"
+    },
+    {
+      "name": "SM_DropGraphiteB",
+      "material": "graphite",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropGraphiteB.glb"
+    },
+    {
+      "name": "SM_DropGoldA",
+      "material": "gold",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropGoldA.glb"
+    },
+    {
+      "name": "SM_DropGoldB",
+      "material": "gold",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropGoldB.glb"
+    },
+    {
+      "name": "SM_DropDiamondA",
+      "material": "diamond",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropDiamondA.glb"
+    },
+    {
+      "name": "SM_DropDiamondB",
+      "material": "diamond",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropDiamondB.glb"
+    },
+    {
+      "name": "SM_DropIronA",
+      "material": "iron",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropIronA.glb"
+    },
+    {
+      "name": "SM_DropIronB",
+      "material": "iron",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropIronB.glb"
+    },
+    {
+      "name": "SM_DropCopperA",
+      "material": "copper",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropCopperA.glb"
+    },
+    {
+      "name": "SM_DropCopperB",
+      "material": "copper",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropCopperB.glb"
+    },
+    {
+      "name": "SM_DropSphaleriteA",
+      "material": "sphalerite",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropSphaleriteA.glb"
+    },
+    {
+      "name": "SM_DropSphaleriteB",
+      "material": "sphalerite",
+      "file": "assets/art/terrain/meteors/meshes/drops/SM_DropSphaleriteB.glb"
+    }
+  ]
+}

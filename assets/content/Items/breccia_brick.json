@@ -1,0 +1,17 @@
+{
+  "name": "Breccia brick",
+  "description": "A square building piece fired from breccia sand.",
+  "icon": "/Game/Astrosol/Items/Bricks/BrecciaBrick/Icons/T_Icon_BrecciaBrick",
+  "held": {
+    "meshes": "/Game/Astrosol/Items/Bricks/BrecciaBrick/Meshes",
+    "size_cm": 14
+  },
+  "placeable": true,
+  "build": {
+    "kind": "cube",
+    "airtight": true,
+    "heat_leak": 0.8,
+    "size_cm": [100, 100, 100],
+    "mesh": "/Game/Astrosol/Items/Bricks/BrecciaBrick/Meshes/SM_BrecciaBrick"
+  }
+}

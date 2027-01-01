@@ -23,7 +23,7 @@ The suit is a fully customizable exosuit. External plates determine protection a
 Mining converts mined material and volumes into type-specific energy stored in the backpack. That energy can only be converted back into the same material or its refined forms. This explains large storage capacity while preserving material identity. Ice and other volatiles serve multiple roles (oxygen, water, coolant, chemical feedstock, propellant).
 
 ## *Power Systems*
-Power is managed through cables, generators, and storage. Early power comes from solar arrays (daylight only) and small batteries. Later options include RTGs from radioactive materials, other generators, and advanced capacitors/supercapacitors.  
+Power is managed through cables, generators, and storage. Early power comes from a thermal generator, solar arrays in daylight, and small batteries. Later options include RTGs from radioactive materials, other generators, and advanced capacitors/supercapacitors.  
 
 A simplified electrical model tracks charge on a clear empty-to-full scale. Multiple independent grids are supported. A basic grid readout shows generation, load, storage levels, and cable status for any selected grid. Cable tiers affect capacity and range. Power is required for research compute, automation, and base systems.
 
@@ -48,7 +48,7 @@ Rebuild and advance in Unreal Engine 5.9. Gameplay work is C++. The world system
 
 1. Open `Astrosol.uproject` with Unreal Editor from `L:\UE5.9\UE_5.9`.
 2. If the editor asks to rebuild missing or outdated modules, rebuild.
-3. Play the default map, `MoonWorld` (`/Game/Maps/MoonWorld`).
+3. Play the default map, `MoonWorld` (`/Game/Maps/MoonWorld`). The game opens on a main menu. New Game starts a run. Load Game reads the autosave in `temp/saves`.
 
 Controls: WASD moves. The mouse looks. Space jumps. Left click mines or uses an item, right click places, Tab opens the inventory, E interacts, Q raises the wrist display with vitals and the map, and N toggles the flashlight. All binds are in `Config/controls.cfg`.
 

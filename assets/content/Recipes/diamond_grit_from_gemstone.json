@@ -1,0 +1,15 @@
+{
+  "name": "Diamond grit from gemstone",
+  "description": "Crushes a diamond gemstone into diamond grit.",
+  "category": "Materials",
+  "tier": 3,
+  "seconds": 15,
+  "order": 14,
+  "inputs": {
+    "diamond_gemstone": 1
+  },
+  "outputs": {
+    "diamond_grit": 2
+  },
+  "group": "diamond_grit"
+}

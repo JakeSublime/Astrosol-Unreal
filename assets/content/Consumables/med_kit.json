@@ -1,6 +1,6 @@
 {
   "name": "Med kit",
-  "description": "Medical kit. Use it to restore health. Nothing crafts it yet.",
+  "description": "Medical kit. Use it to restore health. The basic furnace can craft more.",
   "icon": "/Game/Astrosol/Items/Supplies/MedKit/Icons/T_Icon_MedKit",
   "held": {
     "meshes": "/Game/Astrosol/Items/Supplies/MedKit/Meshes",

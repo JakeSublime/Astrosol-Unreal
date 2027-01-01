@@ -1,0 +1,18 @@
+{
+  "name": "Suit repair kit",
+  "description": "Builds a repair kit from iron, silicone, and glass.",
+  "category": "Survival",
+  "station": "furnace",
+  "tier": 1,
+  "seconds": 10,
+  "order": 41,
+  "group": "suit_repair_kit",
+  "inputs": {
+    "iron_ingot": 1,
+    "silicone": 1,
+    "glass": 1
+  },
+  "outputs": {
+    "suit_repair_kit": 1
+  }
+}
