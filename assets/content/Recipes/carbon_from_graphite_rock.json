@@ -1,0 +1,16 @@
+{
+  "name": "Carbon",
+  "description": "Refines graphite rocks into carbon in the suit retort.",
+  "category": "Materials",
+  "group": "carbon",
+  "station": "retort",
+  "tier": 0,
+  "seconds": 15,
+  "order": 4,
+  "inputs": {
+    "graphite_rock": 2
+  },
+  "outputs": {
+    "carbon": 1
+  }
+}

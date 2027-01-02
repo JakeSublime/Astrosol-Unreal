@@ -13,7 +13,6 @@ namespace AstrosolMeteorChunkPrivate
 {
 	// Ground collision only exists close to the player, so a far chunk must not keep falling.
 	constexpr double FreezeCm = 3000.0;
-	constexpr float SlideSeconds = 0.55f;
 
 	UPhysicalMaterial* Slick()
 	{
@@ -81,43 +80,19 @@ void AAstrosolMeteorChunk::BuildBody()
 
 void AAstrosolMeteorChunk::Release(const FVector& Out, const FVector& Aside)
 {
+	(void)Out;
+	(void)Aside;
 	// The chunk may pass through the player while it comes loose, so it never traps or throws them.
 	bPassesPlayer = true;
 	Mesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
-	if (Out.IsNearlyZero())
-	{
-		StartFalling(FVector::ZeroVector);
-		return;
-	}
-	SlideStart = GetActorLocation();
-	SlideOut = Out;
-	SlideAside = Aside;
-	SlideTime = 0.0f;
-	bSliding = true;
-	SetActorTickEnabled(true);
+	// Stay where the piece was cut. Gravity starts at once, with no slide or shove.
+	StartFalling(FVector::ZeroVector);
 }
 
 void AAstrosolMeteorChunk::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (!bSliding)
-	{
-		SetActorTickEnabled(false);
-		return;
-	}
-	// On the frame only while the chunk slides out of its hole, because that motion is visible.
-	using AstrosolMeteorChunkPrivate::SlideSeconds;
-	SlideTime += DeltaSeconds;
-	const float OutDone = FMath::Min(1.0f, SlideTime / SlideSeconds);
-	const bool bAside = !SlideAside.IsNearlyZero();
-	const float AsideDone = bAside ? FMath::Clamp((SlideTime - SlideSeconds * 0.7f) / SlideSeconds, 0.0f, 1.0f) : 1.0f;
-	SetActorLocation(SlideStart + SlideOut * (OutDone * OutDone) + SlideAside * (AsideDone * AsideDone));
-	if (OutDone >= 1.0f && AsideDone >= 1.0f)
-	{
-		bSliding = false;
-		SetActorTickEnabled(false);
-		StartFalling((bAside ? SlideAside : SlideOut).GetSafeNormal() * 200.0);
-	}
+	SetActorTickEnabled(false);
 }
 
 void AAstrosolMeteorChunk::StartFalling(const FVector& Velocity)
@@ -198,7 +173,7 @@ FVector AAstrosolMeteorChunk::GetCenter() const
 
 bool AAstrosolMeteorChunk::IsMoving() const
 {
-	return bSliding || (Mesh->IsSimulatingPhysics() && Mesh->RigidBodyIsAwake() && Mesh->GetPhysicsLinearVelocity().Size() > 25.0);
+	return Mesh->IsSimulatingPhysics() && Mesh->RigidBodyIsAwake() && Mesh->GetPhysicsLinearVelocity().Size() > 25.0;
 }
 
 void AAstrosolMeteorChunk::Wake()
@@ -212,7 +187,7 @@ void AAstrosolMeteorChunk::Wake()
 void AAstrosolMeteorChunk::UpdateNear(const APawn* Pawn)
 {
 	using namespace AstrosolMeteorChunkPrivate;
-	if (bSliding || !Pawn)
+	if (!Pawn)
 	{
 		return;
 	}

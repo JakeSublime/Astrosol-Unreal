@@ -26,8 +26,10 @@ public:
 	void ApplySunGlare(const FVector2D& SunUV, float Strength, float Aspect, float Look, float Size, float Peak, float RayLength, float Shade);
 	void HideSunGlare();
 	void SetBuriedBoulderHint(bool bShow, float Uncovered, float UncoveredNeeded);
-	/** Interaction prompt below the crosshair. Empty text hides it. */
+	/** Non-empty text turns the crosshair cyan. The letter prompt is not drawn. */
 	void SetInteractPrompt(const FString& Text);
+	/** One Grox line under the boot text. Empty text hides it. */
+	void SetGroxNotice(const FString& Text);
 	/** Jump jet gauge under the crosshair. Stamina is 0 to 1 and Hydrogen is 0 to 100. */
 	void SetJumpJetGauge(bool bShow, float Stamina, bool bLockedOut, float Hydrogen);
 	int32 HotbarIndexAtScreenPosition(const FVector2D& ScreenPosition) const;
@@ -71,6 +73,14 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UWidget> CrosshairRoot;
+
+	UPROPERTY()
+	TArray<TObjectPtr<UImage>> CrosshairBars;
+
+	bool bInteractReady = false;
+
+	UPROPERTY()
+	TObjectPtr<UTextBlock> GroxNoticeText;
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> BuriedBoulderText;

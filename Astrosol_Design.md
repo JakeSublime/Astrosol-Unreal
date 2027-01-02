@@ -74,7 +74,8 @@ Top band of the design. These features play now.
 - Basalt and breccia rocks and boulders cover the surface.
 - Boulders sit partly buried. Dig around one until 80% is uncovered to mine it.
 - A broken boulder drops small rocks. About 10% of broken boulders also leave 1 sphalerite pickup on the ground. There are no sphalerite boulders. Sphalerite terrain and those pickups have their own art.
-- Small rocks stay basalt rocks or breccia rocks in the backpack, matching the rock. The smallest can be picked up. Two of those rocks make the matching sand. Looking at a small rock shows E beside the crosshair.
+- Small rocks stay basalt rocks or breccia rocks in the backpack, matching the rock. The smallest can be picked up. Two of those rocks make the matching sand. Looking at a small rock turns the crosshair cyan blue.
+- Trying to mine a boulder that is too buried makes Grox say how buried it is and that it must be at most 20 percent covered.
 
 ### Sky
 
@@ -122,7 +123,7 @@ Top band of the design. These features play now.
 - The game opens on a main menu with New Game, Load Game, dimmed Settings, and Exit.
 - One rolling autosave writes every 5 minutes to `temp/saves/autosave.sav`. Load Game reads it. Quit does not write a save of its own. An on-foot load returns the player to the saved spot on the ground. A load made in the drop pod returns them to the seat.
 - Reaching 0 health does not end the run.
-- Grox shows fixed text on a see-through panel.
+- Grox shows fixed boot text on a see-through panel, and a buried-boulder line when a mine is refused.
 - Cheat menu on F1: stats, fly, noclip, items, crafter tier, time, teleport, and debug views. Debug can skip the drop-pod descent and land the seated player at once.
 
 ### Technical
@@ -163,8 +164,8 @@ Lower band of the design. These features are not in the game yet.
 - About 10% of graphite meteors hold gold. About 2% of graphite meteors hold diamond. Diamond also stays in layer 6.
 - Basalt and breccia meteors can also hold a mixed-in metal: 45% graphite, 35% iron, 20% copper.
 - A meteor is a solid 3D puzzle of uneven, angular pieces, about 1 m each at 5 m or smaller and about 2 m each above that. It is one mesh until the first mine. Mining removes exactly the aimed piece and shows the pieces behind it, so a hole can go right through. At 5 m or smaller the piece disappears and drops 2 to 6 small pickups on the ground.
-- Above 5 m the mined 2 m piece falls to the ground as a chunk. Mining the chunk breaks the aimed half into small pickups, and the other half waits to be mined. Pieces cut off from the ground fall too.
-- The 1 m pieces are not pickups. A basalt pickup is a basalt rock. A breccia pickup is a breccia rock. Graphite stays graphite. Gold, diamond, iron, copper, or graphite can come as the extra drop. Pickups spawn on the outer surface of the mined piece and fall.
+- Above 5 m the mined 2 m piece comes loose where it sits and gravity starts. It does not slide out of the hole, so it can stay in the slot and still show the cut. Mining the chunk breaks the aimed half into small pickups, and the other half waits to be mined. Pieces cut off from the ground fall too.
+- The 1 m pieces are not pickups. A basalt pickup is a basalt rock and uses a small landscape rock mesh. A breccia pickup is a breccia rock and uses a matching landscape mesh. Graphite, gold, diamond, iron, and copper pickups are rocks of that material and stay rocks in the backpack. Those materials still use their drop meshes until landscape-style art exists. Gold, diamond, iron, copper, or graphite can come as the extra drop. Pickups spawn from the center of the mined piece or chunk, spaced on a ring so they do not start inside each other, and fall.
 - Graphite exists only in meteors. Graphite is refined into carbon before it is used.
 - Meteors are in the game. There are 24 whole meshes: basalt, breccia, and graphite, each with small, medium, large, and extra large, two shapes each. Code scales a nearby mesh so its width is 20% of the crater radius, capped at 23 m, and cuts it into the same pieces every time for that meteor. Saves store only which pieces are gone and where the chunks lie. Pickup art exists for basalt, breccia, graphite, gold, diamond, iron, copper, and sphalerite.
 

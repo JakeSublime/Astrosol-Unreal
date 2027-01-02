@@ -2,6 +2,7 @@
   "name": "Carbon",
   "description": "Refines graphite into carbon in the suit retort.",
   "category": "Materials",
+  "group": "carbon",
   "station": "retort",
   "tier": 0,
   "seconds": 15,

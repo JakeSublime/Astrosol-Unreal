@@ -6,6 +6,7 @@
 #include "AstrosolMeteorLayout.h"
 #include "AstrosolMeteorShape.h"
 #include "AstrosolPickup.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -38,23 +39,23 @@ const TCHAR* AstrosolMeteorKind::DropFolder(EAstrosolItemId ItemId)
 	{
 		return TEXT("/Game/Astrosol/Items/Drops/Breccia/Meshes");
 	}
-	if (Key == FName(TEXT("graphite")))
+	if (Key == FName(TEXT("graphite")) || Key == FName(TEXT("graphite_rock")))
 	{
 		return TEXT("/Game/Astrosol/Items/Drops/Graphite/Meshes");
 	}
-	if (Key == FName(TEXT("native_gold")))
+	if (Key == FName(TEXT("native_gold")) || Key == FName(TEXT("gold_rock")))
 	{
 		return TEXT("/Game/Astrosol/Items/Drops/Gold/Meshes");
 	}
-	if (Key == FName(TEXT("diamond_gemstone")) || Key == FName(TEXT("diamond")))
+	if (Key == FName(TEXT("diamond_gemstone")) || Key == FName(TEXT("diamond")) || Key == FName(TEXT("diamond_rock")))
 	{
 		return TEXT("/Game/Astrosol/Items/Drops/Diamond/Meshes");
 	}
-	if (Key == FName(TEXT("native_iron")) || Key == FName(TEXT("iron")))
+	if (Key == FName(TEXT("native_iron")) || Key == FName(TEXT("iron")) || Key == FName(TEXT("iron_rock")))
 	{
 		return TEXT("/Game/Astrosol/Items/Drops/Iron/Meshes");
 	}
-	if (Key == FName(TEXT("native_copper")) || Key == FName(TEXT("copper")))
+	if (Key == FName(TEXT("native_copper")) || Key == FName(TEXT("copper")) || Key == FName(TEXT("copper_rock")))
 	{
 		return TEXT("/Game/Astrosol/Items/Drops/Copper/Meshes");
 	}
@@ -72,7 +73,7 @@ EAstrosolItemId AstrosolMeteorKind::OwnDropId(int32 Variant)
 	case AstrosolMeteorLayout::MaterialBreccia:
 		return AstrosolItems::ItemIdFromKey(FName(TEXT("breccia_rock")));
 	case AstrosolMeteorLayout::MaterialGraphite:
-		return AstrosolItems::ItemIdFromKey(FName(TEXT("graphite")));
+		return AstrosolItems::ItemIdFromKey(FName(TEXT("graphite_rock")));
 	default:
 		return AstrosolItems::ItemIdFromKey(FName(TEXT("basalt_rock")));
 	}
@@ -83,15 +84,15 @@ EAstrosolItemId AstrosolMeteorKind::ExtraDropId(int32 Variant)
 	switch (AstrosolMeteorLayout::ExtraOf(Variant))
 	{
 	case AstrosolMeteorLayout::ExtraGraphite:
-		return AstrosolItems::ItemIdFromKey(FName(TEXT("graphite")));
+		return AstrosolItems::ItemIdFromKey(FName(TEXT("graphite_rock")));
 	case AstrosolMeteorLayout::ExtraIron:
-		return AstrosolItems::ItemIdFromKey(FName(TEXT("native_iron")));
+		return AstrosolItems::ItemIdFromKey(FName(TEXT("iron_rock")));
 	case AstrosolMeteorLayout::ExtraCopper:
-		return AstrosolItems::ItemIdFromKey(FName(TEXT("native_copper")));
+		return AstrosolItems::ItemIdFromKey(FName(TEXT("copper_rock")));
 	case AstrosolMeteorLayout::ExtraGold:
-		return AstrosolItems::ItemIdFromKey(FName(TEXT("native_gold")));
+		return AstrosolItems::ItemIdFromKey(FName(TEXT("gold_rock")));
 	case AstrosolMeteorLayout::ExtraDiamond:
-		return AstrosolItems::ItemIdFromKey(FName(TEXT("diamond_gemstone")));
+		return AstrosolItems::ItemIdFromKey(FName(TEXT("diamond_rock")));
 	default:
 		return EAstrosolItemId::None;
 	}
@@ -131,17 +132,58 @@ void AstrosolMeteorKind::SpawnRocks(UWorld* World, int32 Variant, const FVector&
 	const int32 Count = 2 + FMath::RandHelper(5);
 	const EAstrosolItemId Own = OwnDropId(Variant);
 	const EAstrosolItemId Extra = ExtraDropId(Variant);
+	TArray<AAstrosolPickup*, TInlineAllocator<8>> Rocks;
+	TArray<UPrimitiveComponent*, TInlineAllocator<8>> Bodies;
+	float MaxRadius = 20.0f;
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		const EAstrosolItemId Drop = Extra != EAstrosolItemId::None && Index == Count - 1 ? Extra : Own;
-		// Spaced around a ring so the rocks do not start inside each other.
-		const float Angle = Index * UE_TWO_PI / Count;
-		const FVector Offset(FMath::Cos(Angle) * SpreadCm, FMath::Sin(Angle) * SpreadCm, (Index & 1) ? SpreadCm * 0.5f : -SpreadCm * 0.5f);
-		AAstrosolPickup* Pickup = AAstrosolPickup::SpawnAt(World, At + Offset, Drop, DropFolder(Drop), Index);
+		AAstrosolPickup* Pickup = AAstrosolPickup::SpawnAt(World, At, Drop, DropFolder(Drop), Index);
 		UPrimitiveComponent* Body = Pickup ? Cast<UPrimitiveComponent>(Pickup->GetRootComponent()) : nullptr;
-		if (Body && Body->IsSimulatingPhysics())
+		if (Body)
 		{
-			Body->SetPhysicsLinearVelocity(Velocity * FMath::FRandRange(0.85f, 1.15f) + FMath::VRand() * 25.0f);
+			Body->SetSimulatePhysics(false);
+			FVector Origin;
+			FVector Extent;
+			Pickup->GetActorBounds(true, Origin, Extent);
+			MaxRadius = FMath::Max(MaxRadius, Extent.GetMax());
+		}
+		Rocks.Add(Pickup);
+		Bodies.Add(Body);
+	}
+
+	// Ring around the mined center, wide enough that neighboring rocks do not overlap.
+	const float GapCm = 8.0f;
+	float RingCm = FMath::Max(SpreadCm, MaxRadius + GapCm);
+	if (Count > 1)
+	{
+		RingCm = FMath::Max(RingCm, (MaxRadius + GapCm) / FMath::Sin(UE_PI / Count));
+	}
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		AAstrosolPickup* Pickup = Rocks[Index];
+		UPrimitiveComponent* Body = Bodies[Index];
+		if (!Pickup)
+		{
+			continue;
+		}
+		const float Angle = Index * UE_TWO_PI / Count;
+		const FVector Offset(FMath::Cos(Angle) * RingCm, FMath::Sin(Angle) * RingCm, 0.0f);
+		Pickup->SetActorLocation(At + Offset);
+		if (Body)
+		{
+			Body->SetSimulatePhysics(true);
+			if (Body->IsSimulatingPhysics())
+			{
+				Body->SetPhysicsLinearVelocity(Velocity * FMath::FRandRange(0.85f, 1.15f) + FMath::VRand() * 25.0f);
+			}
+			else
+			{
+				AstrosolLogFailure(
+					TEXT("AstrosolMeteor spawn"),
+					TEXT("AstrosolMeteorKind::SpawnRocks"),
+					TEXT("A meteor rock could not start physics after it was spaced around the mined center"));
+			}
 		}
 	}
 }

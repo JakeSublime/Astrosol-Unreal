@@ -2,6 +2,7 @@
 
 #include "Astrosol.h"
 #include "AstrosolItemTypes.h"
+#include "AstrosolRockShapes.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -105,17 +106,46 @@ AAstrosolPickup* AAstrosolPickup::SpawnAt(
 		return nullptr;
 	}
 
-	const TCHAR* Suffix = (Variant & 1) ? TEXT("B") : TEXT("A");
-	const FString FolderName = FPaths::GetCleanFilename(FPaths::GetPath(MeshFolder));
-	if (FolderName.IsEmpty())
+	FString MeshPath;
+	const FName Key = AstrosolItems::PieceKey(ItemId);
+	if (Key == FName(TEXT("basalt_rock")) || Key == FName(TEXT("breccia_rock")))
 	{
-		AstrosolLogFailure(
-			TEXT("AstrosolPickup spawn"),
-			TEXT("AAstrosolPickup::SpawnAt"),
-			FString::Printf(TEXT("Pickup mesh folder %s has no drop name"), *MeshFolder));
-		return nullptr;
+		// Basalt and breccia pickups use the same small landscape rocks as the surface.
+		TArray<int32, TInlineAllocator<8>> Choices;
+		const bool bBreccia = Key == FName(TEXT("breccia_rock"));
+		for (int32 Shape = 0; Shape < AstrosolRockShapes::NumShapes; ++Shape)
+		{
+			if (AstrosolRockShapes::Shapes[Shape].Group == AstrosolRockShapes::EGroup::Small
+				&& AstrosolRockShapes::Shapes[Shape].bBreccia == bBreccia)
+			{
+				Choices.Add(Shape);
+			}
+		}
+		if (Choices.Num() == 0)
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolPickup spawn"),
+				TEXT("AAstrosolPickup::SpawnAt"),
+				TEXT("No small landscape rock mesh was listed for this pickup"));
+			return nullptr;
+		}
+		const TCHAR* Name = AstrosolRockShapes::Shapes[Choices[FMath::Abs(Variant) % Choices.Num()]].MeshName;
+		MeshPath = FString::Printf(TEXT("/Game/Astrosol/Terrain/SurfaceRocks/Meshes/%s.%s"), Name, Name);
 	}
-	const FString MeshPath = FString::Printf(TEXT("%s/SM_Drop%s%s"), *MeshFolder, *FolderName, Suffix);
+	else
+	{
+		const TCHAR* Suffix = (Variant & 1) ? TEXT("B") : TEXT("A");
+		const FString FolderName = FPaths::GetCleanFilename(FPaths::GetPath(MeshFolder));
+		if (FolderName.IsEmpty())
+		{
+			AstrosolLogFailure(
+				TEXT("AstrosolPickup spawn"),
+				TEXT("AAstrosolPickup::SpawnAt"),
+				FString::Printf(TEXT("Pickup mesh folder %s has no drop name"), *MeshFolder));
+			return nullptr;
+		}
+		MeshPath = FString::Printf(TEXT("%s/SM_Drop%s%s"), *MeshFolder, *FolderName, Suffix);
+	}
 
 	FActorSpawnParameters Spawn;
 	Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

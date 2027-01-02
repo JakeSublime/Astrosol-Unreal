@@ -127,9 +127,9 @@ A meteor is basalt, breccia, or graphite.
 Breaking:
 
 - Done: a meteor is a solid 3D puzzle. Mining removes exactly the aimed piece, and a hole can be dug through. At 5 m or smaller the 1 m piece drops 2 to 6 small pickup pieces.
-- Done: above 5 m the aimed 2 m piece falls as a chunk. Mining the chunk breaks the aimed half into small pickups and leaves the other half to mine. Pieces cut off from the ground fall.
+- Done: above 5 m the aimed 2 m piece comes loose where it sits and falls as a chunk. Mining the chunk breaks the aimed half into small pickups and leaves the other half to mine. Pieces cut off from the ground fall.
 - The 1 m pieces are not pickups. The small pieces are, like small surface rocks.
-- A basalt pickup is a basalt rock. A breccia pickup is a breccia rock. Graphite stays graphite. Gold, diamond, iron, copper, or graphite can come as the extra drop.
+- A basalt pickup is a basalt rock. A breccia pickup is a breccia rock. Graphite, gold, diamond, iron, and copper pickups are rocks of that material. Gold, diamond, iron, copper, or graphite can come as the extra drop. Landscape-style drop art for graphite, iron, copper, gold, diamond, and sphalerite is still ahead.
 
 Graphite exists only in meteors.
 

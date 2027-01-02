@@ -19,7 +19,7 @@ public:
 	void Setup(EAstrosolItemId InItemId, const FString& MeshPath);
 	EAstrosolItemId GetItemId() const { return ItemId; }
 
-	/** Spawns a pickup at WorldCm. MeshFolder holds SM_Drop* meshes. */
+	/** Spawns a pickup at WorldCm. Basalt and breccia rocks use landscape meshes. MeshFolder holds SM_Drop* meshes for the other materials. */
 	static AAstrosolPickup* SpawnAt(UWorld* World, const FVector& WorldCm, EAstrosolItemId ItemId, const FString& MeshFolder, int32 Variant);
 
 private:

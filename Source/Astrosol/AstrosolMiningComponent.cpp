@@ -1342,6 +1342,13 @@ void UAstrosolMiningComponent::UpdateAim()
 	if (Hits.Num() == 0)
 	{
 		bLoggedBedrockRefuse = false;
+		if (bLoggedBuriedRockRefuse)
+		{
+			if (UAstrosolHudWidget* Hud = HudWidget())
+			{
+				Hud->SetGroxNotice(FString());
+			}
+		}
 		bLoggedBuriedRockRefuse = false;
 		if (bWasAimingRock)
 		{
@@ -1400,8 +1407,15 @@ void UAstrosolMiningComponent::UpdateAim()
 			}
 			bLoggedBedrockRefuse = false;
 			bLoggedOpenRefuse = false;
-			if (RockInfo.CanMine())
+			if (RockInfo.CanMine() || (bWasAimingRock && PreviousRockId != RockInfo.Id))
 			{
+				if (bLoggedBuriedRockRefuse)
+				{
+					if (UAstrosolHudWidget* Hud = HudWidget())
+					{
+						Hud->SetGroxNotice(FString());
+					}
+				}
 				bLoggedBuriedRockRefuse = false;
 			}
 			return;
@@ -1411,6 +1425,13 @@ void UAstrosolMiningComponent::UpdateAim()
 	if (bWasAimingRock)
 	{
 		MineProgress = 0.0f;
+		if (bLoggedBuriedRockRefuse)
+		{
+			if (UAstrosolHudWidget* Hud = HudWidget())
+			{
+				Hud->SetGroxNotice(FString());
+			}
+		}
 		bLoggedBuriedRockRefuse = false;
 	}
 
@@ -1649,9 +1670,25 @@ void UAstrosolMiningComponent::AdvanceRockMine(float DeltaTime)
 					AimedRock.Id,
 					AimedRock.Uncovered * 100.0f,
 					AimedRock.UncoveredNeeded * 100.0f));
+			if (UAstrosolHudWidget* Hud = HudWidget())
+			{
+				const int32 BuriedPct = FMath::RoundToInt((1.0f - AimedRock.Uncovered) * 100.0f);
+				const int32 CoveredLimitPct = FMath::RoundToInt((1.0f - AimedRock.UncoveredNeeded) * 100.0f);
+				Hud->SetGroxNotice(FString::Printf(
+					TEXT("This boulder is %d%% buried. Reduce it to at most %d%% covered and you will be able to mine it."),
+					BuriedPct,
+					CoveredLimitPct));
+			}
 			bLoggedBuriedRockRefuse = true;
 		}
 		return;
+	}
+	if (bLoggedBuriedRockRefuse)
+	{
+		if (UAstrosolHudWidget* Hud = HudWidget())
+		{
+			Hud->SetGroxNotice(FString());
+		}
 	}
 	bLoggedBuriedRockRefuse = false;
 
@@ -2683,6 +2720,7 @@ void UAstrosolMiningComponent::ClearMineHud()
 	}
 
 	Hud->SetBuriedBoulderHint(false, 0.0f, 0.0f);
+	Hud->SetGroxNotice(FString());
 	bLastHudBuriedHint = false;
 	LastHudBuriedUncoveredPct = -1;
 	LastHudBuriedNeededPct = -1;
@@ -2716,16 +2754,9 @@ float UAstrosolMiningComponent::MineProgress01() const
 
 void UAstrosolMiningComponent::PushMineHud()
 {
-	const bool bShowBuried = ConverterCanEdit()
-		&& bAimingRock
-		&& AimedRock.bBoulder
-		&& !AimedRock.CanMine();
-	const int32 UncoveredPct = bShowBuried ? FMath::RoundToInt(AimedRock.Uncovered * 100.0f) : -1;
-	const int32 NeededPct = bShowBuried ? FMath::RoundToInt(AimedRock.UncoveredNeeded * 100.0f) : -1;
-
-	if (bShowBuried == bLastHudBuriedHint
-		&& UncoveredPct == LastHudBuriedUncoveredPct
-		&& NeededPct == LastHudBuriedNeededPct)
+	if (!bLastHudBuriedHint
+		&& LastHudBuriedUncoveredPct < 0
+		&& LastHudBuriedNeededPct < 0)
 	{
 		return;
 	}
@@ -2733,11 +2764,14 @@ void UAstrosolMiningComponent::PushMineHud()
 	UAstrosolHudWidget* Hud = HudWidget();
 	if (!Hud)
 	{
+		bLastHudBuriedHint = false;
+		LastHudBuriedUncoveredPct = -1;
+		LastHudBuriedNeededPct = -1;
 		return;
 	}
 
-	Hud->SetBuriedBoulderHint(bShowBuried, AimedRock.Uncovered, AimedRock.UncoveredNeeded);
-	bLastHudBuriedHint = bShowBuried;
-	LastHudBuriedUncoveredPct = UncoveredPct;
-	LastHudBuriedNeededPct = NeededPct;
+	Hud->SetBuriedBoulderHint(false, 0.0f, 0.0f);
+	bLastHudBuriedHint = false;
+	LastHudBuriedUncoveredPct = -1;
+	LastHudBuriedNeededPct = -1;
 }

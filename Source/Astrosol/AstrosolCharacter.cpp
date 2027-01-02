@@ -835,6 +835,14 @@ void AAstrosolCharacter::UpdatePickupPrompt()
 		{
 			bShow = true;
 		}
+		else if (Cast<AAstrosolMachine>(Hit.GetActor()))
+		{
+			bShow = true;
+		}
+		else if (AAstrosolBuildCube* Cube = Cast<AAstrosolBuildCube>(Hit.GetActor()))
+		{
+			bShow = Cube->IsDoor();
+		}
 		else if (UAstrosolRockField* Rocks = UAstrosolRockField::Get(this))
 		{
 			FAstrosolRockInfo Rock;

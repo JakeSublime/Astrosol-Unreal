@@ -50,31 +50,6 @@ namespace AstrosolMeteorFieldPrivate
 		return AstrosolMeteorKind::DiameterM(State.Variant, State.Scale) * 50.0;
 	}
 
-	/** Width of a piece along a world direction. */
-	double WidthAlong(const FAstrosolMeteorState& State, int32 Piece, const FVector& Dir)
-	{
-		double Lo = TNumericLimits<double>::Max();
-		double Hi = -TNumericLimits<double>::Max();
-		auto Add = [&](const FVector& Local)
-		{
-			const double Along = Dir | State.ToWorld.TransformPosition(Local);
-			Lo = FMath::Min(Lo, Along);
-			Hi = FMath::Max(Hi, Along);
-		};
-		const FAstrosolMeteorPiece& Self = State.Shape->Pieces[Piece];
-		for (const FAstrosolMeteorVertex& Vert : Self.Skin)
-		{
-			Add(Vert.P);
-		}
-		for (int32 Wall : Self.Walls)
-		{
-			for (const FVector& Point : State.Shape->Walls[Wall].Tris)
-			{
-				Add(Point);
-			}
-		}
-		return FMath::Max(0.0, Hi - Lo);
-	}
 }
 
 bool UAstrosolMeteorField::ShouldCreateSubsystem(UObject* Outer) const
@@ -381,7 +356,6 @@ void UAstrosolMeteorField::ReleasePiece(uint64 Key, FAstrosolMeteorState& State,
 	if (!AstrosolMeteorKind::DropsChunks(State.Variant, State.Scale))
 	{
 		FVector Velocity = FVector::ZeroVector;
-		FVector At = Center;
 		if (bMined)
 		{
 			// Thrown just hard enough to clear the meteor and land on the ground beside it.
@@ -393,9 +367,8 @@ void UAstrosolMeteorField::ReleasePiece(uint64 Key, FAstrosolMeteorState& State,
 			const double Air = (Up + FMath::Sqrt(Up * Up + 2.0 * Gravity * Height)) / Gravity;
 			const double Distance = FMath::Max(60.0, RadiusCm(State) + 40.0 - ((Center - Rock) | Side));
 			Velocity = Side * FMath::Clamp(Distance / FMath::Max(Air, 0.1), 60.0, 450.0) + FVector(0.0, 0.0, Up);
-			At += Out * Size * 0.35;
 		}
-		AstrosolMeteorKind::SpawnRocks(World, State.Variant, At, 22.0f, Velocity);
+		AstrosolMeteorKind::SpawnRocks(World, State.Variant, Center, 22.0f, Velocity);
 		return;
 	}
 
@@ -410,22 +383,7 @@ void UAstrosolMeteorField::ReleasePiece(uint64 Key, FAstrosolMeteorState& State,
 	{
 		return;
 	}
-	if (!bMined)
-	{
-		Chunk->Release(FVector::ZeroVector, FVector::ZeroVector);
-		return;
-	}
-	double Distance = WidthAlong(State, Piece, Out) * 1.02;
-	FHitResult Wall;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(AstrosolMeteorChunkPath), false, Chunk);
-	Params.AddIgnoredActor(State.Actor.Get());
-	Params.AddIgnoredActor(UGameplayStatics::GetPlayerPawn(World, 0));
-	if (World->LineTraceSingleByChannel(Wall, Center, Center + Out * (Distance + Size * 0.5), ECC_WorldStatic, Params))
-	{
-		Distance = FMath::Clamp(Wall.Distance - Size * 0.5, Distance * 0.3, Distance);
-	}
-	const bool bLift = Out.Z > 0.5;
-	Chunk->Release(Out * Distance, bLift ? Aside * (WidthAlong(State, Piece, Aside) * 1.2) : FVector::ZeroVector);
+	Chunk->Release(FVector::ZeroVector, FVector::ZeroVector);
 }
 
 void UAstrosolMeteorField::QueueLoosePieces(FAstrosolMeteorState& State) const

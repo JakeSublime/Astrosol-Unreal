@@ -49,6 +49,7 @@ namespace AstrosolHud
 	constexpr float HotbarIcon = 56.0f;
 	const FLinearColor Caution(1.0f, 0.38f, 0.03f, 1.0f);
 	const FLinearColor Harm(1.0f, 0.06f, 0.04f, 1.0f);
+	const FLinearColor Interact(0.12f, 0.82f, 0.95f, 1.0f);
 	const FLinearColor Minor(0.96f, 0.97f, 0.95f, 1.0f);
 	constexpr float WarningSize = 22.0f;
 	constexpr float WarningAboveCrosshair = 16.0f;
@@ -345,8 +346,9 @@ void UAstrosolHudWidget::BuildHud()
 					TEXT("Failed to create a crosshair bar"));
 				return;
 			}
-			Bar->SetColorAndOpacity(CrosshairColor);
+			Bar->SetColorAndOpacity(bInteractReady ? AstrosolHud::Interact : CrosshairColor);
 			Bar->SetVisibility(ESlateVisibility::HitTestInvisible);
+			CrosshairBars.Add(Bar);
 			if (UCanvasPanelSlot* BarSlot = Crosshair->AddChildToCanvas(Bar))
 			{
 				BarSlot->SetAnchors(FAnchors(0.0f, 0.0f));
@@ -575,6 +577,13 @@ void UAstrosolHudWidget::BuildHud()
 				GroxBox->AddChildToVerticalBox(GroxLine);
 			}
 		}
+		GroxNoticeText = MakeLabel(TEXT(""), AstrosolHud::Text, 11);
+		if (GroxNoticeText)
+		{
+			GroxNoticeText->SetAutoWrapText(true);
+			GroxNoticeText->SetVisibility(ESlateVisibility::Collapsed);
+			GroxBox->AddChildToVerticalBox(GroxNoticeText);
+		}
 		if (UCanvasPanelSlot* GroxSlot = Root->AddChildToCanvas(GroxPanel))
 		{
 			GroxSlot->SetAnchors(FAnchors(1.0f, 1.0f));
@@ -765,9 +774,31 @@ void UAstrosolHudWidget::SetInteractPrompt(const FString& Text)
 	{
 		return;
 	}
-	InteractPromptText->SetText(FText::FromString(Text));
-	InteractPromptText->SetVisibility(Text.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
-	PlaceInteractPrompt();
+	InteractPromptText->SetText(FText::GetEmpty());
+	InteractPromptText->SetVisibility(ESlateVisibility::Collapsed);
+	bInteractReady = !Text.IsEmpty();
+	const FLinearColor Color = bInteractReady ? AstrosolHud::Interact : FLinearColor(0.82f, 0.86f, 0.80f, 0.90f);
+	for (UImage* Bar : CrosshairBars)
+	{
+		if (Bar)
+		{
+			Bar->SetColorAndOpacity(Color);
+		}
+	}
+}
+
+void UAstrosolHudWidget::SetGroxNotice(const FString& Text)
+{
+	if (!bBuilt)
+	{
+		BuildHud();
+	}
+	if (!GroxNoticeText)
+	{
+		return;
+	}
+	GroxNoticeText->SetText(FText::FromString(Text));
+	GroxNoticeText->SetVisibility(Text.IsEmpty() ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 }
 
 void UAstrosolHudWidget::SetJumpJetGauge(bool bShow, float Stamina, bool bLockedOut, float Hydrogen)

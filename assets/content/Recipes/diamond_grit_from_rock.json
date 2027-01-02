@@ -1,0 +1,15 @@
+{
+  "name": "Diamond grit from rock",
+  "description": "Crushes a diamond rock into diamond grit.",
+  "category": "Materials",
+  "tier": 3,
+  "seconds": 15,
+  "order": 15,
+  "inputs": {
+    "diamond_rock": 1
+  },
+  "outputs": {
+    "diamond_grit": 2
+  },
+  "group": "diamond_grit"
+}

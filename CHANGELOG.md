@@ -2,6 +2,14 @@
 
 *Newest section at the top. A shipped change adds one new section. Older sections stay as they were written.*
 
+## Cyan interact crosshair and centered meteor rocks
+
+Looking at something E can use now turns the crosshair cyan blue. Meteor pickups spawn from the center of the mined piece or chunk and sit on a ring wide enough that they do not start inside each other. In-game tests now wait for an explicit yes from the user.
+
+## Meteor chunks, rock pickups, and a red crosshair
+
+A mined 2 m meteor piece now comes loose where it sits and falls under gravity, with no slide out of the hole. Basalt and breccia meteor bits spawn as the same small landscape rocks as the surface. Graphite, iron, copper, gold, and diamond pickups stay rocks in the backpack, and the matching recipes accept those rocks. Looking at something E can use turns the crosshair red. Trying to mine a buried boulder makes Grox say how buried it is.
+
 ## Meteor width follows the crater, up to 23 m
 
 A meteor's width is now 20 percent of its crater's radius, and never more than 23 m. The old code doubled that share, so the largest basin meteors were about 45 m across. Smaller craters still make smaller meteors.
